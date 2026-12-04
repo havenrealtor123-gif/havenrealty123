@@ -1,0 +1,74 @@
+import { defaults, type Model, type Version, type Plan } from './catalog';
+
+export const catalogKey = 'haven-website-catalog-v1';
+export const fonts = ['Georgia', 'Arial', 'Trebuchet MS', 'Times New Roman', 'Verdana'] as const;
+export const views = ['home', 'properties', 'featured', 'about', 'services', 'neighborhoods', 'projects', 'testimonials', 'blog', 'faq', 'contact', 'favorites', 'privacy'] as const;
+export type View = typeof views[number];
+export const editorialViews = [...views, 'article:0', 'article:1', 'article:2'] as const;
+export type EditorialView = typeof editorialViews[number];
+export interface SiteConfig {
+  model: string;
+  version: Version;
+  title: string;
+  tagline: string;
+  bio: string;
+  logo: string;
+  accent: string;
+  background: string;
+  foreground: string;
+  font: string;
+  heroImage: string;
+  heroVideo: string;
+  seoTitle: string;
+  seoDescription: string;
+  navigation: { view: View; label: string }[];
+  content: Record<string, string>;
+  settings: Partial<Record<'enabled' | 'contact' | 'visits' | 'sellers' | 'autoTask' | 'showPhone' | 'showEmail', boolean>>;
+}
+export interface Revision { id: string; date: string; site: SiteConfig }
+export interface Studio { draft?: SiteConfig; published?: SiteConfig; history: Revision[] }
+export interface Entry { key: string; kind: 'text' | 'image' | 'video'; value: string; label: string }
+export interface AgentContext {
+  tenant: string;
+  plan: Plan;
+  website: Record<string, unknown>;
+  profile: Record<string, unknown>;
+}
+export interface AdminContext {
+  tenants: { id: string; company: string }[];
+  audit: (action: string, target: string) => void;
+}
+
+export function read<T>(key: string, fallback: T): T {
+  try { return JSON.parse(localStorage.getItem(key) ?? 'null') ?? fallback; }
+  catch { return fallback; }
+}
+
+export const studioKey = (tenant: string) => 'haven-website-studio-v1:' + tenant;
+export const getStudio = (tenant: string) => read<Studio>(studioKey(tenant), { history: [] });
+export const getCatalog = () => read<Model[]>(catalogKey, defaults);
+
+export function createDraft(ctx: AgentContext): SiteConfig {
+  const source = (key: string) => String(ctx.website[key] ?? '');
+  return {
+    model: 'prestige', version: defaults[0].versions[0], title: source('title'), tagline: source('tagline'),
+    bio: source('bio'), logo: String(ctx.profile.logo ?? ''), accent: source('accent'), background: '', foreground: '',
+    font: '', heroImage: '', heroVideo: '', seoTitle: source('seoTitle'), seoDescription: source('seoDescription'),
+    content: {}, navigation: [], settings: {},
+  };
+}
+
+export function mediaURL(value: string) {
+  if (!value) return '';
+  if (/^data:(image\/(png|jpeg|webp|gif|avif)|video\/(mp4|webm));base64,[a-z0-9+/=]+$/i.test(value)) return value;
+  if (/^\/?assets\/website\/[\w.-]+$/.test(value)) return '/' + value.replace(/^\//, '');
+  try {
+    const url = new URL(value);
+    return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : '';
+  } catch { return ''; }
+}
+
+export function previewURL(tenant: string, token: string, view = 'home') {
+  const [route, post] = view.split(':');
+  return '/public-preview.html?' + new URLSearchParams({ tenant, studio: token, view: route, ...(post === undefined ? {} : { post }) });
+}
