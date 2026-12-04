@@ -50,9 +50,17 @@ export async function signup(_prev: AuthState, formData: FormData): Promise<Auth
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signUp({ email, password });
+  const { data, error } = await supabase.auth.signUp({ email, password });
   if (error) {
     return { error: error.message };
+  }
+
+  // When email confirmation is disabled, signUp returns an active session and
+  // the user is already signed in, so go straight to /account. When it is
+  // enabled there is no session yet and the user must confirm by email first.
+  if (data.session) {
+    revalidatePath('/', 'layout');
+    redirect('/account');
   }
 
   return {
