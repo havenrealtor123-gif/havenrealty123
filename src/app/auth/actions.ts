@@ -1,0 +1,69 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { createClient } from '../../lib/supabase/server';
+
+export type AuthState = { error?: string; message?: string };
+
+function readCredentials(formData: FormData) {
+  const email = String(formData.get('email') ?? '').trim();
+  const password = String(formData.get('password') ?? '');
+  return { email, password };
+}
+
+/**
+ * Sign in with email + password. Used with `useActionState`, so it takes the
+ * previous state and the submitted form data. On success it refreshes the
+ * layout cache and redirects to /account; on failure it returns an error to
+ * show in the form.
+ */
+export async function login(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const { email, password } = readCredentials(formData);
+  if (!email || !password) {
+    return { error: 'Email et mot de passe sont requis.' };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) {
+    return { error: error.message };
+  }
+
+  // redirect() throws internally, so keep it out of any try/catch above.
+  revalidatePath('/', 'layout');
+  redirect('/account');
+}
+
+/**
+ * Create an account with email + password. This project requires email
+ * confirmation, so on success the user must click the link in their inbox
+ * before they can sign in.
+ */
+export async function signup(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const { email, password } = readCredentials(formData);
+  if (!email || !password) {
+    return { error: 'Email et mot de passe sont requis.' };
+  }
+  if (password.length < 6) {
+    return { error: 'Le mot de passe doit faire au moins 6 caractères.' };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signUp({ email, password });
+  if (error) {
+    return { error: error.message };
+  }
+
+  return {
+    message: 'Compte créé. Vérifie ta boîte mail pour confirmer ton adresse, puis connecte-toi.',
+  };
+}
+
+/** Sign out and return to the login page. Bound directly to a <form action>. */
+export async function signout(): Promise<void> {
+  const supabase = await createClient();
+  await supabase.auth.signOut();
+  revalidatePath('/', 'layout');
+  redirect('/auth/login');
+}
