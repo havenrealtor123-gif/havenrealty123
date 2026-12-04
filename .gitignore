@@ -5,3 +5,10 @@ node_modules/
 playwright-report/
 test-results/
 *.tsbuildinfo
+
+# Supabase CLI local state
+supabase/.temp/
+supabase/.branches/
+
+# Vercel
+.vercel
