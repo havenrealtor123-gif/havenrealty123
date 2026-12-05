@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
 
 export type PropertyState = { error?: string; message?: string };
@@ -50,4 +51,41 @@ export async function addProperty(_prev: PropertyState, formData: FormData): Pro
 
   revalidatePath('/properties');
   return { message: 'Propriété ajoutée.' };
+}
+
+/**
+ * Delete a property. RLS restricts the delete to the user's own tenant, so
+ * matching on id alone is safe (ids are generated UUIDs).
+ */
+export async function deleteProperty(formData: FormData): Promise<void> {
+  const id = String(formData.get('id') ?? '');
+  if (!id) return;
+
+  const supabase = await createClient();
+  await supabase.from('properties').delete().eq('id', id);
+  revalidatePath('/properties');
+}
+
+/**
+ * Publish or unpublish a property. The DB only allows publishing a property
+ * whose status is 'Actif' or 'Sous contrat', so pre-check before publishing and
+ * surface a message instead of letting the constraint fail.
+ */
+export async function togglePublish(formData: FormData): Promise<void> {
+  const id = String(formData.get('id') ?? '');
+  const publish = String(formData.get('publish') ?? '') === 'true';
+  if (!id) return;
+
+  const supabase = await createClient();
+
+  if (publish) {
+    const { data } = await supabase.from('properties').select('status').eq('id', id).maybeSingle();
+    const status = (data as { status?: string } | null)?.status;
+    if (status !== 'Actif' && status !== 'Sous contrat') {
+      redirect('/properties?error=publish');
+    }
+  }
+
+  await supabase.from('properties').update({ published: publish }).eq('id', id);
+  revalidatePath('/properties');
 }

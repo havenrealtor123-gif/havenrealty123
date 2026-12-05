@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
+import { deleteProperty, togglePublish } from './actions';
 import { PropertyForm } from './property-form';
 
 export const metadata: Metadata = { title: 'Propriétés — Haven' };
@@ -16,7 +17,9 @@ type Row = {
   published: boolean;
 };
 
-export default async function PropertiesPage() {
+export default async function PropertiesPage({ searchParams }: PageProps<'/properties'>) {
+  const { error } = await searchParams;
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -33,13 +36,20 @@ export default async function PropertiesPage() {
   const properties = (data ?? []) as Row[];
 
   const cell: React.CSSProperties = { padding: '6px 10px', borderBottom: '1px solid #eee', textAlign: 'left' };
+  const btn: React.CSSProperties = { padding: '4px 8px', cursor: 'pointer' };
 
   return (
-    <main style={{ maxWidth: 720, margin: '48px auto', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
+    <main style={{ maxWidth: 820, margin: '48px auto', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
       <p style={{ margin: 0 }}>
         <Link href="/account">← Mon compte</Link>
       </p>
       <h1>Propriétés</h1>
+
+      {error === 'publish' && (
+        <p style={{ color: '#c0262d' }}>
+          Impossible de publier : le statut doit être « Actif » ou « Sous contrat ».
+        </p>
+      )}
 
       {properties.length === 0 ? (
         <p>Aucune propriété pour l’instant. Ajoute la première ci-dessous.</p>
@@ -52,6 +62,8 @@ export default async function PropertiesPage() {
               <th style={cell}>Transaction</th>
               <th style={cell}>Statut</th>
               <th style={cell}>Prix</th>
+              <th style={cell}>Publié</th>
+              <th style={cell}>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -62,6 +74,24 @@ export default async function PropertiesPage() {
                 <td style={cell}>{p.transaction}</td>
                 <td style={cell}>{p.status}</td>
                 <td style={cell}>{Number(p.price).toLocaleString('fr-FR')} €</td>
+                <td style={cell}>{p.published ? 'Oui' : 'Non'}</td>
+                <td style={cell}>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <form action={togglePublish}>
+                      <input type="hidden" name="id" value={p.id} />
+                      <input type="hidden" name="publish" value={String(!p.published)} />
+                      <button type="submit" style={btn}>
+                        {p.published ? 'Dépublier' : 'Publier'}
+                      </button>
+                    </form>
+                    <form action={deleteProperty}>
+                      <input type="hidden" name="id" value={p.id} />
+                      <button type="submit" style={{ ...btn, color: '#c0262d' }}>
+                        Supprimer
+                      </button>
+                    </form>
+                  </div>
+                </td>
               </tr>
             ))}
           </tbody>
