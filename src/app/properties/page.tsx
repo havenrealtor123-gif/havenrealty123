@@ -2,13 +2,17 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
+import { createAdminClient } from '../../lib/supabase/admin';
 import { Nav } from '../../components/nav';
 import { deleteProperty, togglePublish } from './actions';
 import { PropertyForm } from './property-form';
 
 export const metadata: Metadata = { title: 'Propriétés — Haven' };
 
+const BUCKET = 'haven-media';
+
 type Row = {
+  tenant_id: string;
   id: string;
   address: string;
   city: string;
@@ -45,13 +49,40 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
   // RLS restricts this to the current user's tenant automatically.
   let query = supabase
     .from('properties')
-    .select('id, address, city, status, transaction, price, surface, bedrooms, published')
+    .select('tenant_id, id, address, city, status, transaction, price, surface, bedrooms, published')
     .order('city');
   if (safeQ) query = query.or(`address.ilike.%${safeQ}%,city.ilike.%${safeQ}%`);
   if (status && STATUSES.includes(status)) query = query.eq('status', status);
   if (published === 'true' || published === 'false') query = query.eq('published', published === 'true');
   const { data } = await query;
   const properties = (data ?? []) as Row[];
+
+  // First photo per property for a thumbnail. Storage RLS can't see the user's
+  // auth.uid(), so use the service-role client; read access to these properties
+  // was already established by the RLS-scoped query above.
+  const thumb = new Map<string, string>();
+  if (properties.length > 0) {
+    const admin = createAdminClient();
+    const found = await Promise.all(
+      properties.map(async (p) => {
+        const { data: files } = await admin.storage
+          .from(BUCKET)
+          .list(`${p.tenant_id}/properties/${p.id}`, { limit: 1, sortBy: { column: 'name', order: 'asc' } });
+        const file = (files ?? []).find((f) => f.id !== null);
+        return file ? { id: p.id, path: `${p.tenant_id}/properties/${p.id}/${file.name}` } : null;
+      }),
+    );
+    const paths = found.filter((x): x is { id: string; path: string } => x !== null);
+    if (paths.length > 0) {
+      const { data: signed } = await admin.storage.from(BUCKET).createSignedUrls(
+        paths.map((x) => x.path),
+        3600,
+      );
+      (signed ?? []).forEach((s, i) => {
+        if (s.signedUrl) thumb.set(paths[i].id, s.signedUrl);
+      });
+    }
+  }
 
   const cell: React.CSSProperties = { padding: '6px 10px', borderBottom: '1px solid #eee', textAlign: 'left' };
   const btn: React.CSSProperties = { padding: '4px 8px', cursor: 'pointer' };
@@ -95,6 +126,7 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
         <table style={{ borderCollapse: 'collapse', width: '100%', marginBottom: 24 }}>
           <thead>
             <tr>
+              <th style={cell}>Photo</th>
               <th style={cell}>Adresse</th>
               <th style={cell}>Ville</th>
               <th style={cell}>Transaction</th>
@@ -109,6 +141,18 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
           <tbody>
             {properties.map((p) => (
               <tr key={p.id}>
+                <td style={cell}>
+                  {thumb.has(p.id) ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={thumb.get(p.id)}
+                      alt=""
+                      style={{ width: 56, height: 42, objectFit: 'cover', borderRadius: 4, display: 'block' }}
+                    />
+                  ) : (
+                    <span style={{ color: '#bbb' }}>—</span>
+                  )}
+                </td>
                 <td style={cell}>
                   <Link href={`/properties/${p.id}`}>{p.address}</Link>
                 </td>
