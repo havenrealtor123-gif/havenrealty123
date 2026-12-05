@@ -7,10 +7,56 @@ import { signout } from '../auth/actions';
 import { removeMember, setMemberRole } from './members-actions';
 import { AddMemberForm } from './add-member-form';
 import { ChangePasswordForm } from './change-password-form';
+import { STAGES } from '../leads/constants';
+import { INQUIRY_STATUSES } from '../inquiries/constants';
 
 const ROLE_LABEL: Record<string, string> = { owner: 'Propriétaire', editor: 'Éditeur', viewer: 'Lecteur' };
 
+const PROP_STATUSES = ['Actif', 'Sous contrat', 'Brouillon', 'Vendu', 'Loué', 'Archivé'];
+
 export const metadata: Metadata = { title: 'Mon compte — Haven' };
+
+/** A compact horizontal bar chart. Values are always shown as numbers, so the
+ * chart never relies on colour alone to convey meaning. */
+function Bars({ data, color }: { data: { label: string; value: number }[]; color: string }) {
+  const max = Math.max(1, ...data.map((d) => d.value));
+  return (
+    <div style={{ display: 'grid', gap: 6 }}>
+      {data.map((d) => (
+        <div
+          key={d.label}
+          style={{ display: 'grid', gridTemplateColumns: '96px 1fr 28px', gap: 8, alignItems: 'center' }}
+        >
+          <span style={{ fontSize: 13, color: '#555' }}>{d.label}</span>
+          <span style={{ background: '#f0f0f0', borderRadius: 4, height: 14, overflow: 'hidden' }}>
+            <span
+              style={{ display: 'block', width: `${(d.value / max) * 100}%`, background: color, height: '100%' }}
+            />
+          </span>
+          <span style={{ fontSize: 13, textAlign: 'right' }}>{d.value}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Tally rows by a key against a fixed, ordered set of buckets. */
+function tally(rows: Record<string, string>[], key: string, keys: string[]) {
+  const counts = new Map(keys.map((k) => [k, 0]));
+  for (const r of rows) {
+    const v = r[key];
+    if (counts.has(v)) counts.set(v, (counts.get(v) ?? 0) + 1);
+  }
+  return keys.map((k) => ({ label: k, value: counts.get(k) ?? 0 }));
+}
+
+/** Monday 00:00 of the week containing `d`. */
+function startOfWeek(d: Date): Date {
+  const x = new Date(d);
+  x.setHours(0, 0, 0, 0);
+  x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+  return x;
+}
 
 /**
  * Protected page. The auth check runs here, next to the data, rather than in a
@@ -72,6 +118,36 @@ export default async function AccountPage() {
     },
   ];
 
+  // Statistics panel. Volumes are small, so fetch the relevant columns (scoped
+  // to the tenant by RLS) and tally in JS rather than with multiple count calls.
+  const [stageRows, statusRows, inqRows] = await Promise.all([
+    supabase.from('leads').select('stage'),
+    supabase.from('properties').select('status'),
+    supabase.from('inquiries').select('created_at, status'),
+  ]);
+
+  const leadsByStage = tally((stageRows.data ?? []) as Record<string, string>[], 'stage', STAGES);
+  const propsByStatus = tally((statusRows.data ?? []) as Record<string, string>[], 'status', PROP_STATUSES);
+  const inqByStatus = tally((inqRows.data ?? []) as Record<string, string>[], 'status', INQUIRY_STATUSES);
+
+  // Inquiries over the last 8 weeks (bucketed by ISO week start).
+  const WEEKS = 8;
+  const thisWeek = startOfWeek(new Date());
+  const weekBuckets = Array.from({ length: WEEKS }, (_, i) => {
+    const start = new Date(thisWeek);
+    start.setDate(start.getDate() - (WEEKS - 1 - i) * 7);
+    return { start, value: 0 };
+  });
+  for (const r of (inqRows.data ?? []) as { created_at: string }[]) {
+    const t = startOfWeek(new Date(r.created_at)).getTime();
+    const b = weekBuckets.find((w) => w.start.getTime() === t);
+    if (b) b.value += 1;
+  }
+  const inqByWeek = weekBuckets.map((b) => ({
+    label: b.start.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }),
+    value: b.value,
+  }));
+
   const card: React.CSSProperties = {
     display: 'block',
     textDecoration: 'none',
@@ -80,6 +156,8 @@ export default async function AccountPage() {
     borderRadius: 8,
     padding: 16,
   };
+  const statBox: React.CSSProperties = { border: '1px solid #e5e5e5', borderRadius: 8, padding: 16 };
+  const statTitle: React.CSSProperties = { margin: '0 0 10px', fontSize: 14, fontWeight: 600 };
 
   return (
     <main style={{ maxWidth: 640, margin: '48px auto', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
@@ -98,6 +176,26 @@ export default async function AccountPage() {
             {c.sub ? <div style={{ marginTop: 2, fontSize: 13, color: '#888' }}>{c.sub}</div> : null}
           </Link>
         ))}
+      </div>
+
+      <h2 style={{ fontSize: 18 }}>Statistiques</h2>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
+        <div style={statBox}>
+          <h3 style={statTitle}>Leads par étape</h3>
+          <Bars data={leadsByStage} color="#2563eb" />
+        </div>
+        <div style={statBox}>
+          <h3 style={statTitle}>Biens par statut</h3>
+          <Bars data={propsByStatus} color="#7c3aed" />
+        </div>
+        <div style={statBox}>
+          <h3 style={statTitle}>Demandes par statut</h3>
+          <Bars data={inqByStatus} color="#059669" />
+        </div>
+        <div style={statBox}>
+          <h3 style={statTitle}>Demandes · 8 dernières semaines</h3>
+          <Bars data={inqByWeek} color="#b7791f" />
+        </div>
       </div>
 
       <h2 style={{ fontSize: 18 }}>Mes espaces</h2>
