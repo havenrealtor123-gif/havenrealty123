@@ -2,6 +2,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import type { AgentContext } from './context';
 import { STAGES } from '../../app/leads/constants';
 import { INQUIRY_STATUSES, KINDS } from '../../app/inquiries/constants';
+import { CALCULATOR_NAMES, CALCULATOR_TOOLS, runCalculator } from './calculators';
 
 export const PROPERTY_STATUSES = ['Actif', 'Sous contrat', 'Brouillon', 'Vendu', 'Loué', 'Archivé'];
 
@@ -168,6 +169,12 @@ export const READ_TOOLS: Anthropic.Tool[] = [
       "Membres de l'espace de travail avec leur email et leur rôle (propriétaire, éditeur, lecteur). Utile pour assigner un lead ou une tâche.",
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
+  {
+    name: 'get_agent_jurisdiction',
+    description:
+      "Localisation professionnelle de l'agent connecté (pays, État/région, ville, comté, zone d'activité, devise, langue, système fiscal, règles locales, licences). À consulter avant toute réponse juridique, fiscale, financière ou de marché pour appliquer la bonne juridiction.",
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -285,9 +292,30 @@ export const WRITE_TOOLS: Anthropic.Tool[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'update_agent_jurisdiction',
+    description:
+      "Préparer la mise à jour de la localisation professionnelle de l'agent connecté (sa propre juridiction). Ne fournir que les champs à changer. Nécessite la confirmation explicite de l'agent.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        country: { type: 'string' },
+        region: { type: 'string', description: 'État, région ou province.' },
+        city: { type: 'string' },
+        county: { type: 'string', description: 'Comté ou département.' },
+        activity_zone: { type: 'string' },
+        currency: { type: 'string', description: 'Code devise ISO (EUR, USD, GNF…).' },
+        language: { type: 'string' },
+        tax_system: { type: 'string' },
+        local_rules: { type: 'string' },
+        licenses: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
 ];
 
-export const ALL_TOOLS: Anthropic.Tool[] = [...READ_TOOLS, ...WRITE_TOOLS];
+export const ALL_TOOLS: Anthropic.Tool[] = [...READ_TOOLS, ...CALCULATOR_TOOLS, ...WRITE_TOOLS];
 const WRITE_NAMES = new Set(WRITE_TOOLS.map((t) => t.name));
 export const isWriteTool = (name: string) => WRITE_NAMES.has(name);
 
@@ -381,7 +409,33 @@ export async function runReadTool(name: string, rawInput: unknown, ctx: AgentCon
   const input = (rawInput ?? {}) as Input;
   const db = ctx.supabase;
 
+  // Deterministic calculators run with no DB access.
+  if (CALCULATOR_NAMES.has(name)) return runCalculator(name, rawInput);
+
   switch (name) {
+    case 'get_agent_jurisdiction': {
+      const j = ctx.jurisdiction;
+      if (!j || [j.country, j.region, j.city].every((v) => !v)) {
+        return {
+          renseignee: false,
+          message:
+            "La localisation professionnelle de l'agent n'est pas renseignée. Demander la juridiction avant toute réponse juridique/fiscale/marché, et inviter l'agent à la compléter dans « Mon compte ».",
+        };
+      }
+      return {
+        renseignee: true,
+        pays: j.country || null,
+        region_etat: j.region || null,
+        ville: j.city || null,
+        comte_departement: j.county || null,
+        zone_activite: j.activity_zone || null,
+        devise: j.currency || null,
+        langue: j.language || null,
+        systeme_fiscal: j.tax_system || null,
+        regles_locales: j.local_rules || null,
+        licences: j.licenses || null,
+      };
+    }
     case 'get_dashboard_statistics': {
       const nowIso = new Date().toISOString();
       const today = nowIso.slice(0, 10);
@@ -1007,6 +1061,24 @@ export async function executeAction(name: string, rawInput: unknown, ctx: AgentC
       };
     }
 
+    case 'update_agent_jurisdiction': {
+      const fields = ['country', 'region', 'city', 'county', 'activity_zone', 'currency', 'language', 'tax_system', 'local_rules', 'licenses'];
+      const changes: Record<string, string> = {};
+      for (const f of fields) if (f in input) changes[f] = str(input[f]);
+      if (Object.keys(changes).length === 0) return { ok: false, message: 'Aucun champ de localisation à modifier.' };
+
+      // The profile is the agent's own (RLS self-only); upsert on user_id.
+      const { error } = await db
+        .from('agent_profiles')
+        .upsert({ user_id: ctx.userId, ...changes, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+      if (error) return { ok: false, message: error.message };
+      return {
+        ok: true,
+        message: `Localisation professionnelle mise à jour (${Object.keys(changes).join(', ')}).`,
+        revalidate: ['/account'],
+      };
+    }
+
     default:
       return { ok: false, message: `Action inconnue : ${name}` };
   }
@@ -1035,6 +1107,13 @@ export function describeAction(name: string, rawInput: unknown): string {
     case 'update_contact': {
       const fields = ['name', 'email', 'phone', 'source'].filter((f) => f in input);
       return `Modifier le contact (${fields.join(', ') || 'aucun champ'})`;
+    }
+    case 'update_agent_jurisdiction': {
+      const parts = ['country', 'region', 'city', 'county', 'activity_zone', 'currency']
+        .filter((f) => f in input)
+        .map((f) => str(input[f]))
+        .filter(Boolean);
+      return `Mettre à jour votre localisation professionnelle${parts.length ? ` : ${parts.join(', ')}` : ''}`;
     }
     default:
       return name;

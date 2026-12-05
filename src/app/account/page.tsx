@@ -7,6 +7,7 @@ import { signout } from '../auth/actions';
 import { removeMember, setMemberRole } from './members-actions';
 import { AddMemberForm } from './add-member-form';
 import { ChangePasswordForm } from './change-password-form';
+import { JurisdictionForm, type JurisdictionValues } from './jurisdiction-form';
 import { STAGES } from '../leads/constants';
 import { INQUIRY_STATUSES } from '../inquiries/constants';
 
@@ -72,6 +73,26 @@ export default async function AccountPage() {
   if (!user) {
     redirect('/auth/login');
   }
+
+  // The agent's own location profile (RLS self-only). Empty defaults when unset.
+  const { data: profileData } = await supabase
+    .from('agent_profiles')
+    .select('country, region, city, county, activity_zone, currency, language, tax_system, local_rules, licenses')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  const jurisdiction: JurisdictionValues = {
+    country: '',
+    region: '',
+    city: '',
+    county: '',
+    activity_zone: '',
+    currency: '',
+    language: 'fr',
+    tax_system: '',
+    local_rules: '',
+    licenses: '',
+    ...((profileData ?? {}) as Partial<JurisdictionValues>),
+  };
 
   // The user's tenants, visible only through their membership (RLS).
   const { data: memberships } = await supabase
@@ -261,6 +282,13 @@ export default async function AccountPage() {
           </p>
         </>
       ) : null}
+
+      <h2 style={{ fontSize: 18 }}>Localisation professionnelle</h2>
+      <p style={{ marginTop: 0, color: '#555', fontSize: 14 }}>
+        Renseignez votre juridiction : l’assistant IA l’utilise pour adapter ses réponses juridiques, fiscales, de
+        marché et ses simulations à votre pays, région et ville.
+      </p>
+      <JurisdictionForm values={jurisdiction} />
 
       <h2 style={{ fontSize: 18 }}>Mot de passe</h2>
       <ChangePasswordForm />

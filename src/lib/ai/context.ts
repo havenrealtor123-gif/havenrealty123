@@ -8,6 +8,19 @@ import { createClient } from '../supabase/server';
  * mirrors `haven_access(tenant, true)` (owner/editor) so write actions are also
  * refused in application code with a clear message instead of a bare RLS error.
  */
+export type AgentJurisdiction = {
+  country: string;
+  region: string;
+  city: string;
+  county: string;
+  activity_zone: string;
+  currency: string;
+  language: string;
+  tax_system: string;
+  local_rules: string;
+  licenses: string;
+};
+
 export type AgentContext = {
   userId: string;
   email: string;
@@ -17,6 +30,8 @@ export type AgentContext = {
   role: 'owner' | 'editor' | 'viewer';
   canEdit: boolean;
   members: { user_id: string; email: string; role: string }[];
+  /** The agent's own location profile (RLS self-only), or null if not set. */
+  jurisdiction: AgentJurisdiction | null;
   supabase: SupabaseClient;
 };
 
@@ -56,6 +71,17 @@ export async function getAgentContext(): Promise<
   // also see who a lead or task may be assigned to.
   const { data: memberData } = await supabase.rpc('haven_members', { target: membership.tenant_id });
 
+  // The agent's own jurisdiction profile (RLS restricts the row to this user).
+  // Tolerate the table being absent (migration not yet applied) by treating it
+  // as "not set" rather than failing the whole request.
+  let jurisdiction: AgentJurisdiction | null = null;
+  const { data: profile } = await supabase
+    .from('agent_profiles')
+    .select('country, region, city, county, activity_zone, currency, language, tax_system, local_rules, licenses')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (profile) jurisdiction = profile as AgentJurisdiction;
+
   return {
     ok: true,
     context: {
@@ -67,6 +93,7 @@ export async function getAgentContext(): Promise<
       role,
       canEdit: role === 'owner' || role === 'editor',
       members: (memberData ?? []) as { user_id: string; email: string; role: string }[],
+      jurisdiction,
       supabase,
     },
   };
