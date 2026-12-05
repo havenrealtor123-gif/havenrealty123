@@ -23,7 +23,7 @@ type Row = {
 const PAGE_SIZE = 20;
 
 export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
-  const { q: qParam, stage: stageParam, page: pageParam } = await searchParams;
+  const { q: qParam, stage: stageParam, assignee: assigneeParam, page: pageParam } = await searchParams;
 
   const supabase = await createClient();
   const {
@@ -35,15 +35,25 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
 
   const q = (Array.isArray(qParam) ? qParam[0] : qParam ?? '').trim();
   const stage = Array.isArray(stageParam) ? stageParam[0] : stageParam ?? '';
+  const assignee = Array.isArray(assigneeParam) ? assigneeParam[0] : assigneeParam ?? '';
   // Strip characters that would break the PostgREST or() filter syntax; RLS
   // still constrains everything to the user's tenant regardless.
   const safeQ = q.replace(/[,()%*\\]/g, '').trim();
-  const filtered = safeQ !== '' || (stage !== '' && STAGES.includes(stage));
+
+  // Assignment options and the (validated) assignee filter: "me", "none", or a
+  // member's user_id.
+  const assignees = await getAssignees();
+  const assigneeEmail = new Map(assignees.map((a) => [a.user_id, a.email]));
+  const assigneeIds = new Set(assignees.map((a) => a.user_id));
+  const validAssignee = assignee === 'me' || assignee === 'none' || assigneeIds.has(assignee);
+
+  const filtered = safeQ !== '' || (stage !== '' && STAGES.includes(stage)) || (assignee !== '' && validAssignee);
 
   // Carry the active filters into the CSV export so it matches the view.
   const exportParams = new URLSearchParams();
   if (q) exportParams.set('q', q);
   if (stage && STAGES.includes(stage)) exportParams.set('stage', stage);
+  if (assignee !== '' && validAssignee) exportParams.set('assignee', assignee);
   const exportQs = exportParams.toString();
   const exportHref = exportQs ? `/leads/export?${exportQs}` : '/leads/export';
 
@@ -58,11 +68,11 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
     .order('name');
   if (safeQ) query = query.or(`name.ilike.%${safeQ}%,email.ilike.%${safeQ}%`);
   if (stage && STAGES.includes(stage)) query = query.eq('stage', stage);
+  if (assignee === 'me') query = query.eq('assigned_to', user.id);
+  else if (assignee === 'none') query = query.is('assigned_to', null);
+  else if (assigneeIds.has(assignee)) query = query.eq('assigned_to', assignee);
   const { data, count } = await query.range(from, from + PAGE_SIZE - 1);
   const leads = (data ?? []) as Row[];
-
-  const assignees = await getAssignees();
-  const assigneeEmail = new Map(assignees.map((a) => [a.user_id, a.email]));
 
   const total = count ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -91,6 +101,18 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
               {s}
             </option>
           ))}
+        </select>
+        <select name="assignee" defaultValue={validAssignee ? assignee : ''} style={control}>
+          <option value="">Tous les agents</option>
+          <option value="me">Assigné à moi</option>
+          <option value="none">Non assigné</option>
+          {assignees
+            .filter((a) => a.user_id !== user.id)
+            .map((a) => (
+              <option key={a.user_id} value={a.user_id}>
+                {a.email}
+              </option>
+            ))}
         </select>
         <button type="submit" style={{ padding: '8px 12px' }}>
           Filtrer

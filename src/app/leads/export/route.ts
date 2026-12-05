@@ -28,11 +28,17 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const q = (params.get('q') ?? '').trim();
   const stage = params.get('stage') ?? '';
+  const assignee = params.get('assignee') ?? '';
   const safeQ = q.replace(/[,()%*\\]/g, '').trim();
 
   let query = supabase.from('leads').select('name, email, phone, stage, source, notes').order('name');
   if (safeQ) query = query.or(`name.ilike.%${safeQ}%,email.ilike.%${safeQ}%`);
   if (stage && STAGES.includes(stage)) query = query.eq('stage', stage);
+  // Mirror the list's assignee filter (me / none / a member's user_id). RLS
+  // keeps a member id from another tenant from matching anything.
+  if (assignee === 'me') query = query.eq('assigned_to', user.id);
+  else if (assignee === 'none') query = query.is('assigned_to', null);
+  else if (assignee !== '') query = query.eq('assigned_to', assignee);
   const { data } = await query;
   const leads = (data ?? []) as Row[];
 

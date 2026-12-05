@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: 'Tâches — Haven' };
 type Row = { id: string; title: string; due: string | null; lead_id: string | null; assigned_to: string | null };
 
 export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
-  const { lead: leadParam, q: qParam, due: dueParam } = await searchParams;
+  const { lead: leadParam, q: qParam, due: dueParam, assignee: assigneeParam } = await searchParams;
 
   const supabase = await createClient();
   const {
@@ -25,9 +25,18 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
   const today = new Date().toISOString().slice(0, 10);
   const q = (Array.isArray(qParam) ? qParam[0] : qParam ?? '').trim();
   const due = Array.isArray(dueParam) ? dueParam[0] : dueParam ?? '';
+  const assignee = Array.isArray(assigneeParam) ? assigneeParam[0] : assigneeParam ?? '';
   const safeQ = q.replace(/[,()%*\\]/g, '').trim();
   const dueFilters = ['overdue', 'upcoming', 'none'];
-  const filtered = safeQ !== '' || dueFilters.includes(due);
+
+  // Assignment options and the (validated) assignee filter: "me", "none", or a
+  // member's user_id.
+  const assignees = await getAssignees();
+  const assigneeEmail = new Map(assignees.map((a) => [a.user_id, a.email]));
+  const assigneeIds = new Set(assignees.map((a) => a.user_id));
+  const validAssignee = assignee === 'me' || assignee === 'none' || assigneeIds.has(assignee);
+
+  const filtered = safeQ !== '' || dueFilters.includes(due) || (assignee !== '' && validAssignee);
 
   // RLS restricts both queries to the current user's tenant.
   let query = supabase
@@ -38,15 +47,15 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
   if (due === 'overdue') query = query.lt('due', today);
   else if (due === 'upcoming') query = query.gte('due', today);
   else if (due === 'none') query = query.is('due', null);
+  if (assignee === 'me') query = query.eq('assigned_to', user.id);
+  else if (assignee === 'none') query = query.is('assigned_to', null);
+  else if (assigneeIds.has(assignee)) query = query.eq('assigned_to', assignee);
   const { data: taskData } = await query;
   const tasks = (taskData ?? []) as Row[];
 
   const { data: leadData } = await supabase.from('leads').select('id, name').order('name');
   const leads = (leadData ?? []) as LeadOption[];
   const leadName = new Map(leads.map((l) => [l.id, l.name]));
-
-  const assignees = await getAssignees();
-  const assigneeEmail = new Map(assignees.map((a) => [a.user_id, a.email]));
 
   // Prefill the lead when arriving from a lead's page (?lead=...), only if it
   // belongs to the tenant.
@@ -69,6 +78,18 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
           <option value="overdue">En retard</option>
           <option value="upcoming">À venir</option>
           <option value="none">Sans échéance</option>
+        </select>
+        <select name="assignee" defaultValue={validAssignee ? assignee : ''} style={control}>
+          <option value="">Tous les agents</option>
+          <option value="me">Assigné à moi</option>
+          <option value="none">Non assigné</option>
+          {assignees
+            .filter((a) => a.user_id !== user.id)
+            .map((a) => (
+              <option key={a.user_id} value={a.user_id}>
+                {a.email}
+              </option>
+            ))}
         </select>
         <button type="submit" style={{ padding: '8px 12px' }}>
           Filtrer
