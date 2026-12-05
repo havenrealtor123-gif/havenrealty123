@@ -2,8 +2,11 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { createClient } from '../../../lib/supabase/server';
 import { createAdminClient } from '../../../lib/supabase/admin';
+import { submitContact } from './actions';
 
 export const metadata: Metadata = { title: 'Nos biens — Haven' };
+
+const KINDS = ['Contact', 'Visite', 'Vente / estimation'];
 
 const BUCKET = 'haven-media';
 
@@ -26,8 +29,9 @@ type Property = {
  * its published listings. Photos are signed with the service-role client (which
  * can access Storage).
  */
-export default async function VitrinePage({ params }: PageProps<'/vitrine/[tenant]'>) {
+export default async function VitrinePage({ params, searchParams }: PageProps<'/vitrine/[tenant]'>) {
   const { tenant } = await params;
+  const { sent, error } = await searchParams;
 
   const supabase = await createClient();
 
@@ -71,6 +75,10 @@ export default async function VitrinePage({ params }: PageProps<'/vitrine/[tenan
     overflow: 'hidden',
     background: '#fff',
   };
+  const field: React.CSSProperties = { padding: 10, border: '1px solid #ccc', borderRadius: 6, font: 'inherit' };
+
+  const sentOk = (Array.isArray(sent) ? sent[0] : sent) === '1';
+  const errCode = Array.isArray(error) ? error[0] : error;
 
   return (
     <main style={{ maxWidth: 1000, margin: '0 auto', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
@@ -116,6 +124,58 @@ export default async function VitrinePage({ params }: PageProps<'/vitrine/[tenan
           ))}
         </div>
       )}
+
+      <section id="contact" style={{ marginTop: 40, paddingTop: 24, borderTop: '1px solid #eee' }}>
+        <h2 style={{ marginTop: 0 }}>Nous contacter</h2>
+
+        {sentOk ? (
+          <p
+            style={{
+              background: '#ecfdf3',
+              border: '1px solid #abefc6',
+              color: '#067647',
+              padding: 12,
+              borderRadius: 8,
+            }}
+          >
+            Merci, votre message a bien été envoyé. L’agence vous recontactera rapidement.
+          </p>
+        ) : null}
+        {errCode === 'champs' ? (
+          <p style={{ color: '#c0262d' }}>Merci d’indiquer votre nom, un email valide et un message.</p>
+        ) : null}
+        {errCode === '1' ? (
+          <p style={{ color: '#c0262d' }}>Une erreur est survenue. Vérifiez vos informations et réessayez.</p>
+        ) : null}
+
+        <form action={submitContact} style={{ display: 'grid', gap: 10, maxWidth: 520 }}>
+          <input type="hidden" name="tenant" value={tenant} />
+          <input name="name" placeholder="Votre nom" required style={field} />
+          <input name="email" type="email" placeholder="Votre email" required style={field} />
+          <input name="phone" placeholder="Votre téléphone (facultatif)" style={field} />
+          <select name="kind" defaultValue="Contact" style={field}>
+            {KINDS.map((k) => (
+              <option key={k} value={k}>
+                {k}
+              </option>
+            ))}
+          </select>
+          {properties.length > 0 ? (
+            <select name="property" defaultValue="" style={field}>
+              <option value="">Demande générale (aucun bien précis)</option>
+              {properties.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.address} — {p.city}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          <textarea name="message" placeholder="Votre message" required rows={4} maxLength={2000} style={field} />
+          <button type="submit" style={{ padding: '10px 16px', cursor: 'pointer', justifySelf: 'start' }}>
+            Envoyer
+          </button>
+        </form>
+      </section>
 
       <footer style={{ marginTop: 32, paddingTop: 16, borderTop: '1px solid #eee', color: '#999', fontSize: 13 }}>
         Propulsé par Haven
