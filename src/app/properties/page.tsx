@@ -3,13 +3,19 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
 import { createAdminClient } from '../../lib/supabase/admin';
-import { Nav } from '../../components/nav';
+import { AppShell } from '../../components/app-shell';
+import { getShellData } from '../../lib/ui/shell-data';
+import { PageHead, StatusBadge, Empty } from '../../lib/ui/primitives';
+import { Ico } from '../../lib/ui/icons';
+import { money } from '../../lib/ui/format';
+import { PropertyThumb } from '../../components/property-thumb';
 import { deleteProperty, togglePublish } from './actions';
-import { PropertyForm } from './property-form';
 
 export const metadata: Metadata = { title: 'Propriétés — Haven' };
 
 const BUCKET = 'haven-media';
+const STATUSES = ['Actif', 'Sous contrat', 'Brouillon', 'Vendu', 'Loué', 'Archivé'];
+const PAGE_SIZE = 20;
 
 type Row = {
   tenant_id: string;
@@ -24,67 +30,60 @@ type Row = {
   published: boolean;
 };
 
-const STATUSES = ['Actif', 'Sous contrat', 'Brouillon', 'Vendu', 'Loué', 'Archivé'];
-
-const PAGE_SIZE = 20;
+const priceLabel = (p: Row) => `${money(Number(p.price))}${p.transaction === 'Location' ? ' /mois' : ''}`;
 
 export default async function PropertiesPage({ searchParams }: PageProps<'/properties'>) {
-  const { error, q: qParam, status: statusParam, published: publishedParam, page: pageParam } = await searchParams;
+  const sp = await searchParams;
+  const shell = await getShellData();
+  if (!shell) redirect('/auth/login');
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    redirect('/auth/login');
-  }
 
-  const q = (Array.isArray(qParam) ? qParam[0] : qParam ?? '').trim();
-  const status = Array.isArray(statusParam) ? statusParam[0] : statusParam ?? '';
-  const published = Array.isArray(publishedParam) ? publishedParam[0] : publishedParam ?? '';
-  // Strip characters that would break the PostgREST or() filter syntax; RLS
-  // still constrains everything to the user's tenant regardless.
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v ?? '').trim();
+  const q = one(sp.q);
+  const city = one(sp.city);
+  const price = one(sp.price);
+  const status = one(sp.status);
+  const transaction = one(sp.transaction);
+  const published = one(sp.published);
+  const view = one(sp.view) === 'grid' ? 'grid' : 'table';
+  const error = one(sp.error);
+
   const safeQ = q.replace(/[,()%*\\]/g, '').trim();
-  const filtered =
-    safeQ !== '' || (status !== '' && STATUSES.includes(status)) || published === 'true' || published === 'false';
+  const validStatus = STATUSES.includes(status);
+  const validTxn = transaction === 'Vente' || transaction === 'Location';
+  const validPub = published === 'true' || published === 'false';
+  const validPrice = price === 'low' || price === 'mid' || price === 'high';
+  const filtered = safeQ !== '' || city !== '' || validPrice || validStatus || validTxn || validPub;
 
-  // Carry the active filters into the CSV export so it matches the view.
-  const exportParams = new URLSearchParams();
-  if (q) exportParams.set('q', q);
-  if (status && STATUSES.includes(status)) exportParams.set('status', status);
-  if (published === 'true' || published === 'false') exportParams.set('published', published);
-  const exportQs = exportParams.toString();
-  const exportHref = exportQs ? `/properties/export?${exportQs}` : '/properties/export';
-
-  const page = Math.max(1, Number.parseInt(Array.isArray(pageParam) ? pageParam[0] : pageParam ?? '', 10) || 1);
+  const page = Math.max(1, Number.parseInt(one(sp.page), 10) || 1);
   const from = (page - 1) * PAGE_SIZE;
 
-  // RLS restricts this to the current user's tenant automatically. `count:
-  // 'exact'` returns the total matching rows so we can paginate with range().
+  // RLS scopes everything to the current tenant. count:'exact' for pagination.
   let query = supabase
     .from('properties')
-    .select('tenant_id, id, address, city, status, transaction, price, surface, bedrooms, published', {
-      count: 'exact',
-    })
+    .select('tenant_id, id, address, city, status, transaction, price, surface, bedrooms, published', { count: 'exact' })
     .order('city');
   if (safeQ) query = query.or(`address.ilike.%${safeQ}%,city.ilike.%${safeQ}%`);
-  if (status && STATUSES.includes(status)) query = query.eq('status', status);
-  if (published === 'true' || published === 'false') query = query.eq('published', published === 'true');
+  if (city) query = query.eq('city', city);
+  if (validStatus) query = query.eq('status', status);
+  if (validTxn) query = query.eq('transaction', transaction);
+  if (validPub) query = query.eq('published', published === 'true');
+  if (price === 'low') query = query.lt('price', 200000);
+  else if (price === 'mid') query = query.gte('price', 200000).lt('price', 500000);
+  else if (price === 'high') query = query.gte('price', 500000);
   const { data, count } = await query.range(from, from + PAGE_SIZE - 1);
   const properties = (data ?? []) as Row[];
 
   const total = count ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const pageHref = (p: number) => {
-    const sp = new URLSearchParams(exportParams);
-    if (p > 1) sp.set('page', String(p));
-    const qs = sp.toString();
-    return qs ? `/properties?${qs}` : '/properties';
-  };
 
-  // First photo per property for a thumbnail. Storage RLS can't see the user's
-  // auth.uid(), so use the service-role client; read access to these properties
-  // was already established by the RLS-scoped query above.
+  // Distinct cities for the filter (RLS-scoped).
+  const { data: cityRows } = await supabase.from('properties').select('city').order('city');
+  const cities = [...new Set((cityRows ?? []).map((r) => (r as { city: string }).city))];
+
+  // Real photo thumbnails via the service-role client (Storage RLS can't see the
+  // user's auth.uid(); read access was already proven by the RLS query above).
   const thumb = new Map<string, string>();
   if (properties.length > 0) {
     const admin = createAdminClient();
@@ -109,132 +108,235 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
     }
   }
 
-  const cell: React.CSSProperties = { padding: '6px 10px', borderBottom: '1px solid #eee', textAlign: 'left' };
-  const btn: React.CSSProperties = { padding: '4px 8px', cursor: 'pointer' };
-  const control: React.CSSProperties = { padding: 8 };
+  // Preserve active filters when building links (view toggle, pager, export).
+  const baseParams = new URLSearchParams();
+  if (q) baseParams.set('q', q);
+  if (city) baseParams.set('city', city);
+  if (validPrice) baseParams.set('price', price);
+  if (validStatus) baseParams.set('status', status);
+  if (validTxn) baseParams.set('transaction', transaction);
+  if (validPub) baseParams.set('published', published);
+
+  const withParams = (extra: Record<string, string>) => {
+    const u = new URLSearchParams(baseParams);
+    for (const [k, v] of Object.entries(extra)) if (v) u.set(k, v);
+    const s = u.toString();
+    return s ? `/properties?${s}` : '/properties';
+  };
+  const viewHref = (v: string) => withParams({ view: v === 'grid' ? 'grid' : '' });
+  const pageHref = (p: number) => withParams({ view: view === 'grid' ? 'grid' : '', page: p > 1 ? String(p) : '' });
+
+  // CSV export mirrors the filters the export route understands.
+  const exportParams = new URLSearchParams();
+  if (q) exportParams.set('q', q);
+  if (validStatus) exportParams.set('status', status);
+  if (validPub) exportParams.set('published', published);
+  const exportHref = exportParams.toString() ? `/properties/export?${exportParams}` : '/properties/export';
 
   return (
-    <main style={{ maxWidth: 820, margin: '48px auto', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
-      <Nav />
-      <h1 style={{ marginTop: 0 }}>Propriétés</h1>
+    <AppShell active="properties" displayName={shell.displayName} company={shell.company} pendingTasks={shell.pendingTasks}>
+      <PageHead
+        title="Propriétés"
+        desc="Gérez vos annonces et suivez leur performance."
+        actions={
+          <>
+            <a className="btn" href={exportHref}>
+              <Ico name="download" />
+              Exporter CSV
+            </a>
+            <Link className="btn primary" href="/properties/new">
+              <Ico name="plus" />
+              Ajouter une propriété
+            </Link>
+          </>
+        }
+      />
 
-      {error === 'publish' && (
-        <p style={{ color: '#c0262d' }}>
-          Impossible de publier : le statut doit être « Actif » ou « Sous contrat ».
-        </p>
-      )}
-
-      <form method="get" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 16 }}>
-        <input name="q" defaultValue={q} placeholder="Adresse ou ville…" style={control} />
-        <select name="status" defaultValue={status} style={control}>
-          <option value="">Tous les statuts</option>
-          {STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-        <select name="published" defaultValue={published} style={control}>
-          <option value="">Publiée ou non</option>
-          <option value="true">Publiées</option>
-          <option value="false">Non publiées</option>
-        </select>
-        <button type="submit" style={{ padding: '8px 12px' }}>
-          Filtrer
-        </button>
-        {filtered ? <Link href="/properties">Réinitialiser</Link> : null}
-        {properties.length > 0 ? (
-          <a href={exportHref} style={{ marginLeft: 'auto' }}>
-            Exporter CSV
-          </a>
-        ) : null}
-      </form>
-
-      {properties.length === 0 ? (
-        <p>{filtered ? 'Aucune propriété ne correspond au filtre.' : 'Aucune propriété pour l’instant. Ajoute la première ci-dessous.'}</p>
-      ) : (
-        <table style={{ borderCollapse: 'collapse', width: '100%', marginBottom: 24 }}>
-          <thead>
-            <tr>
-              <th style={cell}>Photo</th>
-              <th style={cell}>Adresse</th>
-              <th style={cell}>Ville</th>
-              <th style={cell}>Transaction</th>
-              <th style={cell}>Statut</th>
-              <th style={cell}>Prix</th>
-              <th style={cell}>Surface</th>
-              <th style={cell}>Ch.</th>
-              <th style={cell}>Publié</th>
-              <th style={cell}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {properties.map((p) => (
-              <tr key={p.id}>
-                <td style={cell}>
-                  {thumb.has(p.id) ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={thumb.get(p.id)}
-                      alt=""
-                      style={{ width: 56, height: 42, objectFit: 'cover', borderRadius: 4, display: 'block' }}
-                    />
-                  ) : (
-                    <span style={{ color: '#bbb' }}>—</span>
-                  )}
-                </td>
-                <td style={cell}>
-                  <Link href={`/properties/${p.id}`}>{p.address}</Link>
-                </td>
-                <td style={cell}>{p.city}</td>
-                <td style={cell}>{p.transaction}</td>
-                <td style={cell}>{p.status}</td>
-                <td style={cell}>{Number(p.price).toLocaleString('fr-FR')} €</td>
-                <td style={cell}>{p.surface != null ? `${p.surface} m²` : '—'}</td>
-                <td style={cell}>{p.bedrooms != null ? p.bedrooms : '—'}</td>
-                <td style={cell}>{p.published ? 'Oui' : 'Non'}</td>
-                <td style={cell}>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <Link href={`/properties/${p.id}/edit`} style={btn}>
-                      Modifier
-                    </Link>
-                    <form action={togglePublish}>
-                      <input type="hidden" name="id" value={p.id} />
-                      <input type="hidden" name="publish" value={String(!p.published)} />
-                      <button type="submit" style={btn}>
-                        {p.published ? 'Dépublier' : 'Publier'}
-                      </button>
-                    </form>
-                    <form action={deleteProperty}>
-                      <input type="hidden" name="id" value={p.id} />
-                      <button type="submit" style={{ ...btn, color: '#c0262d' }}>
-                        Supprimer
-                      </button>
-                    </form>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-
-      {totalPages > 1 ? (
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center', margin: '0 0 24px' }}>
-          {page > 1 ? <Link href={pageHref(page - 1)}>← Précédent</Link> : <span style={{ color: '#bbb' }}>← Précédent</span>}
-          <span style={{ color: '#555' }}>
-            Page {page} sur {totalPages} · {total} au total
-          </span>
-          {page < totalPages ? (
-            <Link href={pageHref(page + 1)}>Suivant →</Link>
-          ) : (
-            <span style={{ color: '#bbb' }}>Suivant →</span>
-          )}
+      {error === 'publish' ? (
+        <div className="notice" style={{ marginBottom: 16, color: '#c0262d' }}>
+          <Ico name="shield" sm /> Impossible de publier : le statut doit être « Actif » ou « Sous contrat ».
         </div>
       ) : null}
 
-      <h2 style={{ fontSize: 18 }}>Ajouter une propriété</h2>
-      <PropertyForm />
-    </main>
+      <section className="card">
+        <form method="get" className="toolbar">
+          <input type="hidden" name="view" value={view === 'grid' ? 'grid' : ''} />
+          <div className="search-box">
+            <Ico name="search" sm />
+            <input name="q" defaultValue={q} placeholder="Rechercher une adresse..." aria-label="Rechercher un bien" />
+          </div>
+          <select name="city" defaultValue={city} aria-label="Ville">
+            <option value="">Toutes les villes</option>
+            {cities.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+          <select name="price" defaultValue={validPrice ? price : ''} aria-label="Prix">
+            <option value="">Tous les prix</option>
+            <option value="low">Moins de 200 k€</option>
+            <option value="mid">200 k€ – 500 k€</option>
+            <option value="high">500 k€ et +</option>
+          </select>
+          <select name="status" defaultValue={validStatus ? status : ''} aria-label="Statut">
+            <option value="">Tous les statuts</option>
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+          <select name="transaction" defaultValue={validTxn ? transaction : ''} aria-label="Transaction">
+            <option value="">Vente / location</option>
+            <option value="Vente">Vente</option>
+            <option value="Location">Location</option>
+          </select>
+          <select name="published" defaultValue={validPub ? published : ''} aria-label="Visibilité">
+            <option value="">Visibilité</option>
+            <option value="true">Publié</option>
+            <option value="false">Non publié</option>
+          </select>
+          <button type="submit" className="btn">
+            Filtrer
+          </button>
+          {filtered ? (
+            <Link className="btn ghost" href="/properties">
+              <Ico name="x" />
+              Effacer
+            </Link>
+          ) : null}
+          <div className="grow" />
+          <div className="seg">
+            <a className={`btn ${view !== 'grid' ? 'active' : ''}`} href={viewHref('table')}>
+              <Ico name="list" />
+              Liste
+            </a>
+            <a className={`btn ${view === 'grid' ? 'active' : ''}`} href={viewHref('grid')}>
+              <Ico name="grid" />
+              Cartes
+            </a>
+          </div>
+        </form>
+
+        <div id="prop-results">
+          {properties.length === 0 ? (
+            <Empty>{filtered ? 'Aucun bien ne correspond à ces filtres.' : 'Aucune propriété pour l’instant. Ajoutez la première.'}</Empty>
+          ) : view === 'grid' ? (
+            <div className="grid three" style={{ padding: 16 }}>
+              {properties.map((p) => (
+                <Link className="card property-card" href={`/properties/${p.id}`} key={p.id}>
+                  <div className="house">
+                    <PropertyThumb id={p.id} address={p.address} photo={thumb.get(p.id)} />
+                  </div>
+                  <div className="pad">
+                    <div className="inline" style={{ justifyContent: 'space-between' }}>
+                      <h2>{priceLabel(p)}</h2>
+                      <StatusBadge value={p.status} />
+                    </div>
+                    <div className="inline v2-pub-line">
+                      <span className={`badge ${p.published ? 'green' : 'gray'}`}>{p.published ? 'Publié' : 'Non publié'}</span>
+                      <span className="small muted">{p.transaction}</span>
+                    </div>
+                    <strong>{p.address}</strong>
+                    <div className="muted small">{p.city}</div>
+                    <div className="inline muted small">
+                      <Ico name="bed" sm /> {p.bedrooms ?? '—'} <Ico name="size" sm /> {p.surface != null ? `${p.surface} m²` : '—'}
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    {['Photo', 'Adresse', 'Prix', 'Ville', 'Statut', 'Publication', 'Actions'].map((h) => (
+                      <th key={h}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {properties.map((p) => (
+                    <tr key={p.id}>
+                      <td>
+                        <div className="thumb">
+                          <PropertyThumb id={p.id} address={p.address} photo={thumb.get(p.id)} />
+                        </div>
+                      </td>
+                      <td>
+                        <Link className="strong" href={`/properties/${p.id}`}>
+                          {p.address}
+                        </Link>
+                        <div className="muted tiny" style={{ marginTop: 4 }}>
+                          {p.transaction}
+                          {p.surface != null ? ` · ${p.surface} m²` : ''}
+                          {p.bedrooms != null ? ` · ${p.bedrooms} ch.` : ''}
+                        </div>
+                      </td>
+                      <td className="strong mono">{priceLabel(p)}</td>
+                      <td>{p.city}</td>
+                      <td>
+                        <StatusBadge value={p.status} />
+                      </td>
+                      <td>
+                        <div className="inline">
+                          <span className={`badge ${p.published ? 'green' : 'gray'}`}>{p.published ? 'Publié' : 'Non publié'}</span>
+                          <form action={togglePublish}>
+                            <input type="hidden" name="id" value={p.id} />
+                            <input type="hidden" name="publish" value={String(!p.published)} />
+                            <button type="submit" className="btn ghost">
+                              {p.published ? 'Dépublier' : 'Publier'}
+                            </button>
+                          </form>
+                        </div>
+                      </td>
+                      <td>
+                        <div className="inline">
+                          <Link className="btn ghost" href={`/properties/${p.id}/edit`}>
+                            <Ico name="edit" sm />
+                            Modifier
+                          </Link>
+                          <form action={deleteProperty}>
+                            <input type="hidden" name="id" value={p.id} />
+                            <button type="submit" className="btn ghost danger" title="Supprimer" aria-label="Supprimer">
+                              <Ico name="trash" sm />
+                            </button>
+                          </form>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div className="table-foot">
+          <span className="small muted">
+            {total} bien(s){filtered ? ' · filtré' : ''}
+          </span>
+          {totalPages > 1 ? (
+            <div className="inline">
+              {page > 1 ? (
+                <a className="btn ghost" href={pageHref(page - 1)}>
+                  <Ico name="left" sm />
+                </a>
+              ) : null}
+              <span className="small muted">
+                Page {page} / {totalPages}
+              </span>
+              {page < totalPages ? (
+                <a className="btn ghost" href={pageHref(page + 1)}>
+                  <Ico name="chevron" sm />
+                </a>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </section>
+    </AppShell>
   );
 }
