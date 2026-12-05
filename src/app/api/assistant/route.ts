@@ -121,10 +121,29 @@ export async function POST(request: Request) {
       const model = getModel();
       const messages: Anthropic.MessageParam[] = history.map((m) => ({ role: m.role, content: m.content }));
 
+      // Never trust a frontend-supplied id. Keep only the attachments that
+      // actually belong to the signed-in user's tenant — checked here under the
+      // user's RLS-scoped client — so a forged id (e.g. another tenant's
+      // property) is dropped and never even injected into the model's context.
+      let safeAttachments = attachments;
+      if (attachments.length > 0) {
+        const leadIds = attachments.filter((a) => a.type === 'lead').map((a) => a.id);
+        const propIds = attachments.filter((a) => a.type === 'property').map((a) => a.id);
+        const [leadsRes, propsRes] = await Promise.all([
+          leadIds.length ? ctx.supabase.from('leads').select('id').in('id', leadIds) : Promise.resolve({ data: [] }),
+          propIds.length
+            ? ctx.supabase.from('properties').select('id').in('id', propIds)
+            : Promise.resolve({ data: [] }),
+        ]);
+        const okLeads = new Set(((leadsRes.data ?? []) as { id: string }[]).map((r) => String(r.id)));
+        const okProps = new Set(((propsRes.data ?? []) as { id: string }[]).map((r) => String(r.id)));
+        safeAttachments = attachments.filter((a) => (a.type === 'lead' ? okLeads.has(a.id) : okProps.has(a.id)));
+      }
+
       // Attachments are references, not data: the model still fetches the lead
       // or property with a tool, so nothing is asserted on its behalf.
-      if (attachments.length > 0) {
-        const lines = attachments.map((a) =>
+      if (safeAttachments.length > 0) {
+        const lines = safeAttachments.map((a) =>
           a.type === 'lead'
             ? `- lead_id = ${a.id}${a.label ? ` (${a.label})` : ''}`
             : `- property_id = ${a.id}${a.label ? ` (${a.label})` : ''}`,
