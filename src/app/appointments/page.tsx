@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: 'Rendez-vous — Haven' };
 type Row = { id: string; title: string; starts_at: string; lead_id: string | null };
 
 export default async function AppointmentsPage({ searchParams }: PageProps<'/appointments'>) {
-  const { lead: leadParam } = await searchParams;
+  const { lead: leadParam, q: qParam, when: whenParam } = await searchParams;
 
   const supabase = await createClient();
   const {
@@ -21,11 +21,18 @@ export default async function AppointmentsPage({ searchParams }: PageProps<'/app
     redirect('/auth/login');
   }
 
+  const nowIso = new Date().toISOString();
+  const q = (Array.isArray(qParam) ? qParam[0] : qParam ?? '').trim();
+  const when = Array.isArray(whenParam) ? whenParam[0] : whenParam ?? '';
+  const safeQ = q.replace(/[,()%*\\]/g, '').trim();
+  const filtered = safeQ !== '' || when === 'upcoming' || when === 'past';
+
   // RLS restricts both queries to the current user's tenant.
-  const { data: apptData } = await supabase
-    .from('appointments')
-    .select('id, title, starts_at, lead_id')
-    .order('starts_at', { ascending: true });
+  let query = supabase.from('appointments').select('id, title, starts_at, lead_id').order('starts_at', { ascending: true });
+  if (safeQ) query = query.ilike('title', `%${safeQ}%`);
+  if (when === 'upcoming') query = query.gte('starts_at', nowIso);
+  else if (when === 'past') query = query.lt('starts_at', nowIso);
+  const { data: apptData } = await query;
   const appointments = (apptData ?? []) as Row[];
 
   const { data: leadData } = await supabase.from('leads').select('id, name').order('name');
@@ -38,14 +45,28 @@ export default async function AppointmentsPage({ searchParams }: PageProps<'/app
   const now = Date.now();
   const cell: React.CSSProperties = { padding: '6px 10px', borderBottom: '1px solid #eee', textAlign: 'left' };
   const btn: React.CSSProperties = { padding: '4px 8px', cursor: 'pointer', color: '#c0262d' };
+  const control: React.CSSProperties = { padding: 8 };
 
   return (
     <main style={{ maxWidth: 720, margin: '48px auto', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
       <Nav />
       <h1 style={{ marginTop: 0 }}>Rendez-vous</h1>
 
+      <form method="get" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 16 }}>
+        <input name="q" defaultValue={q} placeholder="Titre…" style={control} />
+        <select name="when" defaultValue={when} style={control}>
+          <option value="">Tous</option>
+          <option value="upcoming">À venir</option>
+          <option value="past">Passés</option>
+        </select>
+        <button type="submit" style={{ padding: '8px 12px' }}>
+          Filtrer
+        </button>
+        {filtered ? <Link href="/appointments">Réinitialiser</Link> : null}
+      </form>
+
       {appointments.length === 0 ? (
-        <p>Aucun rendez-vous pour l’instant. Ajoute le premier ci-dessous.</p>
+        <p>{filtered ? 'Aucun rendez-vous ne correspond au filtre.' : 'Aucun rendez-vous pour l’instant. Ajoute le premier ci-dessous.'}</p>
       ) : (
         <table style={{ borderCollapse: 'collapse', width: '100%', marginBottom: 24 }}>
           <thead>

@@ -36,6 +36,23 @@ export async function addMember(_prev: MemberState, formData: FormData): Promise
   return { message: 'Collaborateur ajouté.' };
 }
 
+export async function setMemberRole(formData: FormData): Promise<void> {
+  const tenantId = String(formData.get('tenantId') ?? '');
+  const member = String(formData.get('member') ?? '');
+  const role = String(formData.get('role') ?? '');
+  if (!tenantId || !member) return;
+  if (role !== 'editor' && role !== 'viewer') return;
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  await supabase.rpc('haven_set_member_role', { target: tenantId, member, member_role: role });
+  revalidatePath('/account');
+}
+
 export async function removeMember(formData: FormData): Promise<void> {
   const tenantId = String(formData.get('tenantId') ?? '');
   const member = String(formData.get('member') ?? '');

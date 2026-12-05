@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
 import { Nav } from '../../components/nav';
 import { signout } from '../auth/actions';
-import { removeMember } from './members-actions';
+import { removeMember, setMemberRole } from './members-actions';
 import { AddMemberForm } from './add-member-form';
 
 const ROLE_LABEL: Record<string, string> = { owner: 'Propriétaire', editor: 'Éditeur', viewer: 'Lecteur' };
@@ -117,16 +117,30 @@ export default async function AccountPage() {
                 style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '6px 0', borderBottom: '1px solid #eee' }}
               >
                 <span style={{ flex: 1 }}>{m.email}</span>
-                <span style={{ color: '#555' }}>{ROLE_LABEL[m.role] ?? m.role}</span>
-                {m.role !== 'owner' ? (
-                  <form action={removeMember}>
-                    <input type="hidden" name="tenantId" value={owned.tenant_id} />
-                    <input type="hidden" name="member" value={m.user_id} />
-                    <button type="submit" style={{ padding: '4px 8px', cursor: 'pointer', color: '#c0262d' }}>
-                      Retirer
-                    </button>
-                  </form>
-                ) : null}
+                {m.role === 'owner' ? (
+                  <span style={{ color: '#555' }}>{ROLE_LABEL.owner}</span>
+                ) : (
+                  <>
+                    <form action={setMemberRole} style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                      <input type="hidden" name="tenantId" value={owned.tenant_id} />
+                      <input type="hidden" name="member" value={m.user_id} />
+                      <select name="role" defaultValue={m.role} style={{ padding: 4 }}>
+                        <option value="editor">Éditeur</option>
+                        <option value="viewer">Lecteur</option>
+                      </select>
+                      <button type="submit" style={{ padding: '4px 8px', cursor: 'pointer' }}>
+                        Modifier
+                      </button>
+                    </form>
+                    <form action={removeMember}>
+                      <input type="hidden" name="tenantId" value={owned.tenant_id} />
+                      <input type="hidden" name="member" value={m.user_id} />
+                      <button type="submit" style={{ padding: '4px 8px', cursor: 'pointer', color: '#c0262d' }}>
+                        Retirer
+                      </button>
+                    </form>
+                  </>
+                )}
               </li>
             ))}
           </ul>

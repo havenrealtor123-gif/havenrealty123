@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: 'Tâches — Haven' };
 type Row = { id: string; title: string; due: string | null; lead_id: string | null };
 
 export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
-  const { lead: leadParam } = await searchParams;
+  const { lead: leadParam, q: qParam, due: dueParam } = await searchParams;
 
   const supabase = await createClient();
   const {
@@ -21,11 +21,20 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
     redirect('/auth/login');
   }
 
+  const today = new Date().toISOString().slice(0, 10);
+  const q = (Array.isArray(qParam) ? qParam[0] : qParam ?? '').trim();
+  const due = Array.isArray(dueParam) ? dueParam[0] : dueParam ?? '';
+  const safeQ = q.replace(/[,()%*\\]/g, '').trim();
+  const dueFilters = ['overdue', 'upcoming', 'none'];
+  const filtered = safeQ !== '' || dueFilters.includes(due);
+
   // RLS restricts both queries to the current user's tenant.
-  const { data: taskData } = await supabase
-    .from('tasks')
-    .select('id, title, due, lead_id')
-    .order('due', { ascending: true, nullsFirst: false });
+  let query = supabase.from('tasks').select('id, title, due, lead_id').order('due', { ascending: true, nullsFirst: false });
+  if (safeQ) query = query.ilike('title', `%${safeQ}%`);
+  if (due === 'overdue') query = query.lt('due', today);
+  else if (due === 'upcoming') query = query.gte('due', today);
+  else if (due === 'none') query = query.is('due', null);
+  const { data: taskData } = await query;
   const tasks = (taskData ?? []) as Row[];
 
   const { data: leadData } = await supabase.from('leads').select('id, name').order('name');
@@ -37,17 +46,31 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
   const wanted = Array.isArray(leadParam) ? leadParam[0] : leadParam;
   const defaultLeadId = wanted && leadName.has(wanted) ? wanted : '';
 
-  const today = new Date().toISOString().slice(0, 10);
   const cell: React.CSSProperties = { padding: '6px 10px', borderBottom: '1px solid #eee', textAlign: 'left' };
   const btn: React.CSSProperties = { padding: '4px 8px', cursor: 'pointer', color: '#c0262d' };
+  const control: React.CSSProperties = { padding: 8 };
 
   return (
     <main style={{ maxWidth: 720, margin: '48px auto', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
       <Nav />
       <h1 style={{ marginTop: 0 }}>Tâches</h1>
 
+      <form method="get" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 16 }}>
+        <input name="q" defaultValue={q} placeholder="Titre…" style={control} />
+        <select name="due" defaultValue={due} style={control}>
+          <option value="">Toutes les échéances</option>
+          <option value="overdue">En retard</option>
+          <option value="upcoming">À venir</option>
+          <option value="none">Sans échéance</option>
+        </select>
+        <button type="submit" style={{ padding: '8px 12px' }}>
+          Filtrer
+        </button>
+        {filtered ? <Link href="/tasks">Réinitialiser</Link> : null}
+      </form>
+
       {tasks.length === 0 ? (
-        <p>Aucune tâche pour l’instant. Ajoute la première ci-dessous.</p>
+        <p>{filtered ? 'Aucune tâche ne correspond au filtre.' : 'Aucune tâche pour l’instant. Ajoute la première ci-dessous.'}</p>
       ) : (
         <table style={{ borderCollapse: 'collapse', width: '100%', marginBottom: 24 }}>
           <thead>
