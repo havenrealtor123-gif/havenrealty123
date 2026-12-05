@@ -2,13 +2,11 @@
 
 import Link from 'next/link';
 import { useActionState } from 'react';
+import { Ico } from '../../../../lib/ui/icons';
 import { updateProperty, type PropertyState } from '../../actions';
 
 const initial: PropertyState = {};
 const statuses = ['Brouillon', 'Actif', 'Sous contrat', 'Vendu', 'Loué', 'Archivé'];
-
-const field: React.CSSProperties = { display: 'grid', gap: 4 };
-const input: React.CSSProperties = { padding: 8 };
 
 export type PropertyValues = {
   id: string;
@@ -26,57 +24,62 @@ export function PropertyEditForm({ property }: { property: PropertyValues }) {
   const [state, action, pending] = useActionState(updateProperty, initial);
 
   return (
-    <form action={action} style={{ display: 'grid', gap: 12, maxWidth: 420 }}>
+    <form action={action} className="stack">
       <input type="hidden" name="id" value={property.id} />
-      <label style={field}>
-        <span>Adresse</span>
-        <input name="address" required defaultValue={property.address} style={input} />
-      </label>
-      <label style={field}>
-        <span>Ville</span>
-        <input name="city" required defaultValue={property.city} style={input} />
-      </label>
-      <label style={field}>
-        <span>Transaction</span>
-        <select name="transaction" defaultValue={property.transaction} style={input}>
-          <option value="Vente">Vente</option>
-          <option value="Location">Location</option>
-        </select>
-      </label>
-      <label style={field}>
-        <span>Statut</span>
-        <select name="status" defaultValue={property.status} style={input}>
-          {statuses.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label style={field}>
-        <span>Prix (€)</span>
-        <input name="price" type="number" min={0} step="1000" required defaultValue={property.price} style={input} />
-      </label>
-      <label style={field}>
-        <span>Surface (m²) — optionnel</span>
-        <input name="surface" type="number" min={0} step="1" defaultValue={property.surface ?? ''} style={input} />
-      </label>
-      <label style={field}>
-        <span>Chambres — optionnel</span>
-        <input name="bedrooms" type="number" min={0} step="1" defaultValue={property.bedrooms ?? ''} style={input} />
-      </label>
-      <label style={field}>
-        <span>Description — optionnel</span>
-        <textarea name="description" rows={4} defaultValue={property.description} style={input} />
-      </label>
+      <div className="form-grid">
+        <div className="form-field">
+          <label htmlFor="pe-address">Adresse *</label>
+          <input id="pe-address" name="address" required defaultValue={property.address} />
+        </div>
+        <div className="form-field">
+          <label htmlFor="pe-city">Ville *</label>
+          <input id="pe-city" name="city" required defaultValue={property.city} />
+        </div>
+        <div className="form-field">
+          <label htmlFor="pe-transaction">Transaction</label>
+          <select id="pe-transaction" name="transaction" defaultValue={property.transaction}>
+            <option value="Vente">Vente</option>
+            <option value="Location">Location</option>
+          </select>
+        </div>
+        <div className="form-field">
+          <label htmlFor="pe-status">Statut</label>
+          <select id="pe-status" name="status" defaultValue={property.status}>
+            {statuses.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="form-field">
+          <label htmlFor="pe-price">Prix (€) *</label>
+          <input id="pe-price" name="price" type="number" min={0} step="1000" required defaultValue={property.price} />
+        </div>
+        <div className="form-field">
+          <label htmlFor="pe-surface">Surface (m²)</label>
+          <input id="pe-surface" name="surface" type="number" min={0} step="1" defaultValue={property.surface ?? ''} />
+        </div>
+        <div className="form-field">
+          <label htmlFor="pe-bedrooms">Chambres</label>
+          <input id="pe-bedrooms" name="bedrooms" type="number" min={0} step="1" defaultValue={property.bedrooms ?? ''} />
+        </div>
+        <div className="form-field full">
+          <label htmlFor="pe-description">Description</label>
+          <textarea id="pe-description" name="description" rows={4} defaultValue={property.description} />
+        </div>
+      </div>
 
-      {state.error && <p style={{ color: '#c0262d', margin: 0 }}>{state.error}</p>}
+      {state.error ? <p style={{ color: '#c0262d', margin: 0 }}>{state.error}</p> : null}
 
-      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-        <button type="submit" disabled={pending} style={{ padding: 10 }}>
+      <div className="inline">
+        <button type="submit" className="btn primary" disabled={pending}>
+          <Ico name="check" />
           {pending ? 'Enregistrement…' : 'Enregistrer'}
         </button>
-        <Link href="/properties">Annuler</Link>
+        <Link className="btn" href={`/properties/${property.id}`}>
+          Annuler
+        </Link>
       </div>
     </form>
   );

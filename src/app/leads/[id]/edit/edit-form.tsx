@@ -2,13 +2,12 @@
 
 import Link from 'next/link';
 import { useActionState } from 'react';
+import { Ico } from '../../../../lib/ui/icons';
 import { updateLead, type LeadState } from '../../actions';
 import { STAGES } from '../../constants';
 import type { AssigneeOption } from '../../../../lib/assignees';
 
 const initial: LeadState = {};
-const field: React.CSSProperties = { display: 'grid', gap: 4 };
-const input: React.CSSProperties = { padding: 8 };
 
 export type LeadValues = {
   id: string;
@@ -25,57 +24,62 @@ export function LeadEditForm({ lead, assignees }: { lead: LeadValues; assignees:
   const [state, action, pending] = useActionState(updateLead, initial);
 
   return (
-    <form action={action} style={{ display: 'grid', gap: 12, maxWidth: 420 }}>
+    <form action={action} className="stack">
       <input type="hidden" name="id" value={lead.id} />
-      <label style={field}>
-        <span>Nom</span>
-        <input name="name" required defaultValue={lead.name} style={input} />
-      </label>
-      <label style={field}>
-        <span>Email</span>
-        <input name="email" type="email" required defaultValue={lead.email} style={input} />
-      </label>
-      <label style={field}>
-        <span>Téléphone (optionnel)</span>
-        <input name="phone" type="tel" defaultValue={lead.phone} style={input} />
-      </label>
-      <label style={field}>
-        <span>Étape</span>
-        <select name="stage" defaultValue={lead.stage} style={input}>
-          {STAGES.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label style={field}>
-        <span>Assigné à — optionnel</span>
-        <select name="assigned_to" defaultValue={lead.assigned_to ?? ''} style={input}>
-          <option value="">— Non assigné —</option>
-          {assignees.map((a) => (
-            <option key={a.user_id} value={a.user_id}>
-              {a.email}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label style={field}>
-        <span>Source — optionnel</span>
-        <input name="source" defaultValue={lead.source} placeholder="Site web, recommandation…" style={input} />
-      </label>
-      <label style={field}>
-        <span>Notes — optionnel</span>
-        <textarea name="notes" rows={4} defaultValue={lead.notes} style={input} />
-      </label>
+      <div className="form-grid">
+        <div className="form-field">
+          <label htmlFor="le-name">Nom *</label>
+          <input id="le-name" name="name" required defaultValue={lead.name} />
+        </div>
+        <div className="form-field">
+          <label htmlFor="le-email">Email *</label>
+          <input id="le-email" name="email" type="email" required defaultValue={lead.email} />
+        </div>
+        <div className="form-field">
+          <label htmlFor="le-phone">Téléphone</label>
+          <input id="le-phone" name="phone" type="tel" defaultValue={lead.phone} />
+        </div>
+        <div className="form-field">
+          <label htmlFor="le-stage">Étape</label>
+          <select id="le-stage" name="stage" defaultValue={lead.stage}>
+            {STAGES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="form-field">
+          <label htmlFor="le-assigned">Assigné à</label>
+          <select id="le-assigned" name="assigned_to" defaultValue={lead.assigned_to ?? ''}>
+            <option value="">— Non assigné —</option>
+            {assignees.map((a) => (
+              <option key={a.user_id} value={a.user_id}>
+                {a.email}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="form-field">
+          <label htmlFor="le-source">Source</label>
+          <input id="le-source" name="source" defaultValue={lead.source} placeholder="Site web, recommandation…" />
+        </div>
+        <div className="form-field full">
+          <label htmlFor="le-notes">Notes</label>
+          <textarea id="le-notes" name="notes" rows={4} defaultValue={lead.notes} />
+        </div>
+      </div>
 
-      {state.error && <p style={{ color: '#c0262d', margin: 0 }}>{state.error}</p>}
+      {state.error ? <p style={{ color: '#c0262d', margin: 0 }}>{state.error}</p> : null}
 
-      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-        <button type="submit" disabled={pending} style={{ padding: 10 }}>
+      <div className="inline">
+        <button type="submit" className="btn primary" disabled={pending}>
+          <Ico name="check" />
           {pending ? 'Enregistrement…' : 'Enregistrer'}
         </button>
-        <Link href="/leads">Annuler</Link>
+        <Link className="btn" href={`/leads/${lead.id}`}>
+          Annuler
+        </Link>
       </div>
     </form>
   );

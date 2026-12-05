@@ -2,13 +2,12 @@
 
 import Link from 'next/link';
 import { useActionState } from 'react';
+import { Ico } from '../../../../lib/ui/icons';
 import { updateAppointment, type AppointmentState } from '../../actions';
 import { WhenField } from '../../when-field';
 import type { LeadOption } from '../../appointment-form';
 
 const initial: AppointmentState = {};
-const field: React.CSSProperties = { display: 'grid', gap: 4 };
-const input: React.CSSProperties = { padding: 8 };
 
 export type AppointmentValues = {
   id: string;
@@ -21,35 +20,40 @@ export function AppointmentEditForm({ appointment, leads }: { appointment: Appoi
   const [state, action, pending] = useActionState(updateAppointment, initial);
 
   return (
-    <form action={action} style={{ display: 'grid', gap: 12, maxWidth: 420 }}>
+    <form action={action} className="stack">
       <input type="hidden" name="id" value={appointment.id} />
-      <label style={field}>
-        <span>Titre</span>
-        <input name="title" required defaultValue={appointment.title} style={input} />
-      </label>
-      <label style={field}>
-        <span>Date et heure</span>
-        <WhenField defaultIso={appointment.starts_at} style={input} />
-      </label>
-      <label style={field}>
-        <span>Lead — optionnel</span>
-        <select name="lead_id" defaultValue={appointment.lead_id ?? ''} style={input}>
-          <option value="">— Aucun —</option>
-          {leads.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="form-grid">
+        <div className="form-field full">
+          <label htmlFor="ae-title">Titre *</label>
+          <input id="ae-title" name="title" required defaultValue={appointment.title} />
+        </div>
+        <div className="form-field">
+          <label htmlFor="ae-when">Date et heure *</label>
+          <WhenField defaultIso={appointment.starts_at} />
+        </div>
+        <div className="form-field">
+          <label htmlFor="ae-lead">Lead</label>
+          <select id="ae-lead" name="lead_id" defaultValue={appointment.lead_id ?? ''}>
+            <option value="">— Aucun —</option>
+            {leads.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
 
-      {state.error && <p style={{ color: '#c0262d', margin: 0 }}>{state.error}</p>}
+      {state.error ? <p style={{ color: '#c0262d', margin: 0 }}>{state.error}</p> : null}
 
-      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-        <button type="submit" disabled={pending} style={{ padding: 10 }}>
+      <div className="inline">
+        <button type="submit" className="btn primary" disabled={pending}>
+          <Ico name="check" />
           {pending ? 'Enregistrement…' : 'Enregistrer'}
         </button>
-        <Link href="/appointments">Annuler</Link>
+        <Link className="btn" href="/appointments">
+          Annuler
+        </Link>
       </div>
     </form>
   );
