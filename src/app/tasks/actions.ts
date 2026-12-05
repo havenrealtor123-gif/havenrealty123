@@ -6,13 +6,14 @@ import { createClient } from '../../lib/supabase/server';
 
 export type TaskState = { error?: string; message?: string };
 
-type TaskFields = { title: string; due: string | null; lead_id: string | null };
+type TaskFields = { title: string; due: string | null; lead_id: string | null; assigned_to: string | null };
 
 /** Read and validate the task form fields shared by add and update. */
 function parseTask(formData: FormData): { fields: TaskFields } | { error: string } {
   const title = String(formData.get('title') ?? '').trim();
   const dueRaw = String(formData.get('due') ?? '').trim();
   const leadRaw = String(formData.get('lead_id') ?? '').trim();
+  const assignedRaw = String(formData.get('assigned_to') ?? '').trim();
 
   if (!title) return { error: 'Le titre est requis.' };
   if (dueRaw !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(dueRaw)) return { error: 'Échéance invalide.' };
@@ -22,6 +23,7 @@ function parseTask(formData: FormData): { fields: TaskFields } | { error: string
       title,
       due: dueRaw === '' ? null : dueRaw,
       lead_id: leadRaw === '' ? null : leadRaw,
+      assigned_to: assignedRaw === '' ? null : assignedRaw,
     },
   };
 }

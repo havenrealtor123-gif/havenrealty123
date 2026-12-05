@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useActionState } from 'react';
 import { updateTask, type TaskState } from '../../actions';
 import type { LeadOption } from '../../task-form';
+import type { AssigneeOption } from '../../../../lib/assignees';
 
 const initial: TaskState = {};
 const field: React.CSSProperties = { display: 'grid', gap: 4 };
@@ -14,9 +15,18 @@ export type TaskValues = {
   title: string;
   due: string | null;
   lead_id: string | null;
+  assigned_to: string | null;
 };
 
-export function TaskEditForm({ task, leads }: { task: TaskValues; leads: LeadOption[] }) {
+export function TaskEditForm({
+  task,
+  leads,
+  assignees,
+}: {
+  task: TaskValues;
+  leads: LeadOption[];
+  assignees: AssigneeOption[];
+}) {
   const [state, action, pending] = useActionState(updateTask, initial);
 
   return (
@@ -37,6 +47,17 @@ export function TaskEditForm({ task, leads }: { task: TaskValues; leads: LeadOpt
           {leads.map((l) => (
             <option key={l.id} value={l.id}>
               {l.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label style={field}>
+        <span>Assigné à — optionnel</span>
+        <select name="assigned_to" defaultValue={task.assigned_to ?? ''} style={input}>
+          <option value="">— Non assigné —</option>
+          {assignees.map((a) => (
+            <option key={a.user_id} value={a.user_id}>
+              {a.email}
             </option>
           ))}
         </select>

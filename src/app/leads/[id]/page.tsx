@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { createClient } from '../../../lib/supabase/server';
 import { Nav } from '../../../components/nav';
+import { getAssignees } from '../../../lib/assignees';
 
 export const metadata: Metadata = { title: 'Fiche lead — Haven' };
 
@@ -14,6 +15,7 @@ type Lead = {
   stage: string;
   source: string;
   notes: string;
+  assigned_to: string | null;
 };
 
 export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'>) {
@@ -29,13 +31,18 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
 
   const { data: leadData } = await supabase
     .from('leads')
-    .select('id, name, email, phone, stage, source, notes')
+    .select('id, name, email, phone, stage, source, notes, assigned_to')
     .eq('id', id)
     .maybeSingle();
   if (!leadData) {
     notFound();
   }
   const lead = leadData as Lead;
+
+  const assignees = await getAssignees();
+  const assigneeEmail = lead.assigned_to
+    ? assignees.find((a) => a.user_id === lead.assigned_to)?.email ?? null
+    : null;
 
   // Related activity, all scoped to this lead (and the tenant, via RLS).
   const [tasksRes, apptRes, inqRes] = await Promise.all([
@@ -119,6 +126,7 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
           Email : <a href={`mailto:${lead.email}`}>{lead.email}</a>
         </li>
         <li style={li}>Téléphone : {lead.phone || '—'}</li>
+        <li style={li}>Assigné à : {assigneeEmail ?? '—'}</li>
         {lead.notes ? (
           <li style={{ ...li, whiteSpace: 'pre-wrap' }}>Notes : {lead.notes}</li>
         ) : null}

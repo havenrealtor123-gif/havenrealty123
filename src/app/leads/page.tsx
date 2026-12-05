@@ -6,10 +6,19 @@ import { Nav } from '../../components/nav';
 import { deleteLead } from './actions';
 import { LeadForm } from './lead-form';
 import { STAGES } from './constants';
+import { getAssignees } from '../../lib/assignees';
 
 export const metadata: Metadata = { title: 'Leads — Haven' };
 
-type Row = { id: string; name: string; email: string; phone: string; stage: string; source: string };
+type Row = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  stage: string;
+  source: string;
+  assigned_to: string | null;
+};
 
 const PAGE_SIZE = 20;
 
@@ -43,11 +52,17 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
 
   // RLS restricts this to the current user's tenant automatically. `count:
   // 'exact'` returns the total matching rows so we can paginate with range().
-  let query = supabase.from('leads').select('id, name, email, phone, stage, source', { count: 'exact' }).order('name');
+  let query = supabase
+    .from('leads')
+    .select('id, name, email, phone, stage, source, assigned_to', { count: 'exact' })
+    .order('name');
   if (safeQ) query = query.or(`name.ilike.%${safeQ}%,email.ilike.%${safeQ}%`);
   if (stage && STAGES.includes(stage)) query = query.eq('stage', stage);
   const { data, count } = await query.range(from, from + PAGE_SIZE - 1);
   const leads = (data ?? []) as Row[];
+
+  const assignees = await getAssignees();
+  const assigneeEmail = new Map(assignees.map((a) => [a.user_id, a.email]));
 
   const total = count ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -99,6 +114,7 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
               <th style={cell}>Téléphone</th>
               <th style={cell}>Étape</th>
               <th style={cell}>Source</th>
+              <th style={cell}>Assigné</th>
               <th style={cell}>Actions</th>
             </tr>
           </thead>
@@ -112,6 +128,7 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
                 <td style={cell}>{l.phone || '—'}</td>
                 <td style={cell}>{l.stage}</td>
                 <td style={cell}>{l.source || '—'}</td>
+                <td style={cell}>{l.assigned_to ? assigneeEmail.get(l.assigned_to) ?? '—' : '—'}</td>
                 <td style={cell}>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                     <Link href={`/leads/${l.id}/edit`} style={{ padding: '4px 8px' }}>
@@ -146,7 +163,7 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
       ) : null}
 
       <h2 style={{ fontSize: 18 }}>Ajouter un lead</h2>
-      <LeadForm />
+      <LeadForm assignees={assignees} />
     </main>
   );
 }

@@ -5,10 +5,11 @@ import { createClient } from '../../lib/supabase/server';
 import { Nav } from '../../components/nav';
 import { deleteTask } from './actions';
 import { TaskForm, type LeadOption } from './task-form';
+import { getAssignees } from '../../lib/assignees';
 
 export const metadata: Metadata = { title: 'Tâches — Haven' };
 
-type Row = { id: string; title: string; due: string | null; lead_id: string | null };
+type Row = { id: string; title: string; due: string | null; lead_id: string | null; assigned_to: string | null };
 
 export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
   const { lead: leadParam, q: qParam, due: dueParam } = await searchParams;
@@ -29,7 +30,10 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
   const filtered = safeQ !== '' || dueFilters.includes(due);
 
   // RLS restricts both queries to the current user's tenant.
-  let query = supabase.from('tasks').select('id, title, due, lead_id').order('due', { ascending: true, nullsFirst: false });
+  let query = supabase
+    .from('tasks')
+    .select('id, title, due, lead_id, assigned_to')
+    .order('due', { ascending: true, nullsFirst: false });
   if (safeQ) query = query.ilike('title', `%${safeQ}%`);
   if (due === 'overdue') query = query.lt('due', today);
   else if (due === 'upcoming') query = query.gte('due', today);
@@ -40,6 +44,9 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
   const { data: leadData } = await supabase.from('leads').select('id, name').order('name');
   const leads = (leadData ?? []) as LeadOption[];
   const leadName = new Map(leads.map((l) => [l.id, l.name]));
+
+  const assignees = await getAssignees();
+  const assigneeEmail = new Map(assignees.map((a) => [a.user_id, a.email]));
 
   // Prefill the lead when arriving from a lead's page (?lead=...), only if it
   // belongs to the tenant.
@@ -78,6 +85,7 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
               <th style={cell}>Titre</th>
               <th style={cell}>Échéance</th>
               <th style={cell}>Lead</th>
+              <th style={cell}>Assigné</th>
               <th style={cell}>Actions</th>
             </tr>
           </thead>
@@ -92,6 +100,7 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
                     {overdue ? ' (en retard)' : ''}
                   </td>
                   <td style={cell}>{t.lead_id ? leadName.get(t.lead_id) ?? '—' : '—'}</td>
+                  <td style={cell}>{t.assigned_to ? assigneeEmail.get(t.assigned_to) ?? '—' : '—'}</td>
                   <td style={cell}>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                       <Link href={`/tasks/${t.id}/edit`} style={{ padding: '4px 8px' }}>
@@ -113,7 +122,7 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
       )}
 
       <h2 style={{ fontSize: 18 }}>Ajouter une tâche</h2>
-      <TaskForm leads={leads} defaultLeadId={defaultLeadId} />
+      <TaskForm leads={leads} assignees={assignees} defaultLeadId={defaultLeadId} />
     </main>
   );
 }

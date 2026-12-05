@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useActionState } from 'react';
 import { updateLead, type LeadState } from '../../actions';
 import { STAGES } from '../../constants';
+import type { AssigneeOption } from '../../../../lib/assignees';
 
 const initial: LeadState = {};
 const field: React.CSSProperties = { display: 'grid', gap: 4 };
@@ -17,9 +18,10 @@ export type LeadValues = {
   stage: string;
   source: string;
   notes: string;
+  assigned_to: string | null;
 };
 
-export function LeadEditForm({ lead }: { lead: LeadValues }) {
+export function LeadEditForm({ lead, assignees }: { lead: LeadValues; assignees: AssigneeOption[] }) {
   const [state, action, pending] = useActionState(updateLead, initial);
 
   return (
@@ -43,6 +45,17 @@ export function LeadEditForm({ lead }: { lead: LeadValues }) {
           {STAGES.map((s) => (
             <option key={s} value={s}>
               {s}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label style={field}>
+        <span>Assigné à — optionnel</span>
+        <select name="assigned_to" defaultValue={lead.assigned_to ?? ''} style={input}>
+          <option value="">— Non assigné —</option>
+          {assignees.map((a) => (
+            <option key={a.user_id} value={a.user_id}>
+              {a.email}
             </option>
           ))}
         </select>

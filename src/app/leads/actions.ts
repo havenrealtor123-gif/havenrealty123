@@ -7,7 +7,15 @@ import { STAGES } from './constants';
 
 export type LeadState = { error?: string; message?: string };
 
-type LeadFields = { name: string; email: string; phone: string; stage: string; source: string; notes: string };
+type LeadFields = {
+  name: string;
+  email: string;
+  phone: string;
+  stage: string;
+  source: string;
+  notes: string;
+  assigned_to: string | null;
+};
 
 /** Read and validate the lead form fields shared by add and update. */
 function parseLead(formData: FormData): { fields: LeadFields } | { error: string } {
@@ -20,12 +28,14 @@ function parseLead(formData: FormData): { fields: LeadFields } | { error: string
   const stage = String(formData.get('stage') ?? 'Nouveau');
   const source = String(formData.get('source') ?? '').trim();
   const notes = String(formData.get('notes') ?? '').trim();
+  const assignedRaw = String(formData.get('assigned_to') ?? '').trim();
 
   if (!name) return { error: 'Le nom est requis.' };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Email invalide.' };
   if (!STAGES.includes(stage)) return { error: 'Étape invalide.' };
 
-  return { fields: { name, email, phone, stage, source, notes } };
+  // The form only offers members; the FK to auth.users guarantees a real user.
+  return { fields: { name, email, phone, stage, source, notes, assigned_to: assignedRaw === '' ? null : assignedRaw } };
 }
 
 export async function addLead(_prev: LeadState, formData: FormData): Promise<LeadState> {

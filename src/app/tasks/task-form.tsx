@@ -2,6 +2,7 @@
 
 import { useActionState } from 'react';
 import { addTask, type TaskState } from './actions';
+import type { AssigneeOption } from '../../lib/assignees';
 
 const initial: TaskState = {};
 const field: React.CSSProperties = { display: 'grid', gap: 4 };
@@ -9,7 +10,15 @@ const input: React.CSSProperties = { padding: 8 };
 
 export type LeadOption = { id: string; name: string };
 
-export function TaskForm({ leads, defaultLeadId = '' }: { leads: LeadOption[]; defaultLeadId?: string }) {
+export function TaskForm({
+  leads,
+  assignees,
+  defaultLeadId = '',
+}: {
+  leads: LeadOption[];
+  assignees: AssigneeOption[];
+  defaultLeadId?: string;
+}) {
   const [state, action, pending] = useActionState(addTask, initial);
 
   return (
@@ -29,6 +38,17 @@ export function TaskForm({ leads, defaultLeadId = '' }: { leads: LeadOption[]; d
           {leads.map((l) => (
             <option key={l.id} value={l.id}>
               {l.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label style={field}>
+        <span>Assigné à — optionnel</span>
+        <select name="assigned_to" defaultValue="" style={input}>
+          <option value="">— Non assigné —</option>
+          {assignees.map((a) => (
+            <option key={a.user_id} value={a.user_id}>
+              {a.email}
             </option>
           ))}
         </select>
