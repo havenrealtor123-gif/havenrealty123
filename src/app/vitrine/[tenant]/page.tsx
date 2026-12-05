@@ -150,6 +150,15 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
 
         <form action={submitContact} style={{ display: 'grid', gap: 10, maxWidth: 520 }}>
           <input type="hidden" name="tenant" value={tenant} />
+          {/* Honeypot: hidden from real users, bots tend to fill it. */}
+          <input
+            type="text"
+            name="website"
+            tabIndex={-1}
+            autoComplete="off"
+            aria-hidden="true"
+            style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, opacity: 0 }}
+          />
           <input name="name" placeholder="Votre nom" required style={field} />
           <input name="email" type="email" placeholder="Votre email" required style={field} />
           <input name="phone" placeholder="Votre téléphone (facultatif)" style={field} />

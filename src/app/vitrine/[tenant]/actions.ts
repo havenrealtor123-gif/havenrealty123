@@ -16,6 +16,12 @@ export async function submitContact(formData: FormData) {
     redirect('/');
   }
 
+  // Honeypot: a hidden field real users never see. If it's filled, it's almost
+  // certainly a bot — pretend it worked and drop the submission silently.
+  if (String(formData.get('website') ?? '').trim() !== '') {
+    redirect(`/vitrine/${tenant}?sent=1#contact`);
+  }
+
   const name = String(formData.get('name') ?? '').trim();
   const email = String(formData.get('email') ?? '').trim();
   const phone = String(formData.get('phone') ?? '').trim();
