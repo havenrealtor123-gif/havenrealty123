@@ -26,8 +26,10 @@ type Row = {
 
 const STATUSES = ['Actif', 'Sous contrat', 'Brouillon', 'Vendu', 'Loué', 'Archivé'];
 
+const PAGE_SIZE = 20;
+
 export default async function PropertiesPage({ searchParams }: PageProps<'/properties'>) {
-  const { error, q: qParam, status: statusParam, published: publishedParam } = await searchParams;
+  const { error, q: qParam, status: statusParam, published: publishedParam, page: pageParam } = await searchParams;
 
   const supabase = await createClient();
   const {
@@ -54,16 +56,31 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
   const exportQs = exportParams.toString();
   const exportHref = exportQs ? `/properties/export?${exportQs}` : '/properties/export';
 
-  // RLS restricts this to the current user's tenant automatically.
+  const page = Math.max(1, Number.parseInt(Array.isArray(pageParam) ? pageParam[0] : pageParam ?? '', 10) || 1);
+  const from = (page - 1) * PAGE_SIZE;
+
+  // RLS restricts this to the current user's tenant automatically. `count:
+  // 'exact'` returns the total matching rows so we can paginate with range().
   let query = supabase
     .from('properties')
-    .select('tenant_id, id, address, city, status, transaction, price, surface, bedrooms, published')
+    .select('tenant_id, id, address, city, status, transaction, price, surface, bedrooms, published', {
+      count: 'exact',
+    })
     .order('city');
   if (safeQ) query = query.or(`address.ilike.%${safeQ}%,city.ilike.%${safeQ}%`);
   if (status && STATUSES.includes(status)) query = query.eq('status', status);
   if (published === 'true' || published === 'false') query = query.eq('published', published === 'true');
-  const { data } = await query;
+  const { data, count } = await query.range(from, from + PAGE_SIZE - 1);
   const properties = (data ?? []) as Row[];
+
+  const total = count ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pageHref = (p: number) => {
+    const sp = new URLSearchParams(exportParams);
+    if (p > 1) sp.set('page', String(p));
+    const qs = sp.toString();
+    return qs ? `/properties?${qs}` : '/properties';
+  };
 
   // First photo per property for a thumbnail. Storage RLS can't see the user's
   // auth.uid(), so use the service-role client; read access to these properties
@@ -201,6 +218,20 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
           </tbody>
         </table>
       )}
+
+      {totalPages > 1 ? (
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center', margin: '0 0 24px' }}>
+          {page > 1 ? <Link href={pageHref(page - 1)}>← Précédent</Link> : <span style={{ color: '#bbb' }}>← Précédent</span>}
+          <span style={{ color: '#555' }}>
+            Page {page} sur {totalPages} · {total} au total
+          </span>
+          {page < totalPages ? (
+            <Link href={pageHref(page + 1)}>Suivant →</Link>
+          ) : (
+            <span style={{ color: '#bbb' }}>Suivant →</span>
+          )}
+        </div>
+      ) : null}
 
       <h2 style={{ fontSize: 18 }}>Ajouter une propriété</h2>
       <PropertyForm />

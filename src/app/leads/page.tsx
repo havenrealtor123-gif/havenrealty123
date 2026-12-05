@@ -11,8 +11,10 @@ export const metadata: Metadata = { title: 'Leads — Haven' };
 
 type Row = { id: string; name: string; email: string; phone: string; stage: string; source: string };
 
+const PAGE_SIZE = 20;
+
 export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
-  const { q: qParam, stage: stageParam } = await searchParams;
+  const { q: qParam, stage: stageParam, page: pageParam } = await searchParams;
 
   const supabase = await createClient();
   const {
@@ -36,12 +38,25 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
   const exportQs = exportParams.toString();
   const exportHref = exportQs ? `/leads/export?${exportQs}` : '/leads/export';
 
-  // RLS restricts this to the current user's tenant automatically.
-  let query = supabase.from('leads').select('id, name, email, phone, stage, source').order('name');
+  const page = Math.max(1, Number.parseInt(Array.isArray(pageParam) ? pageParam[0] : pageParam ?? '', 10) || 1);
+  const from = (page - 1) * PAGE_SIZE;
+
+  // RLS restricts this to the current user's tenant automatically. `count:
+  // 'exact'` returns the total matching rows so we can paginate with range().
+  let query = supabase.from('leads').select('id, name, email, phone, stage, source', { count: 'exact' }).order('name');
   if (safeQ) query = query.or(`name.ilike.%${safeQ}%,email.ilike.%${safeQ}%`);
   if (stage && STAGES.includes(stage)) query = query.eq('stage', stage);
-  const { data } = await query;
+  const { data, count } = await query.range(from, from + PAGE_SIZE - 1);
   const leads = (data ?? []) as Row[];
+
+  const total = count ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pageHref = (p: number) => {
+    const sp = new URLSearchParams(exportParams);
+    if (p > 1) sp.set('page', String(p));
+    const qs = sp.toString();
+    return qs ? `/leads?${qs}` : '/leads';
+  };
 
   const cell: React.CSSProperties = { padding: '6px 10px', borderBottom: '1px solid #eee', textAlign: 'left' };
   const btn: React.CSSProperties = { padding: '4px 8px', cursor: 'pointer', color: '#c0262d' };
@@ -115,6 +130,20 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
           </tbody>
         </table>
       )}
+
+      {totalPages > 1 ? (
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center', margin: '0 0 24px' }}>
+          {page > 1 ? <Link href={pageHref(page - 1)}>← Précédent</Link> : <span style={{ color: '#bbb' }}>← Précédent</span>}
+          <span style={{ color: '#555' }}>
+            Page {page} sur {totalPages} · {total} au total
+          </span>
+          {page < totalPages ? (
+            <Link href={pageHref(page + 1)}>Suivant →</Link>
+          ) : (
+            <span style={{ color: '#bbb' }}>Suivant →</span>
+          )}
+        </div>
+      ) : null}
 
       <h2 style={{ fontSize: 18 }}>Ajouter un lead</h2>
       <LeadForm />
