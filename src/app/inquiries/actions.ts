@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
-import { KINDS } from './constants';
+import { KINDS, INQUIRY_STATUSES } from './constants';
 
 export type InquiryState = { error?: string; message?: string };
 
@@ -76,6 +76,20 @@ export async function updateInquiry(_prev: InquiryState, formData: FormData): Pr
 
   revalidatePath('/inquiries');
   redirect('/inquiries');
+}
+
+/**
+ * Update only the triage status of an inquiry. Bound directly to a <form action>
+ * in the list. RLS scopes the update to the user's tenant and to editors/owners.
+ */
+export async function setInquiryStatus(formData: FormData): Promise<void> {
+  const id = String(formData.get('id') ?? '');
+  const status = String(formData.get('status') ?? '');
+  if (!id || !INQUIRY_STATUSES.includes(status)) return;
+
+  const supabase = await createClient();
+  await supabase.from('inquiries').update({ status }).eq('id', id);
+  revalidatePath('/inquiries');
 }
 
 export async function deleteInquiry(formData: FormData): Promise<void> {

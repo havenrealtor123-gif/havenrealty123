@@ -3,8 +3,8 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
 import { Nav } from '../../components/nav';
-import { deleteInquiry } from './actions';
-import { KINDS } from './constants';
+import { deleteInquiry, setInquiryStatus } from './actions';
+import { KINDS, INQUIRY_STATUSES } from './constants';
 import { InquiryForm, type LeadOption, type PropertyOption } from './inquiry-form';
 
 export const metadata: Metadata = { title: 'Demandes — Haven' };
@@ -13,13 +13,14 @@ type Row = {
   id: string;
   created_at: string;
   kind: string;
+  status: string;
   message: string;
   lead_id: string;
   property_id: string | null;
 };
 
 export default async function InquiriesPage({ searchParams }: PageProps<'/inquiries'>) {
-  const { lead: leadParam, property: propertyParam, q: qParam, kind: kindParam } = await searchParams;
+  const { lead: leadParam, property: propertyParam, q: qParam, kind: kindParam, status: statusParam } = await searchParams;
 
   const supabase = await createClient();
   const {
@@ -31,16 +32,19 @@ export default async function InquiriesPage({ searchParams }: PageProps<'/inquir
 
   const q = (Array.isArray(qParam) ? qParam[0] : qParam ?? '').trim();
   const kind = Array.isArray(kindParam) ? kindParam[0] : kindParam ?? '';
+  const status = Array.isArray(statusParam) ? statusParam[0] : statusParam ?? '';
   const safeQ = q.replace(/[,()%*\\]/g, '').trim();
-  const filtered = safeQ !== '' || (kind !== '' && KINDS.includes(kind));
+  const filtered =
+    safeQ !== '' || (kind !== '' && KINDS.includes(kind)) || (status !== '' && INQUIRY_STATUSES.includes(status));
 
   // RLS restricts all queries to the current user's tenant.
   let inqQuery = supabase
     .from('inquiries')
-    .select('id, created_at, kind, message, lead_id, property_id')
+    .select('id, created_at, kind, status, message, lead_id, property_id')
     .order('created_at', { ascending: false });
   if (safeQ) inqQuery = inqQuery.ilike('message', `%${safeQ}%`);
   if (kind && KINDS.includes(kind)) inqQuery = inqQuery.eq('kind', kind);
+  if (status && INQUIRY_STATUSES.includes(status)) inqQuery = inqQuery.eq('status', status);
   const { data: inqData } = await inqQuery;
   const inquiries = (inqData ?? []) as Row[];
 
@@ -63,6 +67,9 @@ export default async function InquiriesPage({ searchParams }: PageProps<'/inquir
   const btn: React.CSSProperties = { padding: '4px 8px', cursor: 'pointer', color: '#c0262d' };
   const control: React.CSSProperties = { padding: 8 };
 
+  // A coloured dot by status so the triage state is scannable at a glance.
+  const statusColor: Record<string, string> = { Nouvelle: '#c0262d', 'En cours': '#b7791f', Traitée: '#1a7f37' };
+
   return (
     <main style={{ maxWidth: 860, margin: '48px auto', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
       <Nav />
@@ -75,6 +82,14 @@ export default async function InquiriesPage({ searchParams }: PageProps<'/inquir
           {KINDS.map((k) => (
             <option key={k} value={k}>
               {k}
+            </option>
+          ))}
+        </select>
+        <select name="status" defaultValue={status} style={control}>
+          <option value="">Tous les statuts</option>
+          {INQUIRY_STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {s}
             </option>
           ))}
         </select>
@@ -92,6 +107,7 @@ export default async function InquiriesPage({ searchParams }: PageProps<'/inquir
             <tr>
               <th style={cell}>Date</th>
               <th style={cell}>Type</th>
+              <th style={cell}>Statut</th>
               <th style={cell}>Lead</th>
               <th style={cell}>Propriété</th>
               <th style={cell}>Message</th>
@@ -103,6 +119,31 @@ export default async function InquiriesPage({ searchParams }: PageProps<'/inquir
               <tr key={i.id}>
                 <td style={cell}>{new Date(i.created_at).toLocaleDateString('fr-FR')}</td>
                 <td style={cell}>{i.kind}</td>
+                <td style={cell}>
+                  <form action={setInquiryStatus} style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: '50%',
+                        background: statusColor[i.status] ?? '#999',
+                        flex: '0 0 auto',
+                      }}
+                    />
+                    <input type="hidden" name="id" value={i.id} />
+                    <select name="status" defaultValue={i.status} style={{ padding: 4 }}>
+                      {INQUIRY_STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                    <button type="submit" style={{ padding: '4px 8px', cursor: 'pointer' }}>
+                      OK
+                    </button>
+                  </form>
+                </td>
                 <td style={cell}>{leadName.get(i.lead_id) ?? '—'}</td>
                 <td style={cell}>{i.property_id ? propLabel.get(i.property_id) ?? '—' : '—'}</td>
                 <td style={{ ...cell, maxWidth: 280, whiteSpace: 'pre-wrap' }}>
