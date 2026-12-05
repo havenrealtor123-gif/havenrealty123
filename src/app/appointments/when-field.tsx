@@ -15,21 +15,24 @@ function toLocalInputValue(iso: string): string {
  * A datetime-local picker that submits a timezone-correct UTC ISO string in a
  * hidden `starts_at` field. The visible value is local wall-clock; the browser
  * knows the user's timezone, so new Date(local).toISOString() captures the
- * intended instant.
+ * intended instant. `defaultDate` (YYYY-MM-DD) pre-fills the day at 09:00 local.
  */
-export function WhenField({ defaultIso = '', style }: { defaultIso?: string; style?: React.CSSProperties }) {
-  const [local, setLocal] = useState(defaultIso ? toLocalInputValue(defaultIso) : '');
+export function WhenField({
+  defaultIso = '',
+  defaultDate = '',
+  style,
+}: {
+  defaultIso?: string;
+  defaultDate?: string;
+  style?: React.CSSProperties;
+}) {
+  const initial = defaultIso ? toLocalInputValue(defaultIso) : defaultDate ? `${defaultDate}T09:00` : '';
+  const [local, setLocal] = useState(initial);
   const iso = local ? new Date(local).toISOString() : '';
 
   return (
     <>
-      <input
-        type="datetime-local"
-        value={local}
-        onChange={(e) => setLocal(e.target.value)}
-        required
-        style={style}
-      />
+      <input type="datetime-local" value={local} onChange={(e) => setLocal(e.target.value)} required style={style} />
       <input type="hidden" name="starts_at" value={iso} />
     </>
   );
