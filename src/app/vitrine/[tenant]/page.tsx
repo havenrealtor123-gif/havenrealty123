@@ -31,7 +31,7 @@ type Property = {
  */
 export default async function VitrinePage({ params, searchParams }: PageProps<'/vitrine/[tenant]'>) {
   const { tenant } = await params;
-  const { sent, error } = await searchParams;
+  const { sent, error, bien } = await searchParams;
 
   const supabase = await createClient();
 
@@ -80,6 +80,11 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
   const sentOk = (Array.isArray(sent) ? sent[0] : sent) === '1';
   const errCode = Array.isArray(error) ? error[0] : error;
 
+  // A property preselected from a card's "Contacter" button (only if it is one
+  // of the published listings). When set, the form defaults to a visit request.
+  const bienId = Array.isArray(bien) ? bien[0] : bien ?? '';
+  const preselect = properties.find((p) => p.id === bienId)?.id ?? '';
+
   return (
     <main style={{ maxWidth: 1000, margin: '0 auto', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
       <header style={{ padding: '24px 0 8px' }}>
@@ -119,6 +124,20 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
                     {p.description.length > 160 ? `${p.description.slice(0, 160)}…` : p.description}
                   </p>
                 ) : null}
+                <a
+                  href={`/vitrine/${tenant}?bien=${encodeURIComponent(p.id)}#contact`}
+                  style={{
+                    display: 'inline-block',
+                    marginTop: 10,
+                    padding: '6px 12px',
+                    border: '1px solid #ccc',
+                    borderRadius: 6,
+                    textDecoration: 'none',
+                    color: 'inherit',
+                  }}
+                >
+                  Contacter
+                </a>
               </div>
             </article>
           ))}
@@ -162,7 +181,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
           <input name="name" placeholder="Votre nom" required style={field} />
           <input name="email" type="email" placeholder="Votre email" required style={field} />
           <input name="phone" placeholder="Votre téléphone (facultatif)" style={field} />
-          <select name="kind" defaultValue="Contact" style={field}>
+          <select name="kind" defaultValue={preselect ? 'Visite' : 'Contact'} style={field}>
             {KINDS.map((k) => (
               <option key={k} value={k}>
                 {k}
@@ -170,7 +189,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
             ))}
           </select>
           {properties.length > 0 ? (
-            <select name="property" defaultValue="" style={field}>
+            <select name="property" defaultValue={preselect} style={field}>
               <option value="">Demande générale (aucun bien précis)</option>
               {properties.map((p) => (
                 <option key={p.id} value={p.id}>
