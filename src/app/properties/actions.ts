@@ -53,6 +53,40 @@ export async function addProperty(_prev: PropertyState, formData: FormData): Pro
   return { message: 'Propriété ajoutée.' };
 }
 
+export async function updateProperty(_prev: PropertyState, formData: FormData): Promise<PropertyState> {
+  const id = String(formData.get('id') ?? '');
+  if (!id) return { error: 'Identifiant manquant.' };
+
+  const address = String(formData.get('address') ?? '').trim();
+  const city = String(formData.get('city') ?? '').trim();
+  const transaction = String(formData.get('transaction') ?? '');
+  const status = String(formData.get('status') ?? '');
+  const price = Number(String(formData.get('price') ?? '').trim());
+
+  if (!address || !city) return { error: 'Adresse et ville sont requises.' };
+  if (!TRANSACTIONS.includes(transaction)) return { error: 'Type de transaction invalide.' };
+  if (!STATUSES.includes(status)) return { error: 'Statut invalide.' };
+  if (!Number.isFinite(price) || price < 0) return { error: 'Prix invalide.' };
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'Session expirée, reconnecte-toi.' };
+
+  // The DB only allows a published property to be 'Actif' or 'Sous contrat'.
+  // If the new status isn't one of those, unpublish so the update doesn't
+  // violate that constraint. (RLS scopes the update to the user's tenant.)
+  const patch: Record<string, unknown> = { address, city, transaction, status, price };
+  if (status !== 'Actif' && status !== 'Sous contrat') patch.published = false;
+
+  const { error } = await supabase.from('properties').update(patch).eq('id', id);
+  if (error) return { error: error.message };
+
+  revalidatePath('/properties');
+  redirect('/properties');
+}
+
 /**
  * Delete a property. RLS restricts the delete to the user's own tenant, so
  * matching on id alone is safe (ids are generated UUIDs).

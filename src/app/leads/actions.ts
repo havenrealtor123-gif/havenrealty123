@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
 
 export type LeadState = { error?: string; message?: string };
@@ -40,6 +41,36 @@ export async function addLead(_prev: LeadState, formData: FormData): Promise<Lea
 
   revalidatePath('/leads');
   return { message: 'Lead ajouté.' };
+}
+
+export async function updateLead(_prev: LeadState, formData: FormData): Promise<LeadState> {
+  const id = String(formData.get('id') ?? '');
+  if (!id) return { error: 'Identifiant manquant.' };
+
+  const name = String(formData.get('name') ?? '').trim();
+  const email = String(formData.get('email') ?? '')
+    .trim()
+    .toLowerCase();
+  const phone = String(formData.get('phone') ?? '').trim();
+
+  if (!name) return { error: 'Le nom est requis.' };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Email invalide.' };
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'Session expirée, reconnecte-toi.' };
+
+  // RLS scopes the update to the user's tenant.
+  const { error } = await supabase.from('leads').update({ name, email, phone }).eq('id', id);
+  if (error) {
+    if (error.code === '23505') return { error: 'Un lead avec cet email existe déjà.' };
+    return { error: error.message };
+  }
+
+  revalidatePath('/leads');
+  redirect('/leads');
 }
 
 export async function deleteLead(formData: FormData): Promise<void> {

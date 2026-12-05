@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
 import { Nav } from '../../components/nav';
@@ -49,12 +50,17 @@ export default async function LeadsPage() {
                 <td style={cell}>{l.email}</td>
                 <td style={cell}>{l.phone || '—'}</td>
                 <td style={cell}>
-                  <form action={deleteLead}>
-                    <input type="hidden" name="id" value={l.id} />
-                    <button type="submit" style={btn}>
-                      Supprimer
-                    </button>
-                  </form>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <Link href={`/leads/${l.id}/edit`} style={{ padding: '4px 8px' }}>
+                      Modifier
+                    </Link>
+                    <form action={deleteLead}>
+                      <input type="hidden" name="id" value={l.id} />
+                      <button type="submit" style={btn}>
+                        Supprimer
+                      </button>
+                    </form>
+                  </div>
                 </td>
               </tr>
             ))}

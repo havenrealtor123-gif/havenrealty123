@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
 import { Nav } from '../../components/nav';
@@ -74,7 +75,10 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
                 <td style={cell}>{Number(p.price).toLocaleString('fr-FR')} €</td>
                 <td style={cell}>{p.published ? 'Oui' : 'Non'}</td>
                 <td style={cell}>
-                  <div style={{ display: 'flex', gap: 8 }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <Link href={`/properties/${p.id}/edit`} style={btn}>
+                      Modifier
+                    </Link>
                     <form action={togglePublish}>
                       <input type="hidden" name="id" value={p.id} />
                       <input type="hidden" name="publish" value={String(!p.published)} />
