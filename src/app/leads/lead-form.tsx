@@ -1,67 +1,71 @@
 'use client';
 
 import { useActionState } from 'react';
+import { Ico } from '../../lib/ui/icons';
 import { addLead, type LeadState } from './actions';
 import { STAGES } from './constants';
 import type { AssigneeOption } from '../../lib/assignees';
 
 const initial: LeadState = {};
-const field: React.CSSProperties = { display: 'grid', gap: 4 };
-const input: React.CSSProperties = { padding: 8 };
 
 export function LeadForm({ assignees }: { assignees: AssigneeOption[] }) {
   const [state, action, pending] = useActionState(addLead, initial);
 
   return (
-    <form action={action} style={{ display: 'grid', gap: 12, maxWidth: 420 }}>
-      <label style={field}>
-        <span>Nom</span>
-        <input name="name" required style={input} />
-      </label>
-      <label style={field}>
-        <span>Email</span>
-        <input name="email" type="email" required style={input} />
-      </label>
-      <label style={field}>
-        <span>Téléphone (optionnel)</span>
-        <input name="phone" type="tel" style={input} />
-      </label>
-      <label style={field}>
-        <span>Étape</span>
-        <select name="stage" defaultValue="Nouveau" style={input}>
-          {STAGES.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label style={field}>
-        <span>Assigné à — optionnel</span>
-        <select name="assigned_to" defaultValue="" style={input}>
-          <option value="">— Non assigné —</option>
-          {assignees.map((a) => (
-            <option key={a.user_id} value={a.user_id}>
-              {a.email}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label style={field}>
-        <span>Source — optionnel</span>
-        <input name="source" placeholder="Site web, recommandation…" style={input} />
-      </label>
-      <label style={field}>
-        <span>Notes — optionnel</span>
-        <textarea name="notes" rows={4} style={input} />
-      </label>
+    <form action={action} className="stack">
+      <div className="form-grid">
+        <div className="form-field">
+          <label htmlFor="lf-name">Nom *</label>
+          <input id="lf-name" name="name" required />
+        </div>
+        <div className="form-field">
+          <label htmlFor="lf-email">Email *</label>
+          <input id="lf-email" name="email" type="email" required />
+        </div>
+        <div className="form-field">
+          <label htmlFor="lf-phone">Téléphone</label>
+          <input id="lf-phone" name="phone" type="tel" />
+        </div>
+        <div className="form-field">
+          <label htmlFor="lf-stage">Étape</label>
+          <select id="lf-stage" name="stage" defaultValue="Nouveau">
+            {STAGES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="form-field">
+          <label htmlFor="lf-assigned">Assigné à</label>
+          <select id="lf-assigned" name="assigned_to" defaultValue="">
+            <option value="">— Non assigné —</option>
+            {assignees.map((a) => (
+              <option key={a.user_id} value={a.user_id}>
+                {a.email}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="form-field">
+          <label htmlFor="lf-source">Source</label>
+          <input id="lf-source" name="source" placeholder="Site web, recommandation…" />
+        </div>
+        <div className="form-field full">
+          <label htmlFor="lf-notes">Notes</label>
+          <textarea id="lf-notes" name="notes" rows={4} />
+        </div>
+      </div>
 
-      {state.error && <p style={{ color: '#c0262d', margin: 0 }}>{state.error}</p>}
-      {state.message && <p style={{ color: '#1a7f37', margin: 0 }}>{state.message}</p>}
+      {state.error ? <p style={{ color: '#c0262d', margin: 0 }}>{state.error}</p> : null}
+      {state.message ? <p style={{ color: '#1a7f37', margin: 0 }}>{state.message}</p> : null}
 
-      <button type="submit" disabled={pending} style={{ padding: 10 }}>
-        {pending ? 'Ajout…' : 'Ajouter le lead'}
-      </button>
+      <div>
+        <button type="submit" className="btn primary" disabled={pending}>
+          <Ico name="check" />
+          {pending ? 'Ajout…' : 'Créer le lead'}
+        </button>
+      </div>
     </form>
   );
 }

@@ -2,9 +2,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
-import { Nav } from '../../components/nav';
+import { AppShell } from '../../components/app-shell';
+import { getShellData } from '../../lib/ui/shell-data';
+import { PageHead, StatusBadge, Avatar, Empty } from '../../lib/ui/primitives';
+import { Ico } from '../../lib/ui/icons';
 import { deleteLead } from './actions';
-import { LeadForm } from './lead-form';
 import { STAGES } from './constants';
 import { getAssignees } from '../../lib/assignees';
 
@@ -22,52 +24,44 @@ type Row = {
 
 const PAGE_SIZE = 20;
 
+// Three quick-filter cards at the top (replacing the prototype's lead-temperature
+// cards, which have no real equivalent) — meaningful pipeline buckets.
+const BUCKETS: { label: string; stage: string; sub: string }[] = [
+  { label: 'Nouveaux', stage: 'Nouveau', sub: 'Prospects à qualifier' },
+  { label: 'En négociation', stage: 'Négociation', sub: 'Opportunités chaudes' },
+  { label: 'Gagnés', stage: 'Gagné', sub: 'Affaires conclues' },
+];
+
 export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
-  const { q: qParam, stage: stageParam, assignee: assigneeParam, page: pageParam } = await searchParams;
+  const sp = await searchParams;
+  const shell = await getShellData();
+  if (!shell) redirect('/auth/login');
+  const user = shell.user;
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    redirect('/auth/login');
-  }
-
-  const q = (Array.isArray(qParam) ? qParam[0] : qParam ?? '').trim();
-  const stage = Array.isArray(stageParam) ? stageParam[0] : stageParam ?? '';
-  const assignee = Array.isArray(assigneeParam) ? assigneeParam[0] : assigneeParam ?? '';
-  // Strip characters that would break the PostgREST or() filter syntax; RLS
-  // still constrains everything to the user's tenant regardless.
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v ?? '').trim();
+  const q = one(sp.q);
+  const stage = one(sp.stage);
+  const assignee = one(sp.assignee);
   const safeQ = q.replace(/[,()%*\\]/g, '').trim();
 
-  // Assignment options and the (validated) assignee filter: "me", "none", or a
-  // member's user_id.
   const assignees = await getAssignees();
   const assigneeEmail = new Map(assignees.map((a) => [a.user_id, a.email]));
   const assigneeIds = new Set(assignees.map((a) => a.user_id));
   const validAssignee = assignee === 'me' || assignee === 'none' || assigneeIds.has(assignee);
+  const validStage = STAGES.includes(stage);
+  const filtered = safeQ !== '' || validStage || (assignee !== '' && validAssignee);
 
-  const filtered = safeQ !== '' || (stage !== '' && STAGES.includes(stage)) || (assignee !== '' && validAssignee);
-
-  // Carry the active filters into the CSV export so it matches the view.
-  const exportParams = new URLSearchParams();
-  if (q) exportParams.set('q', q);
-  if (stage && STAGES.includes(stage)) exportParams.set('stage', stage);
-  if (assignee !== '' && validAssignee) exportParams.set('assignee', assignee);
-  const exportQs = exportParams.toString();
-  const exportHref = exportQs ? `/leads/export?${exportQs}` : '/leads/export';
-
-  const page = Math.max(1, Number.parseInt(Array.isArray(pageParam) ? pageParam[0] : pageParam ?? '', 10) || 1);
+  const page = Math.max(1, Number.parseInt(one(sp.page), 10) || 1);
   const from = (page - 1) * PAGE_SIZE;
 
-  // RLS restricts this to the current user's tenant automatically. `count:
-  // 'exact'` returns the total matching rows so we can paginate with range().
+  // RLS scopes everything to the current tenant.
   let query = supabase
     .from('leads')
     .select('id, name, email, phone, stage, source, assigned_to', { count: 'exact' })
     .order('name');
   if (safeQ) query = query.or(`name.ilike.%${safeQ}%,email.ilike.%${safeQ}%`);
-  if (stage && STAGES.includes(stage)) query = query.eq('stage', stage);
+  if (validStage) query = query.eq('stage', stage);
   if (assignee === 'me') query = query.eq('assigned_to', user.id);
   else if (assignee === 'none') query = query.is('assigned_to', null);
   else if (assigneeIds.has(assignee)) query = query.eq('assigned_to', assignee);
@@ -76,116 +70,165 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
 
   const total = count ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const pageHref = (p: number) => {
-    const sp = new URLSearchParams(exportParams);
-    if (p > 1) sp.set('page', String(p));
-    const qs = sp.toString();
-    return qs ? `/leads?${qs}` : '/leads';
-  };
 
-  const cell: React.CSSProperties = { padding: '6px 10px', borderBottom: '1px solid #eee', textAlign: 'left' };
-  const btn: React.CSSProperties = { padding: '4px 8px', cursor: 'pointer', color: '#c0262d' };
-  const control: React.CSSProperties = { padding: 8 };
+  // Stage tallies for the three quick-filter cards (all leads, RLS-scoped).
+  const { data: stageRows } = await supabase.from('leads').select('stage');
+  const tally = (s: string) => (stageRows ?? []).filter((r) => (r as { stage: string }).stage === s).length;
+
+  // Preserve filters across links.
+  const baseParams = new URLSearchParams();
+  if (q) baseParams.set('q', q);
+  if (validStage) baseParams.set('stage', stage);
+  if (assignee !== '' && validAssignee) baseParams.set('assignee', assignee);
+  const pageHref = (p: number) => {
+    const u = new URLSearchParams(baseParams);
+    if (p > 1) u.set('page', String(p));
+    const s = u.toString();
+    return s ? `/leads?${s}` : '/leads';
+  };
+  const exportHref = baseParams.toString() ? `/leads/export?${baseParams}` : '/leads/export';
 
   return (
-    <main style={{ maxWidth: 720, margin: '48px auto', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
-      <Nav />
-      <h1 style={{ marginTop: 0 }}>Leads</h1>
+    <AppShell active="leads" displayName={shell.displayName} company={shell.company} pendingTasks={shell.pendingTasks}>
+      <PageHead
+        title="Leads"
+        desc="Centralisez vos prospects et identifiez les meilleures opportunités."
+        actions={
+          <>
+            <a className="btn" href={exportHref}>
+              <Ico name="download" />
+              Exporter CSV
+            </a>
+            <Link className="btn primary" href="/leads/new">
+              <Ico name="plus" />
+              Nouveau lead
+            </Link>
+          </>
+        }
+      />
 
-      <form method="get" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 16 }}>
-        <input name="q" defaultValue={q} placeholder="Nom ou email…" style={control} />
-        <select name="stage" defaultValue={stage} style={control}>
-          <option value="">Toutes les étapes</option>
-          {STAGES.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-        <select name="assignee" defaultValue={validAssignee ? assignee : ''} style={control}>
-          <option value="">Tous les agents</option>
-          <option value="me">Assigné à moi</option>
-          <option value="none">Non assigné</option>
-          {assignees
-            .filter((a) => a.user_id !== user.id)
-            .map((a) => (
-              <option key={a.user_id} value={a.user_id}>
-                {a.email}
+      <div className="grid three" style={{ marginBottom: 18 }}>
+        {BUCKETS.map((b) => (
+          <Link className="card pad" href={`/leads?stage=${encodeURIComponent(b.stage)}`} key={b.stage} style={{ color: 'var(--text)' }}>
+            <div className="inline" style={{ justifyContent: 'space-between' }}>
+              <StatusBadge value={b.stage} />
+              <Ico name="arrow" sm />
+            </div>
+            <div style={{ fontSize: 25, fontWeight: 720, marginTop: 9 }}>{tally(b.stage)}</div>
+            <div className="small muted">{b.sub}</div>
+          </Link>
+        ))}
+      </div>
+
+      <section className="card">
+        <form method="get" className="toolbar">
+          <div className="search-box">
+            <Ico name="search" sm />
+            <input name="q" defaultValue={q} placeholder="Nom, email…" aria-label="Rechercher un prospect" />
+          </div>
+          <select name="stage" defaultValue={validStage ? stage : ''} aria-label="Étape">
+            <option value="">Toutes les étapes</option>
+            {STAGES.map((s) => (
+              <option key={s} value={s}>
+                {s}
               </option>
             ))}
-        </select>
-        <button type="submit" style={{ padding: '8px 12px' }}>
-          Filtrer
-        </button>
-        {filtered ? <Link href="/leads">Réinitialiser</Link> : null}
-        {leads.length > 0 ? (
-          <a href={exportHref} style={{ marginLeft: 'auto' }}>
-            Exporter CSV
-          </a>
-        ) : null}
-      </form>
+          </select>
+          <select name="assignee" defaultValue={validAssignee ? assignee : ''} aria-label="Agent assigné">
+            <option value="">Tous les agents</option>
+            <option value="me">Assigné à moi</option>
+            <option value="none">Non assigné</option>
+            {assignees
+              .filter((a) => a.user_id !== user.id)
+              .map((a) => (
+                <option key={a.user_id} value={a.user_id}>
+                  {a.email}
+                </option>
+              ))}
+          </select>
+          <button type="submit" className="btn">
+            Filtrer
+          </button>
+          {filtered ? (
+            <Link className="btn ghost" href="/leads">
+              <Ico name="x" />
+              Effacer
+            </Link>
+          ) : null}
+        </form>
 
-      {leads.length === 0 ? (
-        <p>{filtered ? 'Aucun lead ne correspond au filtre.' : 'Aucun lead pour l’instant. Ajoute le premier ci-dessous.'}</p>
-      ) : (
-        <table style={{ borderCollapse: 'collapse', width: '100%', marginBottom: 24 }}>
-          <thead>
-            <tr>
-              <th style={cell}>Nom</th>
-              <th style={cell}>Email</th>
-              <th style={cell}>Téléphone</th>
-              <th style={cell}>Étape</th>
-              <th style={cell}>Source</th>
-              <th style={cell}>Assigné</th>
-              <th style={cell}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {leads.map((l) => (
-              <tr key={l.id}>
-                <td style={cell}>
-                  <Link href={`/leads/${l.id}`}>{l.name}</Link>
-                </td>
-                <td style={cell}>{l.email}</td>
-                <td style={cell}>{l.phone || '—'}</td>
-                <td style={cell}>{l.stage}</td>
-                <td style={cell}>{l.source || '—'}</td>
-                <td style={cell}>{l.assigned_to ? assigneeEmail.get(l.assigned_to) ?? '—' : '—'}</td>
-                <td style={cell}>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <Link href={`/leads/${l.id}/edit`} style={{ padding: '4px 8px' }}>
-                      Modifier
-                    </Link>
-                    <form action={deleteLead}>
-                      <input type="hidden" name="id" value={l.id} />
-                      <button type="submit" style={btn}>
-                        Supprimer
-                      </button>
-                    </form>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+        {leads.length === 0 ? (
+          <Empty>{filtered ? 'Aucun prospect trouvé.' : 'Aucun lead pour l’instant. Ajoutez le premier.'}</Empty>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  {['Nom', 'Téléphone', 'Email', 'Source', 'Étape', 'Assigné', 'Actions'].map((h) => (
+                    <th key={h}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {leads.map((l) => (
+                  <tr key={l.id}>
+                    <td>
+                      <Link className="inline" href={`/leads/${l.id}`}>
+                        <Avatar name={l.name} />
+                        <span className="strong">{l.name}</span>
+                      </Link>
+                    </td>
+                    <td>{l.phone || '—'}</td>
+                    <td>{l.email}</td>
+                    <td>{l.source || '—'}</td>
+                    <td>
+                      <StatusBadge value={l.stage} />
+                    </td>
+                    <td>{l.assigned_to ? assigneeEmail.get(l.assigned_to) ?? '—' : '—'}</td>
+                    <td>
+                      <div className="inline">
+                        <Link className="btn ghost" href={`/leads/${l.id}/edit`}>
+                          <Ico name="edit" sm />
+                          Modifier
+                        </Link>
+                        <form action={deleteLead}>
+                          <input type="hidden" name="id" value={l.id} />
+                          <button type="submit" className="btn ghost danger" title="Supprimer" aria-label="Supprimer">
+                            <Ico name="trash" sm />
+                          </button>
+                        </form>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
-      {totalPages > 1 ? (
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center', margin: '0 0 24px' }}>
-          {page > 1 ? <Link href={pageHref(page - 1)}>← Précédent</Link> : <span style={{ color: '#bbb' }}>← Précédent</span>}
-          <span style={{ color: '#555' }}>
-            Page {page} sur {totalPages} · {total} au total
+        <div className="table-foot">
+          <span className="small muted">
+            {total} prospect(s){filtered ? ' · filtré' : ''}
           </span>
-          {page < totalPages ? (
-            <Link href={pageHref(page + 1)}>Suivant →</Link>
-          ) : (
-            <span style={{ color: '#bbb' }}>Suivant →</span>
-          )}
+          {totalPages > 1 ? (
+            <div className="inline">
+              {page > 1 ? (
+                <a className="btn ghost" href={pageHref(page - 1)}>
+                  <Ico name="left" sm />
+                </a>
+              ) : null}
+              <span className="small muted">
+                Page {page} / {totalPages}
+              </span>
+              {page < totalPages ? (
+                <a className="btn ghost" href={pageHref(page + 1)}>
+                  <Ico name="chevron" sm />
+                </a>
+              ) : null}
+            </div>
+          ) : null}
         </div>
-      ) : null}
-
-      <h2 style={{ fontSize: 18 }}>Ajouter un lead</h2>
-      <LeadForm assignees={assignees} />
-    </main>
+      </section>
+    </AppShell>
   );
 }
