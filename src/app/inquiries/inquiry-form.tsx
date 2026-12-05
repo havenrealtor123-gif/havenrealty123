@@ -15,10 +15,12 @@ export function InquiryForm({
   leads,
   properties,
   defaultLeadId = '',
+  defaultPropertyId = '',
 }: {
   leads: LeadOption[];
   properties: PropertyOption[];
   defaultLeadId?: string;
+  defaultPropertyId?: string;
 }) {
   const [state, action, pending] = useActionState(addInquiry, initial);
 
@@ -53,7 +55,7 @@ export function InquiryForm({
       </label>
       <label style={field}>
         <span>Propriété — optionnel</span>
-        <select name="property_id" defaultValue="" style={input}>
+        <select name="property_id" defaultValue={defaultPropertyId} style={input}>
           <option value="">— Aucune —</option>
           {properties.map((p) => (
             <option key={p.id} value={p.id}>

@@ -72,7 +72,9 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
           <tbody>
             {properties.map((p) => (
               <tr key={p.id}>
-                <td style={cell}>{p.address}</td>
+                <td style={cell}>
+                  <Link href={`/properties/${p.id}`}>{p.address}</Link>
+                </td>
                 <td style={cell}>{p.city}</td>
                 <td style={cell}>{p.transaction}</td>
                 <td style={cell}>{p.status}</td>
