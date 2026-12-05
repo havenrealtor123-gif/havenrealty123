@@ -100,3 +100,16 @@ export async function deleteLead(formData: FormData): Promise<void> {
   await supabase.from('leads').delete().eq('id', id);
   revalidatePath('/leads');
 }
+
+/** Move a lead to another pipeline stage. Bound directly to a <form action>;
+ * RLS scopes the update to the user's tenant. */
+export async function setLeadStage(formData: FormData): Promise<void> {
+  const id = String(formData.get('id') ?? '');
+  const stage = String(formData.get('stage') ?? '');
+  if (!id || !STAGES.includes(stage)) return;
+
+  const supabase = await createClient();
+  await supabase.from('leads').update({ stage }).eq('id', id);
+  revalidatePath('/pipeline');
+  revalidatePath('/leads');
+}
