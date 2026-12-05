@@ -52,8 +52,9 @@ export default async function AccountPage() {
         </ul>
       )}
 
-      <p style={{ marginTop: 16 }}>
+      <p style={{ marginTop: 16, display: 'flex', gap: 16 }}>
         <Link href="/properties">→ Mes propriétés</Link>
+        <Link href="/leads">→ Mes leads</Link>
       </p>
 
       <form action={signout} style={{ marginTop: 16 }}>
