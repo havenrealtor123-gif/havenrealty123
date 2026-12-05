@@ -3,7 +3,13 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { createClient } from '../../../lib/supabase/server';
 import { createAdminClient } from '../../../lib/supabase/admin';
-import { Nav } from '../../../components/nav';
+import { AppShell } from '../../../components/app-shell';
+import { getShellData } from '../../../lib/ui/shell-data';
+import { PageHead, Card, StatusBadge, Empty } from '../../../lib/ui/primitives';
+import { Ico } from '../../../lib/ui/icons';
+import { money, dateFmt } from '../../../lib/ui/format';
+import { PropertyThumb } from '../../../components/property-thumb';
+import { deleteProperty, togglePublish } from '../actions';
 
 export const metadata: Metadata = { title: 'Fiche propriété — Haven' };
 
@@ -26,119 +32,177 @@ type Property = {
 export default async function PropertyDetailPage({ params }: PageProps<'/properties/[id]'>) {
   const { id } = await params;
 
+  const shell = await getShellData();
+  if (!shell) redirect('/auth/login');
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    redirect('/auth/login');
-  }
 
   const { data } = await supabase
     .from('properties')
     .select('tenant_id, id, address, city, transaction, status, price, surface, bedrooms, description, published')
     .eq('id', id)
     .maybeSingle();
-  if (!data) {
-    notFound();
-  }
+  if (!data) notFound();
   const p = data as Property;
 
-  // Photos: read access confirmed by the RLS-scoped query above; Storage RLS
-  // can't see auth.uid(), so list and sign with the service-role client.
+  // Photos (service-role client; read access proven by the RLS query above).
   const admin = createAdminClient();
   const prefix = `${p.tenant_id}/properties/${id}`;
-  const { data: files } = await admin.storage.from(BUCKET).list(prefix, {
-    limit: 100,
-    sortBy: { column: 'name', order: 'asc' },
-  });
+  const { data: files } = await admin.storage.from(BUCKET).list(prefix, { limit: 100, sortBy: { column: 'name', order: 'asc' } });
   const paths = (files ?? []).filter((f) => f.id !== null).map((f) => `${prefix}/${f.name}`);
-  let photos: { path: string; url: string }[] = [];
+  let photos: string[] = [];
   if (paths.length > 0) {
     const { data: signed } = await admin.storage.from(BUCKET).createSignedUrls(paths, 3600);
-    photos = (signed ?? [])
-      .filter((s) => s.signedUrl && s.path)
-      .map((s) => ({ path: s.path as string, url: s.signedUrl as string }));
+    photos = (signed ?? []).map((s) => s.signedUrl).filter((u): u is string => Boolean(u));
   }
 
-  // Linked inquiries (scoped to this property and the tenant, via RLS).
   const { data: inqData } = await supabase
     .from('inquiries')
     .select('id, kind, message, created_at, lead_id')
     .eq('property_id', id)
     .order('created_at', { ascending: false });
   const inquiries = (inqData ?? []) as { id: string; kind: string; message: string; created_at: string; lead_id: string }[];
-
   const { data: leadData } = await supabase.from('leads').select('id, name');
   const leadName = new Map(((leadData ?? []) as { id: string; name: string }[]).map((l) => [l.id, l.name]));
 
-  const section: React.CSSProperties = { marginTop: 28 };
-  const li: React.CSSProperties = { padding: '6px 0', borderBottom: '1px solid #eee' };
+  const priceLabel = `${money(Number(p.price))}${p.transaction === 'Location' ? ' /mois' : ''}`;
+  const facts: [string, string][] = [
+    ['Transaction', p.transaction],
+    ['Statut', p.status],
+    ['Surface', p.surface != null ? `${p.surface} m²` : '—'],
+    ['Chambres', p.bedrooms != null ? String(p.bedrooms) : '—'],
+    ['Ville', p.city],
+    ['Référence', p.id.slice(0, 8).toUpperCase()],
+  ];
 
   return (
-    <main style={{ maxWidth: 820, margin: '48px auto', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
-      <Nav />
-      <p style={{ margin: 0 }}>
-        <Link href="/properties">← Toutes les propriétés</Link>
-      </p>
-      <h1 style={{ marginBottom: 4 }}>{p.address}</h1>
-      <p style={{ marginTop: 0, color: '#555' }}>
-        {p.city} · {p.transaction} · {p.status}
-        {p.published ? ' · publiée' : ''}
-      </p>
+    <AppShell active="properties" displayName={shell.displayName} company={shell.company} pendingTasks={shell.pendingTasks}>
+      <PageHead
+        title={p.address}
+        desc={`${p.city} · ${p.transaction}${p.published ? ' · publiée' : ''}`}
+        actions={
+          <>
+            <Link className="btn" href="/properties">
+              <Ico name="left" />
+              Retour
+            </Link>
+            <Link className="btn" href={`/properties/${p.id}/edit`}>
+              <Ico name="edit" />
+              Modifier
+            </Link>
+            <Link className="btn primary" href="/appointments/new">
+              <Ico name="calendar" />
+              Planifier une visite
+            </Link>
+          </>
+        }
+      />
 
-      <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-        <li style={li}>Prix : {Number(p.price).toLocaleString('fr-FR')} €</li>
-        <li style={li}>Surface : {p.surface != null ? `${p.surface} m²` : '—'}</li>
-        <li style={li}>Chambres : {p.bedrooms != null ? p.bedrooms : '—'}</li>
-        {p.description ? (
-          <li style={{ ...li, whiteSpace: 'pre-wrap' }}>Description : {p.description}</li>
-        ) : null}
-      </ul>
+      <div className="grid two">
+        <div className="stack">
+          <section className="card pad">
+            <div className="gallery">
+              <div className="house">
+                <PropertyThumb id={p.id} address={p.address} photo={photos[0]} />
+              </div>
+              {photos.length > 1 ? (
+                <div className="gallery-side">
+                  {photos.slice(1, 3).map((url) => (
+                    <div className="house" key={url}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={url} alt={p.address} />
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+            <div className="inline" style={{ justifyContent: 'space-between', margin: '12px 0 4px' }}>
+              <h1>{priceLabel}</h1>
+              <StatusBadge value={p.status} />
+            </div>
+            <div className="inline muted small">
+              <Ico name="bed" sm /> {p.bedrooms ?? '—'} chambres <Ico name="size" sm /> {p.surface != null ? `${p.surface} m²` : '—'}
+            </div>
+            <hr className="divider" />
+            <h2 style={{ fontSize: 18 }}>Description</h2>
+            <p className="muted" style={{ marginTop: 9, whiteSpace: 'pre-wrap' }}>
+              {p.description || 'Aucune description pour l’instant.'}
+            </p>
+          </section>
 
-      <div style={{ marginTop: 16, display: 'flex', flexWrap: 'wrap', gap: 16 }}>
-        <Link href={`/properties/${p.id}/edit`}>Modifier / gérer les photos</Link>
-        <Link href={`/inquiries?property=${p.id}`}>+ Demande</Link>
-      </div>
-
-      <section style={section}>
-        <h2 style={{ fontSize: 18 }}>Photos ({photos.length})</h2>
-        {photos.length === 0 ? (
-          <p style={{ color: '#888' }}>Aucune photo.</p>
-        ) : (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-            {photos.map((ph) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                key={ph.path}
-                src={ph.url}
-                alt="Photo de la propriété"
-                style={{ width: 180, height: 135, objectFit: 'cover', borderRadius: 6, border: '1px solid #e5e5e5' }}
-              />
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section style={section}>
-        <h2 style={{ fontSize: 18 }}>Demandes ({inquiries.length})</h2>
-        {inquiries.length === 0 ? (
-          <p style={{ color: '#888' }}>Aucune demande liée.</p>
-        ) : (
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-            {inquiries.map((i) => (
-              <li key={i.id} style={{ ...li, whiteSpace: 'pre-wrap' }}>
-                <Link href={`/inquiries/${i.id}/edit`}>
-                  <strong>{i.kind}</strong>
+          <Card
+            title="Demandes liées"
+            sub={`${inquiries.length} demande(s)`}
+            action={
+              <Link className="btn ghost" href={`/inquiries?property=${p.id}`}>
+                <Ico name="plus" />
+                Demande
+              </Link>
+            }
+          >
+            {inquiries.length === 0 ? (
+              <Empty>Aucune demande liée à ce bien.</Empty>
+            ) : (
+              inquiries.map((i) => (
+                <Link className="list-row" href={`/inquiries/${i.id}/edit`} key={i.id}>
+                  <span className="kpi-icon">
+                    <Ico name="mail" sm />
+                  </span>
+                  <div className="grow">
+                    <div className="strong">{i.kind}</div>
+                    <div className="small muted">
+                      {leadName.get(i.lead_id) ?? '—'} · {dateFmt(i.created_at)}
+                    </div>
+                  </div>
                 </Link>
-                {` · ${leadName.get(i.lead_id) ?? '—'} · ${new Date(i.created_at).toLocaleDateString('fr-FR')}`}
-                <br />
-                {i.message.length > 160 ? `${i.message.slice(0, 160)}…` : i.message}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </main>
+              ))
+            )}
+          </Card>
+        </div>
+
+        <div className="stack" style={{ alignContent: 'start' }}>
+          <Card title="Caractéristiques">
+            <dl className="facts">
+              {facts.map(([k, v]) => (
+                <div key={k}>
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+
+          <Card title="Publication" sub="Distincte du statut commercial.">
+            <div className="inline" style={{ justifyContent: 'space-between' }}>
+              <span className={`badge ${p.published ? 'green' : 'gray'}`}>{p.published ? 'Publié sur votre site' : 'Non publié'}</span>
+              <form action={togglePublish}>
+                <input type="hidden" name="id" value={p.id} />
+                <input type="hidden" name="publish" value={String(!p.published)} />
+                <button type="submit" className="btn">
+                  {p.published ? 'Dépublier' : 'Publier'}
+                </button>
+              </form>
+            </div>
+            <p className="tiny muted" style={{ marginTop: 10 }}>
+              Seuls les biens « Actif » ou « Sous contrat » peuvent être publiés.
+            </p>
+          </Card>
+
+          <Card title="Gestion du bien">
+            <Link className="btn block" href={`/properties/${p.id}/edit`}>
+              <Ico name="edit" />
+              Modifier / gérer les photos
+            </Link>
+            <hr className="divider" />
+            <form action={deleteProperty}>
+              <input type="hidden" name="id" value={p.id} />
+              <button type="submit" className="btn danger block">
+                <Ico name="trash" />
+                Supprimer la propriété
+              </button>
+            </form>
+          </Card>
+        </div>
+      </div>
+    </AppShell>
   );
 }

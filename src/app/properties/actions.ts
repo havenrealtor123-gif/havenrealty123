@@ -114,6 +114,8 @@ export async function deleteProperty(formData: FormData): Promise<void> {
   const supabase = await createClient();
   await supabase.from('properties').delete().eq('id', id);
   revalidatePath('/properties');
+  // Works from both the list and a property's detail page (now gone).
+  redirect('/properties');
 }
 
 /**
