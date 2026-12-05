@@ -47,6 +47,58 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
   const appointments = (apptRes.data ?? []) as { id: string; title: string; starts_at: string }[];
   const inquiries = (inqRes.data ?? []) as { id: string; kind: string; message: string; created_at: string }[];
 
+  // Merge the three activity sources into one timeline, most recent first.
+  // Tasks are placed by their due date (undated tasks sort to the end).
+  type Kind = 'task' | 'appt' | 'inquiry';
+  type Event = {
+    key: string;
+    date: Date | null;
+    kind: Kind;
+    label: string;
+    color: string;
+    href: string;
+    title: string;
+    dateLabel: string;
+    detail?: string;
+  };
+
+  const events: Event[] = [
+    ...tasks.map((t) => ({
+      key: `t-${t.id}`,
+      date: t.due ? new Date(t.due) : null,
+      kind: 'task' as Kind,
+      label: 'Tâche',
+      color: '#2563eb',
+      href: `/tasks/${t.id}/edit`,
+      title: t.title,
+      dateLabel: t.due ? `échéance ${new Date(t.due).toLocaleDateString('fr-FR')}` : 'sans échéance',
+    })),
+    ...appointments.map((a) => ({
+      key: `a-${a.id}`,
+      date: new Date(a.starts_at),
+      kind: 'appt' as Kind,
+      label: 'RDV',
+      color: '#7c3aed',
+      href: `/appointments/${a.id}/edit`,
+      title: a.title,
+      dateLabel: new Date(a.starts_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }),
+    })),
+    ...inquiries.map((i) => ({
+      key: `i-${i.id}`,
+      date: new Date(i.created_at),
+      kind: 'inquiry' as Kind,
+      label: 'Demande',
+      color: '#059669',
+      href: `/inquiries/${i.id}/edit`,
+      title: i.kind,
+      dateLabel: new Date(i.created_at).toLocaleDateString('fr-FR'),
+      detail: i.message,
+    })),
+  ];
+  // Most recent first; undated tasks last.
+  events.sort((x, y) => (y.date?.getTime() ?? -Infinity) - (x.date?.getTime() ?? -Infinity));
+  const now = Date.now();
+
   const section: React.CSSProperties = { marginTop: 28 };
   const li: React.CSSProperties = { padding: '6px 0', borderBottom: '1px solid #eee' };
 
@@ -80,54 +132,44 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
       </div>
 
       <section style={section}>
-        <h2 style={{ fontSize: 18 }}>Tâches ({tasks.length})</h2>
-        {tasks.length === 0 ? (
-          <p style={{ color: '#888' }}>Aucune tâche liée.</p>
+        <h2 style={{ fontSize: 18 }}>
+          Fil d’activité{' '}
+          <span style={{ fontWeight: 400, color: '#888', fontSize: 14 }}>
+            ({tasks.length} tâche{tasks.length > 1 ? 's' : ''} · {appointments.length} RDV · {inquiries.length} demande
+            {inquiries.length > 1 ? 's' : ''})
+          </span>
+        </h2>
+        {events.length === 0 ? (
+          <p style={{ color: '#888' }}>Aucune activité liée pour l’instant.</p>
         ) : (
           <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-            {tasks.map((t) => (
-              <li key={t.id} style={li}>
-                <Link href={`/tasks/${t.id}/edit`}>{t.title}</Link>
-                {t.due ? ` — échéance ${new Date(t.due).toLocaleDateString('fr-FR')}` : ''}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section style={section}>
-        <h2 style={{ fontSize: 18 }}>Rendez-vous ({appointments.length})</h2>
-        {appointments.length === 0 ? (
-          <p style={{ color: '#888' }}>Aucun rendez-vous lié.</p>
-        ) : (
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-            {appointments.map((a) => (
-              <li key={a.id} style={li}>
-                <Link href={`/appointments/${a.id}/edit`}>{a.title}</Link>
-                {' — '}
-                {new Date(a.starts_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section style={section}>
-        <h2 style={{ fontSize: 18 }}>Demandes ({inquiries.length})</h2>
-        {inquiries.length === 0 ? (
-          <p style={{ color: '#888' }}>Aucune demande liée.</p>
-        ) : (
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-            {inquiries.map((i) => (
-              <li key={i.id} style={{ ...li, whiteSpace: 'pre-wrap' }}>
-                <Link href={`/inquiries/${i.id}/edit`}>
-                  <strong>{i.kind}</strong>
-                </Link>
-                {` · ${new Date(i.created_at).toLocaleDateString('fr-FR')}`}
-                <br />
-                {i.message.length > 160 ? `${i.message.slice(0, 160)}…` : i.message}
-              </li>
-            ))}
+            {events.map((e) => {
+              const upcoming = e.date != null && e.date.getTime() > now;
+              return (
+                <li key={e.key} style={{ ...li, display: 'flex', gap: 10, alignItems: 'baseline' }}>
+                  <span
+                    aria-hidden="true"
+                    style={{ width: 8, height: 8, borderRadius: '50%', background: e.color, flex: '0 0 auto', marginTop: 6 }}
+                  />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div>
+                      <span style={{ color: e.color, fontWeight: 600, fontSize: 13 }}>{e.label}</span>
+                      {' · '}
+                      <Link href={e.href}>{e.title}</Link>
+                      {upcoming ? (
+                        <span style={{ marginLeft: 6, fontSize: 12, color: '#b7791f' }}>à venir</span>
+                      ) : null}
+                    </div>
+                    <div style={{ color: '#888', fontSize: 13 }}>{e.dateLabel}</div>
+                    {e.detail ? (
+                      <div style={{ marginTop: 2, whiteSpace: 'pre-wrap' }}>
+                        {e.detail.length > 160 ? `${e.detail.slice(0, 160)}…` : e.detail}
+                      </div>
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
