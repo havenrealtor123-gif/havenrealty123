@@ -9,6 +9,7 @@ const links = [
   { href: '/tasks', label: 'Tâches' },
   { href: '/appointments', label: 'Rendez-vous' },
   { href: '/inquiries', label: 'Demandes' },
+  { href: '/assistant', label: 'Assistant IA' },
   { href: '/account', label: 'Compte' },
 ];
 
