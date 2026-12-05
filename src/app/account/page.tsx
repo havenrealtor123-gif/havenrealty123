@@ -102,6 +102,8 @@ export default async function AccountPage() {
             <li key={i}>
               <strong>{m.tenants?.name ?? '—'}</strong> — rôle {m.role}
               {m.tenants?.plan ? ` · plan ${m.tenants.plan}` : ''}
+              {' · '}
+              <Link href={`/vitrine/${m.tenant_id}`}>Vitrine publique</Link>
             </li>
           ))}
         </ul>
