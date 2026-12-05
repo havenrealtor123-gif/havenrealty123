@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
 import { signout } from '../auth/actions';
@@ -50,6 +51,10 @@ export default async function AccountPage() {
           ))}
         </ul>
       )}
+
+      <p style={{ marginTop: 16 }}>
+        <Link href="/properties">→ Mes propriétés</Link>
+      </p>
 
       <form action={signout} style={{ marginTop: 16 }}>
         <button type="submit" style={{ padding: 10 }}>
