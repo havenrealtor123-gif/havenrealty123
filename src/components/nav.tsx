@@ -7,6 +7,7 @@ const links = [
   { href: '/properties', label: 'Propriétés' },
   { href: '/leads', label: 'Leads' },
   { href: '/tasks', label: 'Tâches' },
+  { href: '/appointments', label: 'Rendez-vous' },
   { href: '/account', label: 'Compte' },
 ];
 
