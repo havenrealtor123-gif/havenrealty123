@@ -16,7 +16,8 @@ export type ShellPage =
   | 'analytics'
   | 'ai-assistant'
   | 'website'
-  | 'settings';
+  | 'settings'
+  | 'inquiries';
 
 type NavItem = { key: ShellPage; href: string; label: string; icon: string };
 
