@@ -8,7 +8,7 @@ import { LeadForm } from './lead-form';
 
 export const metadata: Metadata = { title: 'Leads — Haven' };
 
-type Row = { id: string; name: string; email: string; phone: string };
+type Row = { id: string; name: string; email: string; phone: string; stage: string; source: string };
 
 export default async function LeadsPage() {
   const supabase = await createClient();
@@ -20,7 +20,10 @@ export default async function LeadsPage() {
   }
 
   // RLS restricts this to the current user's tenant automatically.
-  const { data } = await supabase.from('leads').select('id, name, email, phone').order('name');
+  const { data } = await supabase
+    .from('leads')
+    .select('id, name, email, phone, stage, source')
+    .order('name');
   const leads = (data ?? []) as Row[];
 
   const cell: React.CSSProperties = { padding: '6px 10px', borderBottom: '1px solid #eee', textAlign: 'left' };
@@ -40,6 +43,8 @@ export default async function LeadsPage() {
               <th style={cell}>Nom</th>
               <th style={cell}>Email</th>
               <th style={cell}>Téléphone</th>
+              <th style={cell}>Étape</th>
+              <th style={cell}>Source</th>
               <th style={cell}>Actions</th>
             </tr>
           </thead>
@@ -49,6 +54,8 @@ export default async function LeadsPage() {
                 <td style={cell}>{l.name}</td>
                 <td style={cell}>{l.email}</td>
                 <td style={cell}>{l.phone || '—'}</td>
+                <td style={cell}>{l.stage}</td>
+                <td style={cell}>{l.source || '—'}</td>
                 <td style={cell}>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                     <Link href={`/leads/${l.id}/edit`} style={{ padding: '4px 8px' }}>

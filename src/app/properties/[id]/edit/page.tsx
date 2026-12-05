@@ -20,7 +20,7 @@ export default async function EditPropertyPage({ params }: PageProps<'/propertie
   // RLS scopes this to the user's tenant; an id from another tenant returns null.
   const { data } = await supabase
     .from('properties')
-    .select('id, address, city, status, transaction, price')
+    .select('id, address, city, status, transaction, price, surface, bedrooms, description')
     .eq('id', id)
     .maybeSingle();
 

@@ -9,17 +9,45 @@ export type PropertyState = { error?: string; message?: string };
 const STATUSES = ['Actif', 'Sous contrat', 'Brouillon', 'Vendu', 'Loué', 'Archivé'];
 const TRANSACTIONS = ['Vente', 'Location'];
 
-export async function addProperty(_prev: PropertyState, formData: FormData): Promise<PropertyState> {
+type PropertyFields = {
+  address: string;
+  city: string;
+  transaction: string;
+  status: string;
+  price: number;
+  surface: number | null;
+  bedrooms: number | null;
+  description: string;
+};
+
+/** Read and validate the property form fields shared by add and update. */
+function parseProperty(formData: FormData): { fields: PropertyFields } | { error: string } {
   const address = String(formData.get('address') ?? '').trim();
   const city = String(formData.get('city') ?? '').trim();
   const transaction = String(formData.get('transaction') ?? '');
   const status = String(formData.get('status') ?? '');
   const price = Number(String(formData.get('price') ?? '').trim());
+  const description = String(formData.get('description') ?? '').trim();
+
+  // surface and bedrooms are optional; an empty field means "unset" (null).
+  const surfaceRaw = String(formData.get('surface') ?? '').trim();
+  const bedroomsRaw = String(formData.get('bedrooms') ?? '').trim();
+  const surface = surfaceRaw === '' ? null : Number(surfaceRaw);
+  const bedrooms = bedroomsRaw === '' ? null : Number(bedroomsRaw);
 
   if (!address || !city) return { error: 'Adresse et ville sont requises.' };
   if (!TRANSACTIONS.includes(transaction)) return { error: 'Type de transaction invalide.' };
   if (!STATUSES.includes(status)) return { error: 'Statut invalide.' };
   if (!Number.isFinite(price) || price < 0) return { error: 'Prix invalide.' };
+  if (surface !== null && (!Number.isFinite(surface) || surface < 0)) return { error: 'Surface invalide.' };
+  if (bedrooms !== null && (!Number.isInteger(bedrooms) || bedrooms < 0)) return { error: 'Nombre de chambres invalide.' };
+
+  return { fields: { address, city, transaction, status, price, surface, bedrooms, description } };
+}
+
+export async function addProperty(_prev: PropertyState, formData: FormData): Promise<PropertyState> {
+  const parsed = parseProperty(formData);
+  if ('error' in parsed) return { error: parsed.error };
 
   const supabase = await createClient();
 
@@ -41,11 +69,7 @@ export async function addProperty(_prev: PropertyState, formData: FormData): Pro
   const { error } = await supabase.from('properties').insert({
     tenant_id: tenantId,
     id: crypto.randomUUID(),
-    address,
-    city,
-    transaction,
-    status,
-    price,
+    ...parsed.fields,
   });
   if (error) return { error: error.message };
 
@@ -57,16 +81,8 @@ export async function updateProperty(_prev: PropertyState, formData: FormData): 
   const id = String(formData.get('id') ?? '');
   if (!id) return { error: 'Identifiant manquant.' };
 
-  const address = String(formData.get('address') ?? '').trim();
-  const city = String(formData.get('city') ?? '').trim();
-  const transaction = String(formData.get('transaction') ?? '');
-  const status = String(formData.get('status') ?? '');
-  const price = Number(String(formData.get('price') ?? '').trim());
-
-  if (!address || !city) return { error: 'Adresse et ville sont requises.' };
-  if (!TRANSACTIONS.includes(transaction)) return { error: 'Type de transaction invalide.' };
-  if (!STATUSES.includes(status)) return { error: 'Statut invalide.' };
-  if (!Number.isFinite(price) || price < 0) return { error: 'Prix invalide.' };
+  const parsed = parseProperty(formData);
+  if ('error' in parsed) return { error: parsed.error };
 
   const supabase = await createClient();
   const {
@@ -77,8 +93,8 @@ export async function updateProperty(_prev: PropertyState, formData: FormData): 
   // The DB only allows a published property to be 'Actif' or 'Sous contrat'.
   // If the new status isn't one of those, unpublish so the update doesn't
   // violate that constraint. (RLS scopes the update to the user's tenant.)
-  const patch: Record<string, unknown> = { address, city, transaction, status, price };
-  if (status !== 'Actif' && status !== 'Sous contrat') patch.published = false;
+  const patch: Record<string, unknown> = { ...parsed.fields };
+  if (parsed.fields.status !== 'Actif' && parsed.fields.status !== 'Sous contrat') patch.published = false;
 
   const { error } = await supabase.from('properties').update(patch).eq('id', id);
   if (error) return { error: error.message };

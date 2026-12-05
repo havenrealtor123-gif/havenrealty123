@@ -15,6 +15,8 @@ type Row = {
   status: string;
   transaction: string;
   price: number;
+  surface: number | null;
+  bedrooms: number | null;
   published: boolean;
 };
 
@@ -32,7 +34,7 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
   // RLS restricts this to the current user's tenant automatically.
   const { data } = await supabase
     .from('properties')
-    .select('id, address, city, status, transaction, price, published')
+    .select('id, address, city, status, transaction, price, surface, bedrooms, published')
     .order('city');
   const properties = (data ?? []) as Row[];
 
@@ -61,6 +63,8 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
               <th style={cell}>Transaction</th>
               <th style={cell}>Statut</th>
               <th style={cell}>Prix</th>
+              <th style={cell}>Surface</th>
+              <th style={cell}>Ch.</th>
               <th style={cell}>Publié</th>
               <th style={cell}>Actions</th>
             </tr>
@@ -73,6 +77,8 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
                 <td style={cell}>{p.transaction}</td>
                 <td style={cell}>{p.status}</td>
                 <td style={cell}>{Number(p.price).toLocaleString('fr-FR')} €</td>
+                <td style={cell}>{p.surface != null ? `${p.surface} m²` : '—'}</td>
+                <td style={cell}>{p.bedrooms != null ? p.bedrooms : '—'}</td>
                 <td style={cell}>{p.published ? 'Oui' : 'Non'}</td>
                 <td style={cell}>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>

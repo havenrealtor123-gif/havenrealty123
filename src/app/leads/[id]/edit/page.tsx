@@ -20,7 +20,7 @@ export default async function EditLeadPage({ params }: PageProps<'/leads/[id]/ed
   // RLS scopes this to the user's tenant; an id from another tenant returns null.
   const { data } = await supabase
     .from('leads')
-    .select('id, name, email, phone')
+    .select('id, name, email, phone, stage, source, notes')
     .eq('id', id)
     .maybeSingle();
 

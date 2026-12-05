@@ -17,6 +17,9 @@ export type PropertyValues = {
   transaction: string;
   status: string;
   price: number;
+  surface: number | null;
+  bedrooms: number | null;
+  description: string;
 };
 
 export function PropertyEditForm({ property }: { property: PropertyValues }) {
@@ -53,6 +56,18 @@ export function PropertyEditForm({ property }: { property: PropertyValues }) {
       <label style={field}>
         <span>Prix (€)</span>
         <input name="price" type="number" min={0} step="1000" required defaultValue={property.price} style={input} />
+      </label>
+      <label style={field}>
+        <span>Surface (m²) — optionnel</span>
+        <input name="surface" type="number" min={0} step="1" defaultValue={property.surface ?? ''} style={input} />
+      </label>
+      <label style={field}>
+        <span>Chambres — optionnel</span>
+        <input name="bedrooms" type="number" min={0} step="1" defaultValue={property.bedrooms ?? ''} style={input} />
+      </label>
+      <label style={field}>
+        <span>Description — optionnel</span>
+        <textarea name="description" rows={4} defaultValue={property.description} style={input} />
       </label>
 
       {state.error && <p style={{ color: '#c0262d', margin: 0 }}>{state.error}</p>}

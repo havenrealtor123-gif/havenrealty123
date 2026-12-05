@@ -43,6 +43,18 @@ export function PropertyForm() {
         <span>Prix (€)</span>
         <input name="price" type="number" min={0} step="1000" required style={input} />
       </label>
+      <label style={field}>
+        <span>Surface (m²) — optionnel</span>
+        <input name="surface" type="number" min={0} step="1" style={input} />
+      </label>
+      <label style={field}>
+        <span>Chambres — optionnel</span>
+        <input name="bedrooms" type="number" min={0} step="1" style={input} />
+      </label>
+      <label style={field}>
+        <span>Description — optionnel</span>
+        <textarea name="description" rows={4} style={input} />
+      </label>
 
       {state.error && <p style={{ color: '#c0262d', margin: 0 }}>{state.error}</p>}
       {state.message && <p style={{ color: '#1a7f37', margin: 0 }}>{state.message}</p>}

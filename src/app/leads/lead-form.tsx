@@ -2,6 +2,7 @@
 
 import { useActionState } from 'react';
 import { addLead, type LeadState } from './actions';
+import { STAGES } from './constants';
 
 const initial: LeadState = {};
 const field: React.CSSProperties = { display: 'grid', gap: 4 };
@@ -23,6 +24,24 @@ export function LeadForm() {
       <label style={field}>
         <span>Téléphone (optionnel)</span>
         <input name="phone" type="tel" style={input} />
+      </label>
+      <label style={field}>
+        <span>Étape</span>
+        <select name="stage" defaultValue="Nouveau" style={input}>
+          {STAGES.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label style={field}>
+        <span>Source — optionnel</span>
+        <input name="source" placeholder="Site web, recommandation…" style={input} />
+      </label>
+      <label style={field}>
+        <span>Notes — optionnel</span>
+        <textarea name="notes" rows={4} style={input} />
       </label>
 
       {state.error && <p style={{ color: '#c0262d', margin: 0 }}>{state.error}</p>}

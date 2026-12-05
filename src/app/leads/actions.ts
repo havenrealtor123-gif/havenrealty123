@@ -3,19 +3,34 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
+import { STAGES } from './constants';
 
 export type LeadState = { error?: string; message?: string };
 
-export async function addLead(_prev: LeadState, formData: FormData): Promise<LeadState> {
+type LeadFields = { name: string; email: string; phone: string; stage: string; source: string; notes: string };
+
+/** Read and validate the lead form fields shared by add and update. */
+function parseLead(formData: FormData): { fields: LeadFields } | { error: string } {
   const name = String(formData.get('name') ?? '').trim();
   // The DB requires a lowercased, trimmed email, so normalise it here.
   const email = String(formData.get('email') ?? '')
     .trim()
     .toLowerCase();
   const phone = String(formData.get('phone') ?? '').trim();
+  const stage = String(formData.get('stage') ?? 'Nouveau');
+  const source = String(formData.get('source') ?? '').trim();
+  const notes = String(formData.get('notes') ?? '').trim();
 
   if (!name) return { error: 'Le nom est requis.' };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Email invalide.' };
+  if (!STAGES.includes(stage)) return { error: 'Étape invalide.' };
+
+  return { fields: { name, email, phone, stage, source, notes } };
+}
+
+export async function addLead(_prev: LeadState, formData: FormData): Promise<LeadState> {
+  const parsed = parseLead(formData);
+  if ('error' in parsed) return { error: parsed.error };
 
   const supabase = await createClient();
 
@@ -33,7 +48,7 @@ export async function addLead(_prev: LeadState, formData: FormData): Promise<Lea
   if (!tenantId) return { error: 'Aucun espace associé à ce compte.' };
 
   // id defaults to gen_random_uuid() in the DB, so it is not set here.
-  const { error } = await supabase.from('leads').insert({ tenant_id: tenantId, name, email, phone });
+  const { error } = await supabase.from('leads').insert({ tenant_id: tenantId, ...parsed.fields });
   if (error) {
     if (error.code === '23505') return { error: 'Un lead avec cet email existe déjà.' };
     return { error: error.message };
@@ -47,14 +62,8 @@ export async function updateLead(_prev: LeadState, formData: FormData): Promise<
   const id = String(formData.get('id') ?? '');
   if (!id) return { error: 'Identifiant manquant.' };
 
-  const name = String(formData.get('name') ?? '').trim();
-  const email = String(formData.get('email') ?? '')
-    .trim()
-    .toLowerCase();
-  const phone = String(formData.get('phone') ?? '').trim();
-
-  if (!name) return { error: 'Le nom est requis.' };
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Email invalide.' };
+  const parsed = parseLead(formData);
+  if ('error' in parsed) return { error: parsed.error };
 
   const supabase = await createClient();
   const {
@@ -63,7 +72,7 @@ export async function updateLead(_prev: LeadState, formData: FormData): Promise<
   if (!user) return { error: 'Session expirée, reconnecte-toi.' };
 
   // RLS scopes the update to the user's tenant.
-  const { error } = await supabase.from('leads').update({ name, email, phone }).eq('id', id);
+  const { error } = await supabase.from('leads').update({ ...parsed.fields }).eq('id', id);
   if (error) {
     if (error.code === '23505') return { error: 'Un lead avec cet email existe déjà.' };
     return { error: error.message };
