@@ -1,0 +1,89 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { createClient } from '../../lib/supabase/server';
+import { Nav } from '../../components/nav';
+import { deleteTask } from './actions';
+import { TaskForm, type LeadOption } from './task-form';
+
+export const metadata: Metadata = { title: 'Tâches — Haven' };
+
+type Row = { id: string; title: string; due: string | null; lead_id: string | null };
+
+export default async function TasksPage() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    redirect('/auth/login');
+  }
+
+  // RLS restricts both queries to the current user's tenant.
+  const { data: taskData } = await supabase
+    .from('tasks')
+    .select('id, title, due, lead_id')
+    .order('due', { ascending: true, nullsFirst: false });
+  const tasks = (taskData ?? []) as Row[];
+
+  const { data: leadData } = await supabase.from('leads').select('id, name').order('name');
+  const leads = (leadData ?? []) as LeadOption[];
+  const leadName = new Map(leads.map((l) => [l.id, l.name]));
+
+  const today = new Date().toISOString().slice(0, 10);
+  const cell: React.CSSProperties = { padding: '6px 10px', borderBottom: '1px solid #eee', textAlign: 'left' };
+  const btn: React.CSSProperties = { padding: '4px 8px', cursor: 'pointer', color: '#c0262d' };
+
+  return (
+    <main style={{ maxWidth: 720, margin: '48px auto', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
+      <Nav />
+      <h1 style={{ marginTop: 0 }}>Tâches</h1>
+
+      {tasks.length === 0 ? (
+        <p>Aucune tâche pour l’instant. Ajoute la première ci-dessous.</p>
+      ) : (
+        <table style={{ borderCollapse: 'collapse', width: '100%', marginBottom: 24 }}>
+          <thead>
+            <tr>
+              <th style={cell}>Titre</th>
+              <th style={cell}>Échéance</th>
+              <th style={cell}>Lead</th>
+              <th style={cell}>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tasks.map((t) => {
+              const overdue = t.due != null && t.due < today;
+              return (
+                <tr key={t.id}>
+                  <td style={cell}>{t.title}</td>
+                  <td style={{ ...cell, color: overdue ? '#c0262d' : undefined }}>
+                    {t.due ? new Date(t.due).toLocaleDateString('fr-FR') : '—'}
+                    {overdue ? ' (en retard)' : ''}
+                  </td>
+                  <td style={cell}>{t.lead_id ? leadName.get(t.lead_id) ?? '—' : '—'}</td>
+                  <td style={cell}>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <Link href={`/tasks/${t.id}/edit`} style={{ padding: '4px 8px' }}>
+                        Modifier
+                      </Link>
+                      <form action={deleteTask}>
+                        <input type="hidden" name="id" value={t.id} />
+                        <button type="submit" style={btn}>
+                          Supprimer
+                        </button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+
+      <h2 style={{ fontSize: 18 }}>Ajouter une tâche</h2>
+      <TaskForm leads={leads} />
+    </main>
+  );
+}

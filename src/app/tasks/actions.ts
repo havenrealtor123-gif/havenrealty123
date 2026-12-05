@@ -1,0 +1,84 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { createClient } from '../../lib/supabase/server';
+
+export type TaskState = { error?: string; message?: string };
+
+type TaskFields = { title: string; due: string | null; lead_id: string | null };
+
+/** Read and validate the task form fields shared by add and update. */
+function parseTask(formData: FormData): { fields: TaskFields } | { error: string } {
+  const title = String(formData.get('title') ?? '').trim();
+  const dueRaw = String(formData.get('due') ?? '').trim();
+  const leadRaw = String(formData.get('lead_id') ?? '').trim();
+
+  if (!title) return { error: 'Le titre est requis.' };
+  if (dueRaw !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(dueRaw)) return { error: 'Échéance invalide.' };
+
+  return {
+    fields: {
+      title,
+      due: dueRaw === '' ? null : dueRaw,
+      lead_id: leadRaw === '' ? null : leadRaw,
+    },
+  };
+}
+
+export async function addTask(_prev: TaskState, formData: FormData): Promise<TaskState> {
+  const parsed = parseTask(formData);
+  if ('error' in parsed) return { error: parsed.error };
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'Session expirée, reconnecte-toi.' };
+
+  const { data: membership } = await supabase
+    .from('tenant_members')
+    .select('tenant_id')
+    .limit(1)
+    .maybeSingle();
+  const tenantId = (membership as { tenant_id?: string } | null)?.tenant_id;
+  if (!tenantId) return { error: 'Aucun espace associé à ce compte.' };
+
+  // id defaults to gen_random_uuid() in the DB. If a lead is given, the
+  // composite FK (tenant_id, lead_id) ensures it belongs to this tenant.
+  const { error } = await supabase.from('tasks').insert({ tenant_id: tenantId, ...parsed.fields });
+  if (error) return { error: error.message };
+
+  revalidatePath('/tasks');
+  return { message: 'Tâche ajoutée.' };
+}
+
+export async function updateTask(_prev: TaskState, formData: FormData): Promise<TaskState> {
+  const id = String(formData.get('id') ?? '');
+  if (!id) return { error: 'Identifiant manquant.' };
+
+  const parsed = parseTask(formData);
+  if ('error' in parsed) return { error: parsed.error };
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'Session expirée, reconnecte-toi.' };
+
+  // RLS scopes the update to the user's tenant.
+  const { error } = await supabase.from('tasks').update({ ...parsed.fields }).eq('id', id);
+  if (error) return { error: error.message };
+
+  revalidatePath('/tasks');
+  redirect('/tasks');
+}
+
+export async function deleteTask(formData: FormData): Promise<void> {
+  const id = String(formData.get('id') ?? '');
+  if (!id) return;
+
+  const supabase = await createClient();
+  await supabase.from('tasks').delete().eq('id', id);
+  revalidatePath('/tasks');
+}
