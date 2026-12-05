@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
+import { Nav } from '../../components/nav';
 import { deleteProperty, togglePublish } from './actions';
 import { PropertyForm } from './property-form';
 
@@ -40,10 +40,8 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
 
   return (
     <main style={{ maxWidth: 820, margin: '48px auto', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
-      <p style={{ margin: 0 }}>
-        <Link href="/account">← Mon compte</Link>
-      </p>
-      <h1>Propriétés</h1>
+      <Nav />
+      <h1 style={{ marginTop: 0 }}>Propriétés</h1>
 
       {error === 'publish' && (
         <p style={{ color: '#c0262d' }}>

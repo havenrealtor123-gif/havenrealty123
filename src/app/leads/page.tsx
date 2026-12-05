@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
+import { Nav } from '../../components/nav';
 import { deleteLead } from './actions';
 import { LeadForm } from './lead-form';
 
@@ -27,10 +27,8 @@ export default async function LeadsPage() {
 
   return (
     <main style={{ maxWidth: 720, margin: '48px auto', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
-      <p style={{ margin: 0 }}>
-        <Link href="/account">← Mon compte</Link>
-      </p>
-      <h1>Leads</h1>
+      <Nav />
+      <h1 style={{ marginTop: 0 }}>Leads</h1>
 
       {leads.length === 0 ? (
         <p>Aucun lead pour l’instant. Ajoute le premier ci-dessous.</p>

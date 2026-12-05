@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
+import { Nav } from '../../components/nav';
 import { signout } from '../auth/actions';
 
 export const metadata: Metadata = { title: 'Mon compte — Haven' };
@@ -33,6 +33,7 @@ export default async function AccountPage() {
 
   return (
     <main style={{ maxWidth: 480, margin: '64px auto', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
+      <Nav />
       <h1 style={{ marginTop: 0 }}>Mon compte</h1>
       <p>
         Connecté en tant que <strong>{user.email}</strong>.
@@ -51,11 +52,6 @@ export default async function AccountPage() {
           ))}
         </ul>
       )}
-
-      <p style={{ marginTop: 16, display: 'flex', gap: 16 }}>
-        <Link href="/properties">→ Mes propriétés</Link>
-        <Link href="/leads">→ Mes leads</Link>
-      </p>
 
       <form action={signout} style={{ marginTop: 16 }}>
         <button type="submit" style={{ padding: 10 }}>
