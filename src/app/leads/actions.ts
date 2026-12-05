@@ -99,6 +99,8 @@ export async function deleteLead(formData: FormData): Promise<void> {
   const supabase = await createClient();
   await supabase.from('leads').delete().eq('id', id);
   revalidatePath('/leads');
+  // Works from both the list and a lead's detail page (whose record is now gone).
+  redirect('/leads');
 }
 
 /** Move a lead to another pipeline stage. Bound directly to a <form action>;
