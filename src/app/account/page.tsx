@@ -4,6 +4,10 @@ import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
 import { Nav } from '../../components/nav';
 import { signout } from '../auth/actions';
+import { removeMember } from './members-actions';
+import { AddMemberForm } from './add-member-form';
+
+const ROLE_LABEL: Record<string, string> = { owner: 'Propriétaire', editor: 'Éditeur', viewer: 'Lecteur' };
 
 export const metadata: Metadata = { title: 'Mon compte — Haven' };
 
@@ -25,12 +29,21 @@ export default async function AccountPage() {
   // The user's tenants, visible only through their membership (RLS).
   const { data: memberships } = await supabase
     .from('tenant_members')
-    .select('role, tenants(name, plan)');
+    .select('tenant_id, role, tenants(name, plan)');
 
   // A tenant_members row embeds its tenant (to-one). Without generated DB types
   // supabase-js widens the embed to an array, so cast through `unknown`.
-  type Membership = { role: string; tenants: { name: string; plan: string } | null };
+  type Membership = { tenant_id: string; role: string; tenants: { name: string; plan: string } | null };
   const tenants = (memberships ?? []) as unknown as Membership[];
+
+  // Collaborator management targets the (first) tenant the user owns.
+  const owned = tenants.find((m) => m.role === 'owner');
+  type Member = { user_id: string; email: string; role: string };
+  let members: Member[] = [];
+  if (owned) {
+    const { data: memberData } = await supabase.rpc('haven_members', { target: owned.tenant_id });
+    members = (memberData ?? []) as Member[];
+  }
 
   // Dashboard counters. `head: true` with an exact count returns the number of
   // rows without fetching them; RLS keeps each count scoped to the user's tenant.
@@ -94,7 +107,37 @@ export default async function AccountPage() {
         </ul>
       )}
 
-      <form action={signout} style={{ marginTop: 16 }}>
+      {owned ? (
+        <>
+          <h2 style={{ fontSize: 18 }}>Collaborateurs · {owned.tenants?.name ?? 'Mon espace'}</h2>
+          <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 12px' }}>
+            {members.map((m) => (
+              <li
+                key={m.user_id}
+                style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '6px 0', borderBottom: '1px solid #eee' }}
+              >
+                <span style={{ flex: 1 }}>{m.email}</span>
+                <span style={{ color: '#555' }}>{ROLE_LABEL[m.role] ?? m.role}</span>
+                {m.role !== 'owner' ? (
+                  <form action={removeMember}>
+                    <input type="hidden" name="tenantId" value={owned.tenant_id} />
+                    <input type="hidden" name="member" value={m.user_id} />
+                    <button type="submit" style={{ padding: '4px 8px', cursor: 'pointer', color: '#c0262d' }}>
+                      Retirer
+                    </button>
+                  </form>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          <AddMemberForm tenantId={owned.tenant_id} />
+          <p style={{ fontSize: 13, color: '#888', marginTop: 8 }}>
+            Le collaborateur doit déjà avoir un compte Haven (même email).
+          </p>
+        </>
+      ) : null}
+
+      <form action={signout} style={{ marginTop: 24 }}>
         <button type="submit" style={{ padding: 10 }}>
           Se déconnecter
         </button>
