@@ -10,7 +10,9 @@ export const metadata: Metadata = { title: 'Rendez-vous — Haven' };
 
 type Row = { id: string; title: string; starts_at: string; lead_id: string | null };
 
-export default async function AppointmentsPage() {
+export default async function AppointmentsPage({ searchParams }: PageProps<'/appointments'>) {
+  const { lead: leadParam } = await searchParams;
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -29,6 +31,9 @@ export default async function AppointmentsPage() {
   const { data: leadData } = await supabase.from('leads').select('id, name').order('name');
   const leads = (leadData ?? []) as LeadOption[];
   const leadName = new Map(leads.map((l) => [l.id, l.name]));
+
+  const wanted = Array.isArray(leadParam) ? leadParam[0] : leadParam;
+  const defaultLeadId = wanted && leadName.has(wanted) ? wanted : '';
 
   const now = Date.now();
   const cell: React.CSSProperties = { padding: '6px 10px', borderBottom: '1px solid #eee', textAlign: 'left' };
@@ -83,7 +88,7 @@ export default async function AppointmentsPage() {
       )}
 
       <h2 style={{ fontSize: 18 }}>Ajouter un rendez-vous</h2>
-      <AppointmentForm leads={leads} />
+      <AppointmentForm leads={leads} defaultLeadId={defaultLeadId} />
     </main>
   );
 }

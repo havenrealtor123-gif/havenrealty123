@@ -17,7 +17,9 @@ type Row = {
   property_id: string | null;
 };
 
-export default async function InquiriesPage() {
+export default async function InquiriesPage({ searchParams }: PageProps<'/inquiries'>) {
+  const { lead: leadParam } = await searchParams;
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -41,6 +43,9 @@ export default async function InquiriesPage() {
   const propRows = (propData ?? []) as { id: string; address: string; city: string }[];
   const properties: PropertyOption[] = propRows.map((p) => ({ id: p.id, label: `${p.address}, ${p.city}` }));
   const propLabel = new Map(properties.map((p) => [p.id, p.label]));
+
+  const wanted = Array.isArray(leadParam) ? leadParam[0] : leadParam;
+  const defaultLeadId = wanted && leadName.has(wanted) ? wanted : '';
 
   const cell: React.CSSProperties = { padding: '6px 10px', borderBottom: '1px solid #eee', textAlign: 'left', verticalAlign: 'top' };
   const btn: React.CSSProperties = { padding: '4px 8px', cursor: 'pointer', color: '#c0262d' };
@@ -94,7 +99,7 @@ export default async function InquiriesPage() {
       )}
 
       <h2 style={{ fontSize: 18 }}>Ajouter une demande</h2>
-      <InquiryForm leads={leads} properties={properties} />
+      <InquiryForm leads={leads} properties={properties} defaultLeadId={defaultLeadId} />
     </main>
   );
 }

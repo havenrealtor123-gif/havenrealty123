@@ -72,9 +72,12 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
         ) : null}
       </ul>
 
-      <p style={{ marginTop: 16 }}>
+      <div style={{ marginTop: 16, display: 'flex', flexWrap: 'wrap', gap: 16 }}>
         <Link href={`/leads/${lead.id}/edit`}>Modifier ce lead</Link>
-      </p>
+        <Link href={`/tasks?lead=${lead.id}`}>+ Tâche</Link>
+        <Link href={`/appointments?lead=${lead.id}`}>+ Rendez-vous</Link>
+        <Link href={`/inquiries?lead=${lead.id}`}>+ Demande</Link>
+      </div>
 
       <section style={section}>
         <h2 style={{ fontSize: 18 }}>Tâches ({tasks.length})</h2>

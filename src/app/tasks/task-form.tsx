@@ -9,7 +9,7 @@ const input: React.CSSProperties = { padding: 8 };
 
 export type LeadOption = { id: string; name: string };
 
-export function TaskForm({ leads }: { leads: LeadOption[] }) {
+export function TaskForm({ leads, defaultLeadId = '' }: { leads: LeadOption[]; defaultLeadId?: string }) {
   const [state, action, pending] = useActionState(addTask, initial);
 
   return (
@@ -24,7 +24,7 @@ export function TaskForm({ leads }: { leads: LeadOption[] }) {
       </label>
       <label style={field}>
         <span>Lead — optionnel</span>
-        <select name="lead_id" defaultValue="" style={input}>
+        <select name="lead_id" defaultValue={defaultLeadId} style={input}>
           <option value="">— Aucun —</option>
           {leads.map((l) => (
             <option key={l.id} value={l.id}>

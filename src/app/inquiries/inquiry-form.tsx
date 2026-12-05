@@ -11,7 +11,15 @@ const input: React.CSSProperties = { padding: 8 };
 export type LeadOption = { id: string; name: string };
 export type PropertyOption = { id: string; label: string };
 
-export function InquiryForm({ leads, properties }: { leads: LeadOption[]; properties: PropertyOption[] }) {
+export function InquiryForm({
+  leads,
+  properties,
+  defaultLeadId = '',
+}: {
+  leads: LeadOption[];
+  properties: PropertyOption[];
+  defaultLeadId?: string;
+}) {
   const [state, action, pending] = useActionState(addInquiry, initial);
 
   if (leads.length === 0) {
@@ -22,7 +30,7 @@ export function InquiryForm({ leads, properties }: { leads: LeadOption[]; proper
     <form action={action} style={{ display: 'grid', gap: 12, maxWidth: 420 }}>
       <label style={field}>
         <span>Lead</span>
-        <select name="lead_id" required defaultValue="" style={input}>
+        <select name="lead_id" required defaultValue={defaultLeadId} style={input}>
           <option value="" disabled>
             — Choisir un lead —
           </option>

@@ -10,7 +10,9 @@ export const metadata: Metadata = { title: 'Tâches — Haven' };
 
 type Row = { id: string; title: string; due: string | null; lead_id: string | null };
 
-export default async function TasksPage() {
+export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
+  const { lead: leadParam } = await searchParams;
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -29,6 +31,11 @@ export default async function TasksPage() {
   const { data: leadData } = await supabase.from('leads').select('id, name').order('name');
   const leads = (leadData ?? []) as LeadOption[];
   const leadName = new Map(leads.map((l) => [l.id, l.name]));
+
+  // Prefill the lead when arriving from a lead's page (?lead=...), only if it
+  // belongs to the tenant.
+  const wanted = Array.isArray(leadParam) ? leadParam[0] : leadParam;
+  const defaultLeadId = wanted && leadName.has(wanted) ? wanted : '';
 
   const today = new Date().toISOString().slice(0, 10);
   const cell: React.CSSProperties = { padding: '6px 10px', borderBottom: '1px solid #eee', textAlign: 'left' };
@@ -83,7 +90,7 @@ export default async function TasksPage() {
       )}
 
       <h2 style={{ fontSize: 18 }}>Ajouter une tâche</h2>
-      <TaskForm leads={leads} />
+      <TaskForm leads={leads} defaultLeadId={defaultLeadId} />
     </main>
   );
 }
