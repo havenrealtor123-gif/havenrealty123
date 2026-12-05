@@ -8,6 +8,7 @@ const links = [
   { href: '/leads', label: 'Leads' },
   { href: '/tasks', label: 'Tâches' },
   { href: '/appointments', label: 'Rendez-vous' },
+  { href: '/inquiries', label: 'Demandes' },
   { href: '/account', label: 'Compte' },
 ];
 
