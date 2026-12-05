@@ -5,12 +5,15 @@ import { createClient } from '../../lib/supabase/server';
 import { Nav } from '../../components/nav';
 import { deleteLead } from './actions';
 import { LeadForm } from './lead-form';
+import { STAGES } from './constants';
 
 export const metadata: Metadata = { title: 'Leads — Haven' };
 
 type Row = { id: string; name: string; email: string; phone: string; stage: string; source: string };
 
-export default async function LeadsPage() {
+export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
+  const { q: qParam, stage: stageParam } = await searchParams;
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -19,23 +22,47 @@ export default async function LeadsPage() {
     redirect('/auth/login');
   }
 
+  const q = (Array.isArray(qParam) ? qParam[0] : qParam ?? '').trim();
+  const stage = Array.isArray(stageParam) ? stageParam[0] : stageParam ?? '';
+  // Strip characters that would break the PostgREST or() filter syntax; RLS
+  // still constrains everything to the user's tenant regardless.
+  const safeQ = q.replace(/[,()%*\\]/g, '').trim();
+  const filtered = safeQ !== '' || (stage !== '' && STAGES.includes(stage));
+
   // RLS restricts this to the current user's tenant automatically.
-  const { data } = await supabase
-    .from('leads')
-    .select('id, name, email, phone, stage, source')
-    .order('name');
+  let query = supabase.from('leads').select('id, name, email, phone, stage, source').order('name');
+  if (safeQ) query = query.or(`name.ilike.%${safeQ}%,email.ilike.%${safeQ}%`);
+  if (stage && STAGES.includes(stage)) query = query.eq('stage', stage);
+  const { data } = await query;
   const leads = (data ?? []) as Row[];
 
   const cell: React.CSSProperties = { padding: '6px 10px', borderBottom: '1px solid #eee', textAlign: 'left' };
   const btn: React.CSSProperties = { padding: '4px 8px', cursor: 'pointer', color: '#c0262d' };
+  const control: React.CSSProperties = { padding: 8 };
 
   return (
     <main style={{ maxWidth: 720, margin: '48px auto', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
       <Nav />
       <h1 style={{ marginTop: 0 }}>Leads</h1>
 
+      <form method="get" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 16 }}>
+        <input name="q" defaultValue={q} placeholder="Nom ou email…" style={control} />
+        <select name="stage" defaultValue={stage} style={control}>
+          <option value="">Toutes les étapes</option>
+          {STAGES.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+        <button type="submit" style={{ padding: '8px 12px' }}>
+          Filtrer
+        </button>
+        {filtered ? <Link href="/leads">Réinitialiser</Link> : null}
+      </form>
+
       {leads.length === 0 ? (
-        <p>Aucun lead pour l’instant. Ajoute le premier ci-dessous.</p>
+        <p>{filtered ? 'Aucun lead ne correspond au filtre.' : 'Aucun lead pour l’instant. Ajoute le premier ci-dessous.'}</p>
       ) : (
         <table style={{ borderCollapse: 'collapse', width: '100%', marginBottom: 24 }}>
           <thead>

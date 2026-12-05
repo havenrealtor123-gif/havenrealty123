@@ -20,8 +20,10 @@ type Row = {
   published: boolean;
 };
 
+const STATUSES = ['Actif', 'Sous contrat', 'Brouillon', 'Vendu', 'Loué', 'Archivé'];
+
 export default async function PropertiesPage({ searchParams }: PageProps<'/properties'>) {
-  const { error } = await searchParams;
+  const { error, q: qParam, status: statusParam, published: publishedParam } = await searchParams;
 
   const supabase = await createClient();
   const {
@@ -31,15 +33,29 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
     redirect('/auth/login');
   }
 
+  const q = (Array.isArray(qParam) ? qParam[0] : qParam ?? '').trim();
+  const status = Array.isArray(statusParam) ? statusParam[0] : statusParam ?? '';
+  const published = Array.isArray(publishedParam) ? publishedParam[0] : publishedParam ?? '';
+  // Strip characters that would break the PostgREST or() filter syntax; RLS
+  // still constrains everything to the user's tenant regardless.
+  const safeQ = q.replace(/[,()%*\\]/g, '').trim();
+  const filtered =
+    safeQ !== '' || (status !== '' && STATUSES.includes(status)) || published === 'true' || published === 'false';
+
   // RLS restricts this to the current user's tenant automatically.
-  const { data } = await supabase
+  let query = supabase
     .from('properties')
     .select('id, address, city, status, transaction, price, surface, bedrooms, published')
     .order('city');
+  if (safeQ) query = query.or(`address.ilike.%${safeQ}%,city.ilike.%${safeQ}%`);
+  if (status && STATUSES.includes(status)) query = query.eq('status', status);
+  if (published === 'true' || published === 'false') query = query.eq('published', published === 'true');
+  const { data } = await query;
   const properties = (data ?? []) as Row[];
 
   const cell: React.CSSProperties = { padding: '6px 10px', borderBottom: '1px solid #eee', textAlign: 'left' };
   const btn: React.CSSProperties = { padding: '4px 8px', cursor: 'pointer' };
+  const control: React.CSSProperties = { padding: 8 };
 
   return (
     <main style={{ maxWidth: 820, margin: '48px auto', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
@@ -52,8 +68,29 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
         </p>
       )}
 
+      <form method="get" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 16 }}>
+        <input name="q" defaultValue={q} placeholder="Adresse ou ville…" style={control} />
+        <select name="status" defaultValue={status} style={control}>
+          <option value="">Tous les statuts</option>
+          {STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+        <select name="published" defaultValue={published} style={control}>
+          <option value="">Publiée ou non</option>
+          <option value="true">Publiées</option>
+          <option value="false">Non publiées</option>
+        </select>
+        <button type="submit" style={{ padding: '8px 12px' }}>
+          Filtrer
+        </button>
+        {filtered ? <Link href="/properties">Réinitialiser</Link> : null}
+      </form>
+
       {properties.length === 0 ? (
-        <p>Aucune propriété pour l’instant. Ajoute la première ci-dessous.</p>
+        <p>{filtered ? 'Aucune propriété ne correspond au filtre.' : 'Aucune propriété pour l’instant. Ajoute la première ci-dessous.'}</p>
       ) : (
         <table style={{ borderCollapse: 'collapse', width: '100%', marginBottom: 24 }}>
           <thead>
