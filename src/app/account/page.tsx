@@ -99,8 +99,12 @@ export default async function AccountPage() {
     supabase.from('properties').select('*', { count: 'exact', head: true }),
     supabase.from('properties').select('*', { count: 'exact', head: true }).eq('published', true),
     supabase.from('leads').select('*', { count: 'exact', head: true }),
-    supabase.from('tasks').select('*', { count: 'exact', head: true }),
-    supabase.from('appointments').select('*', { count: 'exact', head: true }).gte('starts_at', nowIso),
+    supabase.from('tasks').select('*', { count: 'exact', head: true }).eq('done', false),
+    supabase
+      .from('appointments')
+      .select('*', { count: 'exact', head: true })
+      .gte('starts_at', nowIso)
+      .eq('done', false),
     supabase.from('inquiries').select('*', { count: 'exact', head: true }),
     supabase.from('inquiries').select('*', { count: 'exact', head: true }).eq('status', 'Nouvelle'),
   ]);
@@ -108,8 +112,8 @@ export default async function AccountPage() {
   const cards = [
     { href: '/properties', label: 'Propriétés', value: propsRes.count ?? 0, sub: `${pubRes.count ?? 0} publiées` },
     { href: '/leads', label: 'Leads', value: leadsRes.count ?? 0, sub: '' },
-    { href: '/tasks', label: 'Tâches', value: tasksRes.count ?? 0, sub: '' },
-    { href: '/appointments', label: 'RDV à venir', value: apptRes.count ?? 0, sub: '' },
+    { href: '/tasks?status=open', label: 'Tâches à faire', value: tasksRes.count ?? 0, sub: '' },
+    { href: '/appointments?when=upcoming&status=open', label: 'RDV à venir', value: apptRes.count ?? 0, sub: '' },
     {
       href: '/inquiries?status=Nouvelle',
       label: 'Demandes',

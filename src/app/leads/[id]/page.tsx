@@ -46,12 +46,12 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
 
   // Related activity, all scoped to this lead (and the tenant, via RLS).
   const [tasksRes, apptRes, inqRes] = await Promise.all([
-    supabase.from('tasks').select('id, title, due').eq('lead_id', id).order('due', { ascending: true, nullsFirst: false }),
-    supabase.from('appointments').select('id, title, starts_at').eq('lead_id', id).order('starts_at', { ascending: true }),
+    supabase.from('tasks').select('id, title, due, done').eq('lead_id', id).order('due', { ascending: true, nullsFirst: false }),
+    supabase.from('appointments').select('id, title, starts_at, done').eq('lead_id', id).order('starts_at', { ascending: true }),
     supabase.from('inquiries').select('id, kind, message, created_at').eq('lead_id', id).order('created_at', { ascending: false }),
   ]);
-  const tasks = (tasksRes.data ?? []) as { id: string; title: string; due: string | null }[];
-  const appointments = (apptRes.data ?? []) as { id: string; title: string; starts_at: string }[];
+  const tasks = (tasksRes.data ?? []) as { id: string; title: string; due: string | null; done: boolean }[];
+  const appointments = (apptRes.data ?? []) as { id: string; title: string; starts_at: string; done: boolean }[];
   const inquiries = (inqRes.data ?? []) as { id: string; kind: string; message: string; created_at: string }[];
 
   // Merge the three activity sources into one timeline, most recent first.
@@ -67,6 +67,7 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
     title: string;
     dateLabel: string;
     detail?: string;
+    done?: boolean;
   };
 
   const events: Event[] = [
@@ -79,6 +80,7 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
       href: `/tasks/${t.id}/edit`,
       title: t.title,
       dateLabel: t.due ? `échéance ${new Date(t.due).toLocaleDateString('fr-FR')}` : 'sans échéance',
+      done: t.done,
     })),
     ...appointments.map((a) => ({
       key: `a-${a.id}`,
@@ -89,6 +91,7 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
       href: `/appointments/${a.id}/edit`,
       title: a.title,
       dateLabel: new Date(a.starts_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }),
+      done: a.done,
     })),
     ...inquiries.map((i) => ({
       key: `i-${i.id}`,
@@ -152,19 +155,30 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
         ) : (
           <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
             {events.map((e) => {
-              const upcoming = e.date != null && e.date.getTime() > now;
+              const upcoming = !e.done && e.date != null && e.date.getTime() > now;
               return (
                 <li key={e.key} style={{ ...li, display: 'flex', gap: 10, alignItems: 'baseline' }}>
                   <span
                     aria-hidden="true"
-                    style={{ width: 8, height: 8, borderRadius: '50%', background: e.color, flex: '0 0 auto', marginTop: 6 }}
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: '50%',
+                      background: e.done ? '#bbb' : e.color,
+                      flex: '0 0 auto',
+                      marginTop: 6,
+                    }}
                   />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div>
-                      <span style={{ color: e.color, fontWeight: 600, fontSize: 13 }}>{e.label}</span>
+                      <span style={{ color: e.done ? '#999' : e.color, fontWeight: 600, fontSize: 13 }}>{e.label}</span>
                       {' · '}
-                      <Link href={e.href}>{e.title}</Link>
-                      {upcoming ? (
+                      <Link href={e.href} style={e.done ? { textDecoration: 'line-through', color: '#999' } : undefined}>
+                        {e.title}
+                      </Link>
+                      {e.done ? (
+                        <span style={{ marginLeft: 6, fontSize: 12, color: '#1a7f37' }}>✓ clôturé</span>
+                      ) : upcoming ? (
                         <span style={{ marginLeft: 6, fontSize: 12, color: '#b7791f' }}>à venir</span>
                       ) : null}
                     </div>
