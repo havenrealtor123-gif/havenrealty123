@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState } from 'react';
+import { Ico } from '../../../lib/ui/icons';
 import { login, type AuthState } from '../actions';
 
 const initial: AuthState = {};
@@ -9,31 +10,24 @@ export function LoginForm() {
   const [state, action, pending] = useActionState(login, initial);
 
   return (
-    <form action={action} style={{ display: 'grid', gap: 12 }}>
-      <label style={{ display: 'grid', gap: 4 }}>
-        <span>Email</span>
-        <input
-          name="email"
-          type="email"
-          autoComplete="email"
-          required
-          style={{ padding: 8 }}
-        />
-      </label>
-      <label style={{ display: 'grid', gap: 4 }}>
-        <span>Mot de passe</span>
-        <input
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          required
-          style={{ padding: 8 }}
-        />
-      </label>
+    <form action={action} className="stack">
+      <div className="form-field">
+        <label htmlFor="login-email">Adresse email</label>
+        <input id="login-email" name="email" type="email" autoComplete="username" required />
+      </div>
+      <div className="form-field">
+        <label htmlFor="login-password">Mot de passe</label>
+        <input id="login-password" name="password" type="password" autoComplete="current-password" required />
+      </div>
 
-      {state.error && <p style={{ color: '#c0262d', margin: 0 }}>{state.error}</p>}
+      {state.error ? (
+        <p className="v2-form-error" role="alert" style={{ color: '#c0262d', margin: 0 }}>
+          {state.error}
+        </p>
+      ) : null}
 
-      <button type="submit" disabled={pending} style={{ padding: 10 }}>
+      <button type="submit" className="btn primary block" disabled={pending}>
+        <Ico name="lock" />
         {pending ? 'Connexion…' : 'Se connecter'}
       </button>
     </form>

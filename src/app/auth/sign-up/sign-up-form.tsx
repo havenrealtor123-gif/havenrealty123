@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState } from 'react';
+import { Ico } from '../../../lib/ui/icons';
 import { signup, type AuthState } from '../actions';
 
 const initial: AuthState = {};
@@ -9,33 +10,25 @@ export function SignUpForm() {
   const [state, action, pending] = useActionState(signup, initial);
 
   return (
-    <form action={action} style={{ display: 'grid', gap: 12 }}>
-      <label style={{ display: 'grid', gap: 4 }}>
-        <span>Email</span>
-        <input
-          name="email"
-          type="email"
-          autoComplete="email"
-          required
-          style={{ padding: 8 }}
-        />
-      </label>
-      <label style={{ display: 'grid', gap: 4 }}>
-        <span>Mot de passe</span>
-        <input
-          name="password"
-          type="password"
-          autoComplete="new-password"
-          minLength={6}
-          required
-          style={{ padding: 8 }}
-        />
-      </label>
+    <form action={action} className="stack">
+      <div className="form-field">
+        <label htmlFor="su-email">Adresse email</label>
+        <input id="su-email" name="email" type="email" autoComplete="email" required />
+      </div>
+      <div className="form-field">
+        <label htmlFor="su-password">Mot de passe</label>
+        <input id="su-password" name="password" type="password" autoComplete="new-password" minLength={6} required />
+      </div>
 
-      {state.error && <p style={{ color: '#c0262d', margin: 0 }}>{state.error}</p>}
-      {state.message && <p style={{ color: '#1a7f37', margin: 0 }}>{state.message}</p>}
+      {state.error ? (
+        <p role="alert" style={{ color: '#c0262d', margin: 0 }}>
+          {state.error}
+        </p>
+      ) : null}
+      {state.message ? <p style={{ color: '#1a7f37', margin: 0 }}>{state.message}</p> : null}
 
-      <button type="submit" disabled={pending} style={{ padding: 10 }}>
+      <button type="submit" className="btn primary block" disabled={pending}>
+        <Ico name="check" />
         {pending ? 'Création…' : 'Créer mon compte'}
       </button>
     </form>
