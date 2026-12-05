@@ -49,13 +49,14 @@ export default async function AccountPage() {
   // Dashboard counters. `head: true` with an exact count returns the number of
   // rows without fetching them; RLS keeps each count scoped to the user's tenant.
   const nowIso = new Date().toISOString();
-  const [propsRes, pubRes, leadsRes, tasksRes, apptRes, inqRes] = await Promise.all([
+  const [propsRes, pubRes, leadsRes, tasksRes, apptRes, inqRes, newInqRes] = await Promise.all([
     supabase.from('properties').select('*', { count: 'exact', head: true }),
     supabase.from('properties').select('*', { count: 'exact', head: true }).eq('published', true),
     supabase.from('leads').select('*', { count: 'exact', head: true }),
     supabase.from('tasks').select('*', { count: 'exact', head: true }),
     supabase.from('appointments').select('*', { count: 'exact', head: true }).gte('starts_at', nowIso),
     supabase.from('inquiries').select('*', { count: 'exact', head: true }),
+    supabase.from('inquiries').select('*', { count: 'exact', head: true }).eq('status', 'Nouvelle'),
   ]);
 
   const cards = [
@@ -63,7 +64,12 @@ export default async function AccountPage() {
     { href: '/leads', label: 'Leads', value: leadsRes.count ?? 0, sub: '' },
     { href: '/tasks', label: 'Tâches', value: tasksRes.count ?? 0, sub: '' },
     { href: '/appointments', label: 'RDV à venir', value: apptRes.count ?? 0, sub: '' },
-    { href: '/inquiries', label: 'Demandes', value: inqRes.count ?? 0, sub: '' },
+    {
+      href: '/inquiries?status=Nouvelle',
+      label: 'Demandes',
+      value: inqRes.count ?? 0,
+      sub: (newInqRes.count ?? 0) > 0 ? `${newInqRes.count} nouvelle${(newInqRes.count ?? 0) > 1 ? 's' : ''}` : '',
+    },
   ];
 
   const card: React.CSSProperties = {
