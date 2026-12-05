@@ -77,6 +77,18 @@ export async function updateAppointment(_prev: AppointmentState, formData: FormD
   redirect('/appointments');
 }
 
+/** Toggle whether an appointment has taken place. Bound directly to a <form
+ * action>; RLS scopes the update to the user's tenant and to editors/owners. */
+export async function setAppointmentDone(formData: FormData): Promise<void> {
+  const id = String(formData.get('id') ?? '');
+  if (!id) return;
+  const done = String(formData.get('done') ?? '') === 'true';
+
+  const supabase = await createClient();
+  await supabase.from('appointments').update({ done }).eq('id', id);
+  revalidatePath('/appointments');
+}
+
 export async function deleteAppointment(formData: FormData): Promise<void> {
   const id = String(formData.get('id') ?? '');
   if (!id) return;

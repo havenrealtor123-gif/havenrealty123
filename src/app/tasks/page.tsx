@@ -3,16 +3,23 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
 import { Nav } from '../../components/nav';
-import { deleteTask } from './actions';
+import { deleteTask, setTaskDone } from './actions';
 import { TaskForm, type LeadOption } from './task-form';
 import { getAssignees } from '../../lib/assignees';
 
 export const metadata: Metadata = { title: 'Tâches — Haven' };
 
-type Row = { id: string; title: string; due: string | null; lead_id: string | null; assigned_to: string | null };
+type Row = {
+  id: string;
+  title: string;
+  due: string | null;
+  lead_id: string | null;
+  assigned_to: string | null;
+  done: boolean;
+};
 
 export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
-  const { lead: leadParam, q: qParam, due: dueParam, assignee: assigneeParam } = await searchParams;
+  const { lead: leadParam, q: qParam, due: dueParam, assignee: assigneeParam, status: statusParam } = await searchParams;
 
   const supabase = await createClient();
   const {
@@ -26,6 +33,7 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
   const q = (Array.isArray(qParam) ? qParam[0] : qParam ?? '').trim();
   const due = Array.isArray(dueParam) ? dueParam[0] : dueParam ?? '';
   const assignee = Array.isArray(assigneeParam) ? assigneeParam[0] : assigneeParam ?? '';
+  const status = Array.isArray(statusParam) ? statusParam[0] : statusParam ?? '';
   const safeQ = q.replace(/[,()%*\\]/g, '').trim();
   const dueFilters = ['overdue', 'upcoming', 'none'];
 
@@ -36,12 +44,14 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
   const assigneeIds = new Set(assignees.map((a) => a.user_id));
   const validAssignee = assignee === 'me' || assignee === 'none' || assigneeIds.has(assignee);
 
-  const filtered = safeQ !== '' || dueFilters.includes(due) || (assignee !== '' && validAssignee);
+  const statusFilter = status === 'open' || status === 'done';
+  const filtered = safeQ !== '' || dueFilters.includes(due) || (assignee !== '' && validAssignee) || statusFilter;
 
   // RLS restricts both queries to the current user's tenant.
   let query = supabase
     .from('tasks')
-    .select('id, title, due, lead_id, assigned_to')
+    .select('id, title, due, lead_id, assigned_to, done')
+    .order('done', { ascending: true })
     .order('due', { ascending: true, nullsFirst: false });
   if (safeQ) query = query.ilike('title', `%${safeQ}%`);
   if (due === 'overdue') query = query.lt('due', today);
@@ -50,6 +60,8 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
   if (assignee === 'me') query = query.eq('assigned_to', user.id);
   else if (assignee === 'none') query = query.is('assigned_to', null);
   else if (assigneeIds.has(assignee)) query = query.eq('assigned_to', assignee);
+  if (status === 'open') query = query.eq('done', false);
+  else if (status === 'done') query = query.eq('done', true);
   const { data: taskData } = await query;
   const tasks = (taskData ?? []) as Row[];
 
@@ -91,6 +103,11 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
               </option>
             ))}
         </select>
+        <select name="status" defaultValue={statusFilter ? status : ''} style={control}>
+          <option value="">Toutes</option>
+          <option value="open">À faire</option>
+          <option value="done">Terminées</option>
+        </select>
         <button type="submit" style={{ padding: '8px 12px' }}>
           Filtrer
         </button>
@@ -107,23 +124,34 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
               <th style={cell}>Échéance</th>
               <th style={cell}>Lead</th>
               <th style={cell}>Assigné</th>
+              <th style={cell}>Statut</th>
               <th style={cell}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {tasks.map((t) => {
-              const overdue = t.due != null && t.due < today;
+              const overdue = !t.done && t.due != null && t.due < today;
               return (
                 <tr key={t.id}>
-                  <td style={cell}>{t.title}</td>
+                  <td style={{ ...cell, textDecoration: t.done ? 'line-through' : undefined, color: t.done ? '#999' : undefined }}>
+                    {t.title}
+                  </td>
                   <td style={{ ...cell, color: overdue ? '#c0262d' : undefined }}>
                     {t.due ? new Date(t.due).toLocaleDateString('fr-FR') : '—'}
                     {overdue ? ' (en retard)' : ''}
                   </td>
                   <td style={cell}>{t.lead_id ? leadName.get(t.lead_id) ?? '—' : '—'}</td>
                   <td style={cell}>{t.assigned_to ? assigneeEmail.get(t.assigned_to) ?? '—' : '—'}</td>
+                  <td style={cell}>{t.done ? 'Terminée' : 'À faire'}</td>
                   <td style={cell}>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <form action={setTaskDone}>
+                        <input type="hidden" name="id" value={t.id} />
+                        <input type="hidden" name="done" value={String(!t.done)} />
+                        <button type="submit" style={{ padding: '4px 8px', cursor: 'pointer' }}>
+                          {t.done ? 'Rouvrir' : 'Terminer'}
+                        </button>
+                      </form>
                       <Link href={`/tasks/${t.id}/edit`} style={{ padding: '4px 8px' }}>
                         Modifier
                       </Link>

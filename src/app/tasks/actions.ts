@@ -76,6 +76,18 @@ export async function updateTask(_prev: TaskState, formData: FormData): Promise<
   redirect('/tasks');
 }
 
+/** Toggle a task's completion. Bound directly to a <form action>; RLS scopes
+ * the update to the user's tenant and to editors/owners. */
+export async function setTaskDone(formData: FormData): Promise<void> {
+  const id = String(formData.get('id') ?? '');
+  if (!id) return;
+  const done = String(formData.get('done') ?? '') === 'true';
+
+  const supabase = await createClient();
+  await supabase.from('tasks').update({ done }).eq('id', id);
+  revalidatePath('/tasks');
+}
+
 export async function deleteTask(formData: FormData): Promise<void> {
   const id = String(formData.get('id') ?? '');
   if (!id) return;

@@ -3,15 +3,15 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
 import { Nav } from '../../components/nav';
-import { deleteAppointment } from './actions';
+import { deleteAppointment, setAppointmentDone } from './actions';
 import { AppointmentForm, type LeadOption } from './appointment-form';
 
 export const metadata: Metadata = { title: 'Rendez-vous — Haven' };
 
-type Row = { id: string; title: string; starts_at: string; lead_id: string | null };
+type Row = { id: string; title: string; starts_at: string; lead_id: string | null; done: boolean };
 
 export default async function AppointmentsPage({ searchParams }: PageProps<'/appointments'>) {
-  const { lead: leadParam, q: qParam, when: whenParam } = await searchParams;
+  const { lead: leadParam, q: qParam, when: whenParam, status: statusParam } = await searchParams;
 
   const supabase = await createClient();
   const {
@@ -24,14 +24,18 @@ export default async function AppointmentsPage({ searchParams }: PageProps<'/app
   const nowIso = new Date().toISOString();
   const q = (Array.isArray(qParam) ? qParam[0] : qParam ?? '').trim();
   const when = Array.isArray(whenParam) ? whenParam[0] : whenParam ?? '';
+  const status = Array.isArray(statusParam) ? statusParam[0] : statusParam ?? '';
   const safeQ = q.replace(/[,()%*\\]/g, '').trim();
-  const filtered = safeQ !== '' || when === 'upcoming' || when === 'past';
+  const statusFilter = status === 'open' || status === 'done';
+  const filtered = safeQ !== '' || when === 'upcoming' || when === 'past' || statusFilter;
 
   // RLS restricts both queries to the current user's tenant.
-  let query = supabase.from('appointments').select('id, title, starts_at, lead_id').order('starts_at', { ascending: true });
+  let query = supabase.from('appointments').select('id, title, starts_at, lead_id, done').order('starts_at', { ascending: true });
   if (safeQ) query = query.ilike('title', `%${safeQ}%`);
   if (when === 'upcoming') query = query.gte('starts_at', nowIso);
   else if (when === 'past') query = query.lt('starts_at', nowIso);
+  if (status === 'open') query = query.eq('done', false);
+  else if (status === 'done') query = query.eq('done', true);
   const { data: apptData } = await query;
   const appointments = (apptData ?? []) as Row[];
 
@@ -59,6 +63,11 @@ export default async function AppointmentsPage({ searchParams }: PageProps<'/app
           <option value="upcoming">À venir</option>
           <option value="past">Passés</option>
         </select>
+        <select name="status" defaultValue={statusFilter ? status : ''} style={control}>
+          <option value="">Tous statuts</option>
+          <option value="open">À effectuer</option>
+          <option value="done">Effectués</option>
+        </select>
         <button type="submit" style={{ padding: '8px 12px' }}>
           Filtrer
         </button>
@@ -74,6 +83,7 @@ export default async function AppointmentsPage({ searchParams }: PageProps<'/app
               <th style={cell}>Titre</th>
               <th style={cell}>Date et heure</th>
               <th style={cell}>Lead</th>
+              <th style={cell}>Statut</th>
               <th style={cell}>Actions</th>
             </tr>
           </thead>
@@ -82,14 +92,24 @@ export default async function AppointmentsPage({ searchParams }: PageProps<'/app
               const past = new Date(a.starts_at).getTime() < now;
               return (
                 <tr key={a.id}>
-                  <td style={cell}>{a.title}</td>
-                  <td style={{ ...cell, color: past ? '#999' : undefined }}>
+                  <td style={{ ...cell, textDecoration: a.done ? 'line-through' : undefined, color: a.done ? '#999' : undefined }}>
+                    {a.title}
+                  </td>
+                  <td style={{ ...cell, color: past || a.done ? '#999' : undefined }}>
                     {new Date(a.starts_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}
                     {past ? ' (passé)' : ''}
                   </td>
                   <td style={cell}>{a.lead_id ? leadName.get(a.lead_id) ?? '—' : '—'}</td>
+                  <td style={cell}>{a.done ? 'Effectué' : 'À effectuer'}</td>
                   <td style={cell}>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <form action={setAppointmentDone}>
+                        <input type="hidden" name="id" value={a.id} />
+                        <input type="hidden" name="done" value={String(!a.done)} />
+                        <button type="submit" style={{ padding: '4px 8px', cursor: 'pointer' }}>
+                          {a.done ? 'Rouvrir' : 'Effectué'}
+                        </button>
+                      </form>
                       <Link href={`/appointments/${a.id}/edit`} style={{ padding: '4px 8px' }}>
                         Modifier
                       </Link>
