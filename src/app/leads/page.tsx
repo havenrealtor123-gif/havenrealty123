@@ -51,7 +51,9 @@ export default async function LeadsPage() {
           <tbody>
             {leads.map((l) => (
               <tr key={l.id}>
-                <td style={cell}>{l.name}</td>
+                <td style={cell}>
+                  <Link href={`/leads/${l.id}`}>{l.name}</Link>
+                </td>
                 <td style={cell}>{l.email}</td>
                 <td style={cell}>{l.phone || '—'}</td>
                 <td style={cell}>{l.stage}</td>
