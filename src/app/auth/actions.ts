@@ -68,6 +68,39 @@ export async function signup(_prev: AuthState, formData: FormData): Promise<Auth
   };
 }
 
+/**
+ * Change the signed-in user's password. Used with `useActionState`. Requires an
+ * active session (the account page is already protected, but we re-check here so
+ * the action is safe on its own). No email is involved — this is an in-app change
+ * for a logged-in user, unlike a reset-by-email flow (which needs SMTP).
+ */
+export async function changePassword(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const password = String(formData.get('password') ?? '');
+  const confirm = String(formData.get('confirm') ?? '');
+
+  if (password.length < 6) {
+    return { error: 'Le mot de passe doit faire au moins 6 caractères.' };
+  }
+  if (password !== confirm) {
+    return { error: 'Les deux mots de passe ne correspondent pas.' };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { error: 'Session expirée. Reconnecte-toi, puis réessaie.' };
+  }
+
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) {
+    return { error: error.message };
+  }
+
+  return { message: 'Mot de passe mis à jour.' };
+}
+
 /** Sign out and return to the login page. Bound directly to a <form action>. */
 export async function signout(): Promise<void> {
   const supabase = await createClient();

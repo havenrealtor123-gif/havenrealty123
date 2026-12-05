@@ -6,6 +6,7 @@ import { Nav } from '../../components/nav';
 import { signout } from '../auth/actions';
 import { removeMember, setMemberRole } from './members-actions';
 import { AddMemberForm } from './add-member-form';
+import { ChangePasswordForm } from './change-password-form';
 
 const ROLE_LABEL: Record<string, string> = { owner: 'Propriétaire', editor: 'Éditeur', viewer: 'Lecteur' };
 
@@ -152,6 +153,9 @@ export default async function AccountPage() {
           </p>
         </>
       ) : null}
+
+      <h2 style={{ fontSize: 18 }}>Mot de passe</h2>
+      <ChangePasswordForm />
 
       <form action={signout} style={{ marginTop: 24 }}>
         <button type="submit" style={{ padding: 10 }}>
