@@ -29,6 +29,13 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
   const safeQ = q.replace(/[,()%*\\]/g, '').trim();
   const filtered = safeQ !== '' || (stage !== '' && STAGES.includes(stage));
 
+  // Carry the active filters into the CSV export so it matches the view.
+  const exportParams = new URLSearchParams();
+  if (q) exportParams.set('q', q);
+  if (stage && STAGES.includes(stage)) exportParams.set('stage', stage);
+  const exportQs = exportParams.toString();
+  const exportHref = exportQs ? `/leads/export?${exportQs}` : '/leads/export';
+
   // RLS restricts this to the current user's tenant automatically.
   let query = supabase.from('leads').select('id, name, email, phone, stage, source').order('name');
   if (safeQ) query = query.or(`name.ilike.%${safeQ}%,email.ilike.%${safeQ}%`);
@@ -59,6 +66,11 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
           Filtrer
         </button>
         {filtered ? <Link href="/leads">Réinitialiser</Link> : null}
+        {leads.length > 0 ? (
+          <a href={exportHref} style={{ marginLeft: 'auto' }}>
+            Exporter CSV
+          </a>
+        ) : null}
       </form>
 
       {leads.length === 0 ? (

@@ -1,0 +1,65 @@
+import { createClient } from '../../../lib/supabase/server';
+import { buildCsv, csvResponse } from '../../../lib/csv';
+
+type Row = {
+  address: string;
+  city: string;
+  transaction: string;
+  status: string;
+  price: number;
+  surface: number | null;
+  bedrooms: number | null;
+  published: boolean;
+  description: string | null;
+};
+
+const STATUSES = ['Actif', 'Sous contrat', 'Brouillon', 'Vendu', 'Loué', 'Archivé'];
+
+/**
+ * Export the current user's properties as a CSV download. Mirrors the filters of
+ * the /properties list (q, status, published) so the file matches what the user
+ * sees. RLS scopes the rows to the user's tenant; an unauthenticated visitor is
+ * redirected to login.
+ */
+export async function GET(request: Request) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return Response.redirect(new URL('/auth/login', request.url), 302);
+  }
+
+  const params = new URL(request.url).searchParams;
+  const q = (params.get('q') ?? '').trim();
+  const status = params.get('status') ?? '';
+  const published = params.get('published') ?? '';
+  const safeQ = q.replace(/[,()%*\\]/g, '').trim();
+
+  let query = supabase
+    .from('properties')
+    .select('address, city, transaction, status, price, surface, bedrooms, published, description')
+    .order('city');
+  if (safeQ) query = query.or(`address.ilike.%${safeQ}%,city.ilike.%${safeQ}%`);
+  if (status && STATUSES.includes(status)) query = query.eq('status', status);
+  if (published === 'true' || published === 'false') query = query.eq('published', published === 'true');
+  const { data } = await query;
+  const properties = (data ?? []) as Row[];
+
+  const csv = buildCsv(
+    ['Adresse', 'Ville', 'Transaction', 'Statut', 'Prix', 'Surface', 'Chambres', 'Publié', 'Description'],
+    properties.map((p) => [
+      p.address,
+      p.city,
+      p.transaction,
+      p.status,
+      p.price,
+      p.surface,
+      p.bedrooms,
+      p.published ? 'Oui' : 'Non',
+      p.description,
+    ]),
+  );
+
+  return csvResponse(csv, 'proprietes.csv');
+}

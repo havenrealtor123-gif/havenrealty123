@@ -46,6 +46,14 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
   const filtered =
     safeQ !== '' || (status !== '' && STATUSES.includes(status)) || published === 'true' || published === 'false';
 
+  // Carry the active filters into the CSV export so it matches the view.
+  const exportParams = new URLSearchParams();
+  if (q) exportParams.set('q', q);
+  if (status && STATUSES.includes(status)) exportParams.set('status', status);
+  if (published === 'true' || published === 'false') exportParams.set('published', published);
+  const exportQs = exportParams.toString();
+  const exportHref = exportQs ? `/properties/export?${exportQs}` : '/properties/export';
+
   // RLS restricts this to the current user's tenant automatically.
   let query = supabase
     .from('properties')
@@ -118,6 +126,11 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
           Filtrer
         </button>
         {filtered ? <Link href="/properties">Réinitialiser</Link> : null}
+        {properties.length > 0 ? (
+          <a href={exportHref} style={{ marginLeft: 'auto' }}>
+            Exporter CSV
+          </a>
+        ) : null}
       </form>
 
       {properties.length === 0 ? (
