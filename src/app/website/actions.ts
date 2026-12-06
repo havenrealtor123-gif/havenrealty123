@@ -75,6 +75,7 @@ export async function saveWebsiteIdentity(formData: FormData): Promise<void> {
       autoTask: flag(formData, 'autoTask'),
       showPhone: flag(formData, 'showPhone'),
       showEmail: flag(formData, 'showEmail'),
+      publicPhone: text(formData, 'publicPhone').slice(0, 40),
     },
     ctx.config,
   );

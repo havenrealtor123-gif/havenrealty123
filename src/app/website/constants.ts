@@ -33,6 +33,7 @@ export type WebsiteConfig = {
   autoTask: boolean;
   showPhone: boolean;
   showEmail: boolean;
+  publicPhone: string;
   slug: string;
   primaryDomainId: string; // 'haven' or a domain id
   domains: Domain[];
@@ -52,6 +53,7 @@ export const DEFAULT_WEBSITE: WebsiteConfig = {
   autoTask: true,
   showPhone: true,
   showEmail: true,
+  publicPhone: '',
   slug: '',
   primaryDomainId: 'haven',
   domains: [],
@@ -104,6 +106,7 @@ export function mergeWebsite(raw: unknown): WebsiteConfig {
     autoTask: bool(r.autoTask, DEFAULT_WEBSITE.autoTask),
     showPhone: bool(r.showPhone, DEFAULT_WEBSITE.showPhone),
     showEmail: bool(r.showEmail, DEFAULT_WEBSITE.showEmail),
+    publicPhone: str(r.publicPhone, DEFAULT_WEBSITE.publicPhone),
     slug: str(r.slug, DEFAULT_WEBSITE.slug),
     primaryDomainId: str(r.primaryDomainId, DEFAULT_WEBSITE.primaryDomainId),
     domains,

@@ -17,6 +17,8 @@ type SiteMeta = {
   sellers: boolean;
   showPhone: boolean;
   showEmail: boolean;
+  phone: string;
+  email: string;
 };
 
 export async function generateMetadata({ params }: PageProps<'/vitrine/[tenant]'>): Promise<Metadata> {
@@ -131,6 +133,20 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
         <h1 style={{ margin: '12px 0 0' }}>{heading}</h1>
         <p style={{ color: '#444', marginTop: 4, fontSize: 18 }}>{meta.tagline.trim() || 'Nos biens disponibles'}</p>
         {meta.bio.trim() ? <p style={{ color: '#666', marginTop: 8, maxWidth: 640 }}>{meta.bio}</p> : null}
+        {meta.phone || meta.email ? (
+          <p style={{ marginTop: 8, fontSize: 14, display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+            {meta.phone ? (
+              <a href={`tel:${meta.phone.replace(/\s+/g, '')}`} style={{ color: accent, textDecoration: 'none' }}>
+                ☎ {meta.phone}
+              </a>
+            ) : null}
+            {meta.email ? (
+              <a href={`mailto:${meta.email}`} style={{ color: accent, textDecoration: 'none' }}>
+                ✉ {meta.email}
+              </a>
+            ) : null}
+          </p>
+        ) : null}
       </header>
 
       {properties.length === 0 ? (

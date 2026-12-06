@@ -220,6 +220,17 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
                 <label htmlFor="f-seoTitle">Titre SEO (facultatif)</label>
                 <input id="f-seoTitle" name="seoTitle" type="text" maxLength={80} defaultValue={config.seoTitle} />
               </div>
+              <div className="form-field">
+                <label htmlFor="f-publicPhone">Téléphone public</label>
+                <input
+                  id="f-publicPhone"
+                  name="publicPhone"
+                  type="tel"
+                  maxLength={40}
+                  placeholder="06 12 34 56 78"
+                  defaultValue={config.publicPhone}
+                />
+              </div>
               <div className="form-field full">
                 <label htmlFor="f-seoDescription">Description SEO (facultative)</label>
                 <textarea id="f-seoDescription" name="seoDescription" maxLength={200} rows={2} defaultValue={config.seoDescription} />
