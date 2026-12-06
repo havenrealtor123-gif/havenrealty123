@@ -9,7 +9,7 @@ import { PageHead, StatusBadge, Empty } from '../../lib/ui/primitives';
 import { Ico } from '../../lib/ui/icons';
 import { money } from '../../lib/ui/format';
 import { PropertyThumb } from '../../components/property-thumb';
-import { deleteProperty, togglePublish } from './actions';
+import { togglePublish } from './actions';
 import { STATUSES, TYPES } from './constants';
 
 export const metadata: Metadata = { title: 'Propriétés — Haven' };
@@ -182,6 +182,12 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
               </option>
             ))}
           </select>
+          <select name="price" defaultValue={validPrice ? price : ''} aria-label="Prix">
+            <option value="">Tous les prix</option>
+            <option value="low">Moins de 200 k€</option>
+            <option value="mid">200 k€ – 500 k€</option>
+            <option value="high">500 k€ et +</option>
+          </select>
           <select name="type" defaultValue={validType ? type : ''} aria-label="Type de bien">
             <option value="">Tous les types</option>
             {TYPES.map((t) => (
@@ -189,12 +195,6 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
                 {t}
               </option>
             ))}
-          </select>
-          <select name="price" defaultValue={validPrice ? price : ''} aria-label="Prix">
-            <option value="">Tous les prix</option>
-            <option value="low">Moins de 200 k€</option>
-            <option value="mid">200 k€ – 500 k€</option>
-            <option value="high">500 k€ et +</option>
           </select>
           <select name="status" defaultValue={validStatus ? status : ''} aria-label="Statut">
             <option value="">Tous les statuts</option>
@@ -271,7 +271,7 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
               <table>
                 <thead>
                   <tr>
-                    {['Photo', 'Adresse', 'Prix', 'Ville', 'Statut', 'Publication', 'Vues', 'Favoris', 'Actions'].map((h) => (
+                    {['Photo', 'Adresse', 'Prix', 'Ville', 'Statut', 'Publication', 'Vues', 'Favoris', ''].map((h) => (
                       <th key={h}>{h}</th>
                     ))}
                   </tr>
@@ -300,12 +300,13 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
                         <StatusBadge value={p.status} />
                       </td>
                       <td>
-                        <div className="inline">
-                          <span className={`badge ${p.published ? 'green' : 'gray'}`}>{p.published ? 'Publié' : 'Non publié'}</span>
+                        <span className={`badge ${p.published ? 'green' : 'gray'}`}>{p.published ? 'Publié' : 'Non publié'}</span>
+                        <div className="v2-pub-line">
                           <form action={togglePublish}>
                             <input type="hidden" name="id" value={p.id} />
                             <input type="hidden" name="publish" value={String(!p.published)} />
-                            <button type="submit" className="btn ghost">
+                            <button type="submit" className="btn ghost v2-small">
+                              <Ico name={p.published ? 'eye' : 'globe'} sm />
                               {p.published ? 'Dépublier' : 'Publier'}
                             </button>
                           </form>
@@ -318,18 +319,10 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
                         </span>
                       </td>
                       <td>
-                        <div className="inline">
-                          <Link className="btn ghost" href={`/properties/${p.id}/edit`}>
-                            <Ico name="edit" sm />
-                            Modifier
-                          </Link>
-                          <form action={deleteProperty}>
-                            <input type="hidden" name="id" value={p.id} />
-                            <button type="submit" className="btn ghost danger" title="Supprimer" aria-label="Supprimer">
-                              <Ico name="trash" sm />
-                            </button>
-                          </form>
-                        </div>
+                        <Link className="btn ghost" href={`/properties/${p.id}`}>
+                          <Ico name="chevron" sm />
+                          Détail
+                        </Link>
                       </td>
                     </tr>
                   ))}
