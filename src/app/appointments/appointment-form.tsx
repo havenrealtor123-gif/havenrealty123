@@ -4,7 +4,7 @@ import { useActionState } from 'react';
 import { Ico } from '../../lib/ui/icons';
 import { addAppointment, type AppointmentState } from './actions';
 import { APPOINTMENT_TYPES } from './constants';
-import { WhenField } from './when-field';
+import { DateTimeFields } from './date-time-fields';
 
 const initial: AppointmentState = {};
 
@@ -24,13 +24,9 @@ export function AppointmentForm({
   return (
     <form action={action} className="stack">
       <div className="form-grid">
-        <div className="form-field full">
+        <div className="form-field">
           <label htmlFor="af-title">Titre *</label>
           <input id="af-title" name="title" required placeholder="Visite appartement…" />
-        </div>
-        <div className="form-field">
-          <label htmlFor="af-when">Date et heure *</label>
-          <WhenField defaultDate={defaultDate} />
         </div>
         <div className="form-field">
           <label htmlFor="af-type">Type</label>
@@ -42,10 +38,11 @@ export function AppointmentForm({
             ))}
           </select>
         </div>
+        <DateTimeFields defaultDate={defaultDate} idPrefix="af" />
         <div className="form-field">
-          <label htmlFor="af-lead">Lead</label>
+          <label htmlFor="af-lead">Prospect</label>
           <select id="af-lead" name="lead_id" defaultValue={defaultLeadId}>
-            <option value="">— Aucun —</option>
+            <option value="">Aucun prospect</option>
             {leads.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.name}

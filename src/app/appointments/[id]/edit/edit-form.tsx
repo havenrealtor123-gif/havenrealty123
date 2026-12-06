@@ -5,7 +5,7 @@ import { useActionState } from 'react';
 import { Ico } from '../../../../lib/ui/icons';
 import { updateAppointment, type AppointmentState } from '../../actions';
 import { APPOINTMENT_TYPES } from '../../constants';
-import { WhenField } from '../../when-field';
+import { DateTimeFields } from '../../date-time-fields';
 import type { LeadOption } from '../../appointment-form';
 
 const initial: AppointmentState = {};
@@ -25,13 +25,9 @@ export function AppointmentEditForm({ appointment, leads }: { appointment: Appoi
     <form action={action} className="stack">
       <input type="hidden" name="id" value={appointment.id} />
       <div className="form-grid">
-        <div className="form-field full">
+        <div className="form-field">
           <label htmlFor="ae-title">Titre *</label>
           <input id="ae-title" name="title" required defaultValue={appointment.title} />
-        </div>
-        <div className="form-field">
-          <label htmlFor="ae-when">Date et heure *</label>
-          <WhenField defaultIso={appointment.starts_at} />
         </div>
         <div className="form-field">
           <label htmlFor="ae-type">Type</label>
@@ -43,10 +39,11 @@ export function AppointmentEditForm({ appointment, leads }: { appointment: Appoi
             ))}
           </select>
         </div>
+        <DateTimeFields defaultIso={appointment.starts_at} idPrefix="ae" />
         <div className="form-field">
-          <label htmlFor="ae-lead">Lead</label>
+          <label htmlFor="ae-lead">Prospect</label>
           <select id="ae-lead" name="lead_id" defaultValue={appointment.lead_id ?? ''}>
-            <option value="">— Aucun —</option>
+            <option value="">Aucun prospect</option>
             {leads.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.name}

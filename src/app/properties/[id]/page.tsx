@@ -7,11 +7,12 @@ import { AppShell } from '../../../components/app-shell';
 import { getShellData } from '../../../lib/ui/shell-data';
 import { PageHead, Card, StatusBadge, Empty, Chart } from '../../../lib/ui/primitives';
 import { Ico } from '../../../lib/ui/icons';
-import { money, dateFmt, surface } from '../../../lib/ui/format';
+import { money, dateFmt, surface, todayKey } from '../../../lib/ui/format';
 import { getAgentLocale } from '../../../lib/ui/locale';
 import { deleteProperty, togglePublish } from '../actions';
 import { PropertyGallery } from '../property-gallery';
 import { PropertyStatusSelect } from '../property-status-select';
+import { ScheduleVisit } from './schedule-visit';
 
 export const metadata: Metadata = { title: 'Fiche propriété — Haven' };
 
@@ -73,8 +74,9 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
     .eq('property_id', id)
     .order('created_at', { ascending: false });
   const inquiries = (inqData ?? []) as { id: string; kind: string; message: string; created_at: string; lead_id: string }[];
-  const { data: leadData } = await supabase.from('leads').select('id, name');
-  const leadName = new Map(((leadData ?? []) as { id: string; name: string }[]).map((l) => [l.id, l.name]));
+  const { data: leadData } = await supabase.from('leads').select('id, name').order('name');
+  const leads = (leadData ?? []) as { id: string; name: string }[];
+  const leadName = new Map(leads.map((l) => [l.id, l.name]));
 
   const priceLabel = `${money(Number(p.price), currency)}${p.transaction === 'Location' ? ' /mois' : ''}`;
   const facts: [string, string][] = [
@@ -119,10 +121,7 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
               <Ico name="edit" />
               Modifier
             </Link>
-            <Link className="btn primary" href="/appointments/new">
-              <Ico name="calendar" />
-              Planifier une visite
-            </Link>
+            <ScheduleVisit leads={leads} address={p.address} defaultDate={todayKey()} />
           </>
         }
       />
