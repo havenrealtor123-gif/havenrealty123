@@ -6,6 +6,9 @@ import { AppShell } from '../../components/app-shell';
 import { getShellData } from '../../lib/ui/shell-data';
 import { PageHead, Card, Empty } from '../../lib/ui/primitives';
 import { Ico } from '../../lib/ui/icons';
+import { NewEventButton } from './new-event-button';
+import { CalendarGrid, type DayCell } from './calendar-grid';
+import type { LeadOption } from './appointment-form';
 
 export const metadata: Metadata = { title: 'Calendrier — Haven' };
 
@@ -50,8 +53,9 @@ export default async function CalendarPage({ searchParams }: PageProps<'/appoint
     .order('starts_at', { ascending: true });
   const appts = (apptData ?? []) as Appt[];
 
-  const { data: leadData } = await supabase.from('leads').select('id, name');
-  const leadName = new Map((leadData ?? []).map((l) => [(l as { id: string }).id, (l as { name: string }).name]));
+  const { data: leadData } = await supabase.from('leads').select('id, name').order('name');
+  const leads = (leadData ?? []) as LeadOption[];
+  const leadName = new Map(leads.map((l) => [l.id, l.name]));
 
   // Bucket by local date key.
   const byDay = new Map<string, Appt[]>();
@@ -78,17 +82,24 @@ export default async function CalendarPage({ searchParams }: PageProps<'/appoint
 
   const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
+  // Serializable day cells for the (client) interactive grid.
+  const dayCells: DayCell[] = days.map((d) => {
+    const key = localKey(d);
+    return {
+      key,
+      dayNum: d.getDate(),
+      out: d.getMonth() !== calMonth,
+      isToday: key === todayK,
+      events: (byDay.get(key) ?? []).map((e) => ({ id: e.id, title: e.title, time: timeOf(e.starts_at), done: e.done })),
+    };
+  });
+
   return (
     <AppShell active="calendar" displayName={shell.displayName} company={shell.company} pendingTasks={shell.pendingTasks}>
       <PageHead
         title="Calendrier"
         desc="Organisez vos visites, appels et réunions."
-        actions={
-          <Link className="btn primary" href="/appointments/new">
-            <Ico name="plus" />
-            Nouvel événement
-          </Link>
-        }
+        actions={<NewEventButton leads={leads} defaultDate={todayK} />}
       />
 
       <div className="card" style={{ marginBottom: 18 }}>
@@ -109,32 +120,7 @@ export default async function CalendarPage({ searchParams }: PageProps<'/appoint
             <span className="small muted">{monthEvents.length} événement(s)</span>
           </div>
         </div>
-        <div className="calendar-wrap">
-          <div className="calendar">
-            {['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map((x) => (
-              <div className="cal-week" key={x}>
-                {x}
-              </div>
-            ))}
-            {days.map((d) => {
-              const key = localKey(d);
-              const ev = byDay.get(key) ?? [];
-              const out = d.getMonth() !== calMonth;
-              return (
-                <div className={`cal-day ${out ? 'out' : ''} ${key === todayK ? 'today' : ''}`} key={key}>
-                  <Link className="cal-num" href={`/appointments/new?date=${key}`} aria-label={`Ajouter un événement le ${key}`}>
-                    {d.getDate()}
-                  </Link>
-                  {ev.map((e) => (
-                    <Link className={`event ${e.done ? '' : 'green'}`} href={`/appointments/${e.id}/edit`} title={e.title} key={e.id}>
-                      {timeOf(e.starts_at)} {e.title}
-                    </Link>
-                  ))}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <CalendarGrid days={dayCells} leads={leads} />
       </div>
 
       <div className="grid equal">
