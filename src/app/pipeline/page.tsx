@@ -6,15 +6,18 @@ import { AppShell } from '../../components/app-shell';
 import { getShellData } from '../../lib/ui/shell-data';
 import { PageHead, Avatar } from '../../lib/ui/primitives';
 import { Ico } from '../../lib/ui/icons';
+import { getAgentLocale } from '../../lib/ui/locale';
+import { money } from '../../lib/ui/format';
 import { STAGES } from '../leads/constants';
+import { NewLeadModal } from '../leads/new-lead-modal';
 import { StageMove } from './stage-move';
 
 export const metadata: Metadata = { title: 'Pipeline — Haven' };
 
-type Lead = { id: string; name: string; stage: string; source: string };
+type Lead = { id: string; name: string; stage: string; source: string; budget: number; score: number; temperature: string };
 
-// One dot colour per stage (last two: Gagné = green, Perdu = red).
-const DOTS = ['#9aa8be', '#5c8ae6', '#8c78d8', '#e6ab55', '#36a8a0', '#39a37c', '#c0626a'];
+// One dot colour per stage: Nouveau, Contacté, Qualifié, Visite, Négociation, Sous contrat, Gagné, Perdu.
+const DOTS = ['#9aa8be', '#5c8ae6', '#8c78d8', '#e6ab55', '#36a8a0', '#3b9ec7', '#39a37c', '#c0626a'];
 const CLOSED = ['Gagné', 'Perdu'];
 
 export default async function PipelinePage() {
@@ -22,17 +25,24 @@ export default async function PipelinePage() {
   if (!shell) redirect('/auth/login');
 
   const supabase = await createClient();
-  const { data } = await supabase.from('leads').select('id, name, stage, source').order('name');
+  const { data } = await supabase.from('leads').select('id, name, stage, source, budget, score, temperature').order('name');
   const leads = (data ?? []) as Lead[];
+  const { currency } = await getAgentLocale();
 
-  const open = leads.filter((l) => !CLOSED.includes(l.stage)).length;
-  const won = leads.filter((l) => l.stage === 'Gagné').length;
-  const rate = leads.length ? Math.round((won / leads.length) * 100) : 0;
+  const openLeads = leads.filter((l) => !CLOSED.includes(l.stage));
+  const totalBudget = leads.reduce((s, l) => s + (l.budget || 0), 0);
+  // Weighted value: prototype weights Fermé gagné at 100 %, Sous contrat 90 %,
+  // Négociation 60 %, Visite 40 %, Qualifié 25 %, Contacté 10 %, Nouveau 5 %.
+  const WEIGHTS: Record<string, number> = {
+    Nouveau: 0.05, Contacté: 0.1, Qualifié: 0.25, Visite: 0.4,
+    'Négociation': 0.6, 'Sous contrat': 0.9, 'Gagné': 1, Perdu: 0,
+  };
+  const weighted = leads.reduce((s, l) => s + (l.budget || 0) * (WEIGHTS[l.stage] ?? 0), 0);
 
-  const cards: [string, string | number][] = [
-    ['Opportunités ouvertes', open],
-    ['Affaires gagnées', won],
-    ['Taux de conversion', `${rate} %`],
+  const cards: [string, string][] = [
+    ['Opportunités ouvertes', String(openLeads.length)],
+    ['Valeur brute du pipeline', money(totalBudget, currency)],
+    ['Valeur pondérée', money(weighted, currency)],
   ];
 
   return (
@@ -40,12 +50,7 @@ export default async function PipelinePage() {
       <PageHead
         title="Pipeline commercial"
         desc="Visualisez vos opportunités et faites-les progresser vers la signature."
-        actions={
-          <Link className="btn primary" href="/leads/new">
-            <Ico name="plus" />
-            Nouveau lead
-          </Link>
-        }
+        actions={<NewLeadModal currency={currency} />}
       />
 
       <div className="grid three" style={{ marginBottom: 18 }}>
@@ -58,12 +63,13 @@ export default async function PipelinePage() {
       </div>
 
       <p className="muted small" style={{ marginBottom: 10 }}>
-        Utilisez le sélecteur d’étape sur chaque carte pour faire avancer un prospect.
+        Glissez-déposez une carte ou utilisez le sélecteur d’étape sur mobile.
       </p>
 
-      <div className="kanban">
+      <div className="kanban" style={{ gridTemplateColumns: `repeat(${STAGES.length}, minmax(218px, 1fr))` }}>
         {STAGES.map((s, i) => {
           const ls = leads.filter((l) => l.stage === s);
+          const colBudget = ls.reduce((sum, l) => sum + (l.budget || 0), 0);
           return (
             <section className="kan-col" key={s}>
               <div className="kan-head">
@@ -72,9 +78,7 @@ export default async function PipelinePage() {
                   <strong>{s}</strong>
                   <span className="tiny muted">{ls.length}</span>
                 </div>
-                <Link className="icon-btn" href="/leads/new" title={`Ajouter dans ${s}`} aria-label={`Ajouter dans ${s}`}>
-                  <Ico name="plus" />
-                </Link>
+                <span className="tiny muted">{money(colBudget, currency)}</span>
               </div>
               {ls.length ? (
                 ls.map((l) => (
@@ -84,7 +88,10 @@ export default async function PipelinePage() {
                       <span className="grow strong">{l.name}</span>
                       <Ico name="chevron" sm />
                     </Link>
-                    <div className="small muted">{l.source || 'Source inconnue'}</div>
+                    <div className="strong">{money(l.budget, currency)}</div>
+                    <div className="small muted" style={{ marginTop: 2 }}>
+                      {l.source || 'Source inconnue'}
+                    </div>
                     <StageMove id={l.id} stage={l.stage} name={l.name} />
                   </article>
                 ))
