@@ -6,9 +6,12 @@ import { AppShell } from '../../components/app-shell';
 import { getShellData } from '../../lib/ui/shell-data';
 import { PageHead, StatusBadge, Avatar, Empty } from '../../lib/ui/primitives';
 import { Ico } from '../../lib/ui/icons';
-import { deleteLead } from './actions';
+import { money } from '../../lib/ui/format';
+import { getAgentLocale } from '../../lib/ui/locale';
 import { STAGES, TEMPERATURES } from './constants';
 import { getAssignees } from '../../lib/assignees';
+import { LeadsToolbar } from './leads-toolbar';
+import { NewLeadModal } from './new-lead-modal';
 
 export const metadata: Metadata = { title: 'Leads — Haven' };
 
@@ -20,18 +23,16 @@ type Row = {
   stage: string;
   temperature: string;
   source: string;
+  budget: number;
+  score: number;
   assigned_to: string | null;
 };
 
 const PAGE_SIZE = 20;
 
-// Three quick-filter cards at the top (replacing the prototype's lead-temperature
-// cards, which have no real equivalent) — meaningful pipeline buckets.
-const BUCKETS: { label: string; stage: string; sub: string }[] = [
-  { label: 'Nouveaux', stage: 'Nouveau', sub: 'Prospects à qualifier' },
-  { label: 'En négociation', stage: 'Négociation', sub: 'Opportunités chaudes' },
-  { label: 'Gagnés', stage: 'Gagné', sub: 'Affaires conclues' },
-];
+// Three quick-filter cards at the top, matching the prototype: one per lead
+// temperature (Chaud / Tiède / Froid), linking to that temperature's filter.
+const BUCKETS = TEMPERATURES.map((t) => ({ temp: t, sub: `Prospects ${t.toLowerCase()}s` }));
 
 export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
   const sp = await searchParams;
@@ -40,6 +41,7 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
   const user = shell.user;
 
   const supabase = await createClient();
+  const { currency } = await getAgentLocale();
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v ?? '').trim();
   const q = one(sp.q);
   const stage = one(sp.stage);
@@ -48,7 +50,6 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
   const safeQ = q.replace(/[,()%*\\]/g, '').trim();
 
   const assignees = await getAssignees();
-  const assigneeEmail = new Map(assignees.map((a) => [a.user_id, a.email]));
   const assigneeIds = new Set(assignees.map((a) => a.user_id));
   const validAssignee = assignee === 'me' || assignee === 'none' || assigneeIds.has(assignee);
   const validStage = STAGES.includes(stage);
@@ -61,9 +62,9 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
   // RLS scopes everything to the current tenant.
   let query = supabase
     .from('leads')
-    .select('id, name, email, phone, stage, temperature, source, assigned_to', { count: 'exact' })
+    .select('id, name, email, phone, stage, temperature, source, budget, score, assigned_to', { count: 'exact' })
     .order('name');
-  if (safeQ) query = query.or(`name.ilike.%${safeQ}%,email.ilike.%${safeQ}%`);
+  if (safeQ) query = query.or(`name.ilike.%${safeQ}%,email.ilike.%${safeQ}%,phone.ilike.%${safeQ}%`);
   if (validStage) query = query.eq('stage', stage);
   if (validTemp) query = query.eq('temperature', temp);
   if (assignee === 'me') query = query.eq('assigned_to', user.id);
@@ -75,9 +76,9 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
   const total = count ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  // Stage tallies for the three quick-filter cards (all leads, RLS-scoped).
-  const { data: stageRows } = await supabase.from('leads').select('stage');
-  const tally = (s: string) => (stageRows ?? []).filter((r) => (r as { stage: string }).stage === s).length;
+  // Temperature tallies for the three quick-filter cards (all leads, RLS-scoped).
+  const { data: tempRows } = await supabase.from('leads').select('temperature');
+  const tally = (t: string) => (tempRows ?? []).filter((r) => (r as { temperature: string }).temperature === t).length;
 
   // Preserve filters across links.
   const baseParams = new URLSearchParams();
@@ -104,71 +105,33 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
               <Ico name="download" />
               Exporter CSV
             </a>
-            <Link className="btn primary" href="/leads/new">
-              <Ico name="plus" />
-              Nouveau lead
-            </Link>
+            <NewLeadModal currency={currency} />
           </>
         }
       />
 
       <div className="grid three" style={{ marginBottom: 18 }}>
         {BUCKETS.map((b) => (
-          <Link className="card pad" href={`/leads?stage=${encodeURIComponent(b.stage)}`} key={b.stage} style={{ color: 'var(--text)' }}>
+          <Link className="card pad" href={`/leads?temp=${encodeURIComponent(b.temp)}`} key={b.temp} style={{ color: 'var(--text)' }}>
             <div className="inline" style={{ justifyContent: 'space-between' }}>
-              <StatusBadge value={b.stage} />
+              <StatusBadge value={b.temp} />
               <Ico name="arrow" sm />
             </div>
-            <div style={{ fontSize: 25, fontWeight: 720, marginTop: 9 }}>{tally(b.stage)}</div>
+            <div style={{ fontSize: 25, fontWeight: 720, marginTop: 9 }}>{tally(b.temp)}</div>
             <div className="small muted">{b.sub}</div>
           </Link>
         ))}
       </div>
 
       <section className="card">
-        <form method="get" className="toolbar">
-          <div className="search-box">
-            <Ico name="search" sm />
-            <input name="q" defaultValue={q} placeholder="Nom, email…" aria-label="Rechercher un prospect" />
-          </div>
-          <select name="stage" defaultValue={validStage ? stage : ''} aria-label="Étape">
-            <option value="">Toutes les étapes</option>
-            {STAGES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-          <select name="temp" defaultValue={validTemp ? temp : ''} aria-label="Température">
-            <option value="">Toutes les températures</option>
-            {TEMPERATURES.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-          <select name="assignee" defaultValue={validAssignee ? assignee : ''} aria-label="Agent assigné">
-            <option value="">Tous les agents</option>
-            <option value="me">Assigné à moi</option>
-            <option value="none">Non assigné</option>
-            {assignees
-              .filter((a) => a.user_id !== user.id)
-              .map((a) => (
-                <option key={a.user_id} value={a.user_id}>
-                  {a.email}
-                </option>
-              ))}
-          </select>
-          <button type="submit" className="btn">
-            Filtrer
-          </button>
-          {filtered ? (
-            <Link className="btn ghost" href="/leads">
-              <Ico name="x" />
-              Effacer
-            </Link>
-          ) : null}
-        </form>
+        <LeadsToolbar
+          q={q}
+          temp={validTemp ? temp : ''}
+          stage={validStage ? stage : ''}
+          assignee={validAssignee ? assignee : ''}
+          assignees={assignees}
+          currentUserId={user.id}
+        />
 
         {leads.length === 0 ? (
           <Empty>{filtered ? 'Aucun prospect trouvé.' : 'Aucun lead pour l’instant. Ajoutez le premier.'}</Empty>
@@ -177,7 +140,7 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
             <table>
               <thead>
                 <tr>
-                  {['Nom', 'Téléphone', 'Email', 'Source', 'Température', 'Étape', 'Assigné', 'Actions'].map((h) => (
+                  {['Nom', 'Téléphone', 'Email', 'Budget', 'Source', 'Score IA', 'Température', 'Statut', ''].map((h) => (
                     <th key={h}>{h}</th>
                   ))}
                 </tr>
@@ -193,27 +156,27 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
                     </td>
                     <td>{l.phone || '—'}</td>
                     <td>{l.email}</td>
+                    <td className="strong">{money(l.budget, currency)}</td>
                     <td>{l.source || '—'}</td>
+                    <td>
+                      <div className="score">
+                        <span>{l.score}</span>
+                        <span className="scorebar">
+                          <i style={{ width: `${Math.max(0, Math.min(100, l.score))}%` }} />
+                        </span>
+                      </div>
+                    </td>
                     <td>
                       <StatusBadge value={l.temperature} />
                     </td>
                     <td>
                       <StatusBadge value={l.stage} />
                     </td>
-                    <td>{l.assigned_to ? assigneeEmail.get(l.assigned_to) ?? '—' : '—'}</td>
                     <td>
-                      <div className="inline">
-                        <Link className="btn ghost" href={`/leads/${l.id}/edit`}>
-                          <Ico name="edit" sm />
-                          Modifier
-                        </Link>
-                        <form action={deleteLead}>
-                          <input type="hidden" name="id" value={l.id} />
-                          <button type="submit" className="btn ghost danger" title="Supprimer" aria-label="Supprimer">
-                            <Ico name="trash" sm />
-                          </button>
-                        </form>
-                      </div>
+                      <Link className="btn ghost" href={`/leads/${l.id}`}>
+                        <Ico name="chevron" sm />
+                        Détail
+                      </Link>
                     </td>
                   </tr>
                 ))}

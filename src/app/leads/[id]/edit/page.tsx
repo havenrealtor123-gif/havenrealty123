@@ -8,6 +8,7 @@ import { PageHead, Card } from '../../../../lib/ui/primitives';
 import { Ico } from '../../../../lib/ui/icons';
 import { LeadEditForm, type LeadValues } from './edit-form';
 import { getAssignees } from '../../../../lib/assignees';
+import { getAgentLocale } from '../../../../lib/ui/locale';
 
 export const metadata: Metadata = { title: 'Modifier le lead — Haven' };
 
@@ -19,12 +20,13 @@ export default async function EditLeadPage({ params }: PageProps<'/leads/[id]/ed
 
   const { data } = await supabase
     .from('leads')
-    .select('id, name, email, phone, stage, temperature, source, notes, assigned_to')
+    .select('id, name, email, phone, stage, temperature, source, notes, budget, score, assigned_to')
     .eq('id', id)
     .maybeSingle();
   if (!data) notFound();
   const lead = data as LeadValues;
   const assignees = await getAssignees();
+  const { currency } = await getAgentLocale();
 
   return (
     <AppShell active="leads" displayName={shell.displayName} company={shell.company} pendingTasks={shell.pendingTasks}>
@@ -41,7 +43,7 @@ export default async function EditLeadPage({ params }: PageProps<'/leads/[id]/ed
       <div className="grid two">
         <div className="stack">
           <Card title="Informations du prospect">
-            <LeadEditForm lead={lead} assignees={assignees} />
+            <LeadEditForm lead={lead} assignees={assignees} currency={currency} />
           </Card>
         </div>
       </div>

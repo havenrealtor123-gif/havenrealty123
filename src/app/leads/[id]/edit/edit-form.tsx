@@ -18,10 +18,12 @@ export type LeadValues = {
   temperature: string;
   source: string;
   notes: string;
+  budget: number;
+  score: number;
   assigned_to: string | null;
 };
 
-export function LeadEditForm({ lead, assignees }: { lead: LeadValues; assignees: AssigneeOption[] }) {
+export function LeadEditForm({ lead, assignees, currency }: { lead: LeadValues; assignees: AssigneeOption[]; currency: string }) {
   const [state, action, pending] = useActionState(updateLead, initial);
 
   return (
@@ -74,6 +76,14 @@ export function LeadEditForm({ lead, assignees }: { lead: LeadValues; assignees:
         <div className="form-field">
           <label htmlFor="le-source">Source</label>
           <input id="le-source" name="source" defaultValue={lead.source} placeholder="Site web, recommandation…" />
+        </div>
+        <div className="form-field">
+          <label htmlFor="le-budget">Budget ({currency}, 0 si inconnu)</label>
+          <input id="le-budget" name="budget" type="number" min={0} step={1000} defaultValue={lead.budget} />
+        </div>
+        <div className="form-field">
+          <label htmlFor="le-score">Score IA (simulé)</label>
+          <input id="le-score" name="score" type="number" min={0} max={100} defaultValue={lead.score} />
         </div>
         <div className="form-field full">
           <label htmlFor="le-notes">Notes</label>

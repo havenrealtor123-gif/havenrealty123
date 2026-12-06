@@ -15,6 +15,8 @@ type LeadFields = {
   temperature: string;
   source: string;
   notes: string;
+  budget: number;
+  score: number;
   assigned_to: string | null;
 };
 
@@ -32,14 +34,22 @@ function parseLead(formData: FormData): { fields: LeadFields } | { error: string
   const notes = String(formData.get('notes') ?? '').trim();
   const assignedRaw = String(formData.get('assigned_to') ?? '').trim();
 
+  // budget (agent's currency) and AI score are optional; empty means 0.
+  const budgetRaw = String(formData.get('budget') ?? '').trim();
+  const scoreRaw = String(formData.get('score') ?? '').trim();
+  const budget = budgetRaw === '' ? 0 : Number(budgetRaw);
+  const score = scoreRaw === '' ? 0 : Number(scoreRaw);
+
   if (!name) return { error: 'Le nom est requis.' };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Email invalide.' };
   if (!STAGES.includes(stage)) return { error: 'Étape invalide.' };
   if (!TEMPERATURES.includes(temperature)) return { error: 'Température invalide.' };
+  if (!Number.isFinite(budget) || budget < 0) return { error: 'Budget invalide.' };
+  if (!Number.isInteger(score) || score < 0 || score > 100) return { error: 'Score invalide (0 à 100).' };
 
   // The form only offers members; the FK to auth.users guarantees a real user.
   return {
-    fields: { name, email, phone, stage, temperature, source, notes, assigned_to: assignedRaw === '' ? null : assignedRaw },
+    fields: { name, email, phone, stage, temperature, source, notes, budget, score, assigned_to: assignedRaw === '' ? null : assignedRaw },
   };
 }
 

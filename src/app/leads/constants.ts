@@ -5,3 +5,7 @@ export const STAGES = ['Nouveau', 'Contacté', 'Qualifié', 'Visite', 'Négociat
 
 // Lead temperature, matching the prototype (Chaud / Tiède / Froid).
 export const TEMPERATURES = ['Chaud', 'Tiède', 'Froid'];
+
+// Lead source options offered in the "Nouveau prospect" popup, like the prototype.
+// The DB column is free text, so other values stored elsewhere still display fine.
+export const SOURCES = ['Zillow', 'Site web', 'Recommandation', 'Realtor.com', 'Facebook', 'Autre'];
