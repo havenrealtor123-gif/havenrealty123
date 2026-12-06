@@ -11,6 +11,7 @@ import { money } from '../../lib/ui/format';
 import { STAGES } from '../leads/constants';
 import { NewLeadModal } from '../leads/new-lead-modal';
 import { StageMove } from './stage-move';
+import { KanbanBoard } from './kanban-board';
 
 export const metadata: Metadata = { title: 'Pipeline — Haven' };
 
@@ -66,12 +67,12 @@ export default async function PipelinePage() {
         Glissez-déposez une carte ou utilisez le sélecteur d’étape sur mobile.
       </p>
 
-      <div className="kanban" style={{ gridTemplateColumns: `repeat(${STAGES.length}, minmax(218px, 1fr))` }}>
+      <KanbanBoard className="kanban" style={{ gridTemplateColumns: `repeat(${STAGES.length}, minmax(218px, 1fr))` }}>
         {STAGES.map((s, i) => {
           const ls = leads.filter((l) => l.stage === s);
           const colBudget = ls.reduce((sum, l) => sum + (l.budget || 0), 0);
           return (
-            <section className="kan-col" key={s}>
+            <section className="kan-col" key={s} data-drop-stage={s}>
               <div className="kan-head">
                 <div className="inline">
                   <span style={{ width: 8, height: 8, borderRadius: '50%', background: DOTS[i % DOTS.length] }} />
@@ -82,7 +83,7 @@ export default async function PipelinePage() {
               </div>
               {ls.length ? (
                 ls.map((l) => (
-                  <article className="card kan-card" key={l.id}>
+                  <article className="card kan-card" key={l.id} draggable data-drag-lead={l.id}>
                     <Link className="inline" href={`/leads/${l.id}`}>
                       <Avatar name={l.name} />
                       <span className="grow strong">{l.name}</span>
@@ -98,13 +99,13 @@ export default async function PipelinePage() {
                 ))
               ) : (
                 <p className="small muted" style={{ padding: '12px 0', textAlign: 'center' }}>
-                  Aucun lead
+                  Déposer un lead ici
                 </p>
               )}
             </section>
           );
         })}
-      </div>
+      </KanbanBoard>
     </AppShell>
   );
 }
