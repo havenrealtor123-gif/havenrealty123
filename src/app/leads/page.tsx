@@ -7,7 +7,7 @@ import { getShellData } from '../../lib/ui/shell-data';
 import { PageHead, StatusBadge, Avatar, Empty } from '../../lib/ui/primitives';
 import { Ico } from '../../lib/ui/icons';
 import { deleteLead } from './actions';
-import { STAGES } from './constants';
+import { STAGES, TEMPERATURES } from './constants';
 import { getAssignees } from '../../lib/assignees';
 
 export const metadata: Metadata = { title: 'Leads — Haven' };
@@ -18,6 +18,7 @@ type Row = {
   email: string;
   phone: string;
   stage: string;
+  temperature: string;
   source: string;
   assigned_to: string | null;
 };
@@ -42,6 +43,7 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v ?? '').trim();
   const q = one(sp.q);
   const stage = one(sp.stage);
+  const temp = one(sp.temp);
   const assignee = one(sp.assignee);
   const safeQ = q.replace(/[,()%*\\]/g, '').trim();
 
@@ -50,7 +52,8 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
   const assigneeIds = new Set(assignees.map((a) => a.user_id));
   const validAssignee = assignee === 'me' || assignee === 'none' || assigneeIds.has(assignee);
   const validStage = STAGES.includes(stage);
-  const filtered = safeQ !== '' || validStage || (assignee !== '' && validAssignee);
+  const validTemp = TEMPERATURES.includes(temp);
+  const filtered = safeQ !== '' || validStage || validTemp || (assignee !== '' && validAssignee);
 
   const page = Math.max(1, Number.parseInt(one(sp.page), 10) || 1);
   const from = (page - 1) * PAGE_SIZE;
@@ -58,10 +61,11 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
   // RLS scopes everything to the current tenant.
   let query = supabase
     .from('leads')
-    .select('id, name, email, phone, stage, source, assigned_to', { count: 'exact' })
+    .select('id, name, email, phone, stage, temperature, source, assigned_to', { count: 'exact' })
     .order('name');
   if (safeQ) query = query.or(`name.ilike.%${safeQ}%,email.ilike.%${safeQ}%`);
   if (validStage) query = query.eq('stage', stage);
+  if (validTemp) query = query.eq('temperature', temp);
   if (assignee === 'me') query = query.eq('assigned_to', user.id);
   else if (assignee === 'none') query = query.is('assigned_to', null);
   else if (assigneeIds.has(assignee)) query = query.eq('assigned_to', assignee);
@@ -79,6 +83,7 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
   const baseParams = new URLSearchParams();
   if (q) baseParams.set('q', q);
   if (validStage) baseParams.set('stage', stage);
+  if (validTemp) baseParams.set('temp', temp);
   if (assignee !== '' && validAssignee) baseParams.set('assignee', assignee);
   const pageHref = (p: number) => {
     const u = new URLSearchParams(baseParams);
@@ -134,6 +139,14 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
               </option>
             ))}
           </select>
+          <select name="temp" defaultValue={validTemp ? temp : ''} aria-label="Température">
+            <option value="">Toutes les températures</option>
+            {TEMPERATURES.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
           <select name="assignee" defaultValue={validAssignee ? assignee : ''} aria-label="Agent assigné">
             <option value="">Tous les agents</option>
             <option value="me">Assigné à moi</option>
@@ -164,7 +177,7 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
             <table>
               <thead>
                 <tr>
-                  {['Nom', 'Téléphone', 'Email', 'Source', 'Étape', 'Assigné', 'Actions'].map((h) => (
+                  {['Nom', 'Téléphone', 'Email', 'Source', 'Température', 'Étape', 'Assigné', 'Actions'].map((h) => (
                     <th key={h}>{h}</th>
                   ))}
                 </tr>
@@ -181,6 +194,9 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
                     <td>{l.phone || '—'}</td>
                     <td>{l.email}</td>
                     <td>{l.source || '—'}</td>
+                    <td>
+                      <StatusBadge value={l.temperature} />
+                    </td>
                     <td>
                       <StatusBadge value={l.stage} />
                     </td>

@@ -3,6 +3,7 @@
 import { useActionState } from 'react';
 import { Ico } from '../../lib/ui/icons';
 import { addTask, type TaskState } from './actions';
+import { PRIORITIES } from './constants';
 import type { AssigneeOption } from '../../lib/assignees';
 
 const initial: TaskState = {};
@@ -30,6 +31,16 @@ export function TaskForm({
         <div className="form-field">
           <label htmlFor="tf-due">Échéance</label>
           <input id="tf-due" name="due" type="date" />
+        </div>
+        <div className="form-field">
+          <label htmlFor="tf-priority">Priorité</label>
+          <select id="tf-priority" name="priority" defaultValue="Moyenne">
+            {PRIORITIES.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="form-field">
           <label htmlFor="tf-lead">Lead</label>

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useActionState } from 'react';
 import { Ico } from '../../../../lib/ui/icons';
 import { updateTask, type TaskState } from '../../actions';
+import { PRIORITIES } from '../../constants';
 import type { LeadOption } from '../../task-form';
 import type { AssigneeOption } from '../../../../lib/assignees';
 
@@ -13,6 +14,7 @@ export type TaskValues = {
   id: string;
   title: string;
   due: string | null;
+  priority: string;
   lead_id: string | null;
   assigned_to: string | null;
 };
@@ -39,6 +41,16 @@ export function TaskEditForm({
         <div className="form-field">
           <label htmlFor="te-due">Échéance</label>
           <input id="te-due" name="due" type="date" defaultValue={task.due ?? ''} />
+        </div>
+        <div className="form-field">
+          <label htmlFor="te-priority">Priorité</label>
+          <select id="te-priority" name="priority" defaultValue={task.priority}>
+            {PRIORITIES.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="form-field">
           <label htmlFor="te-lead">Lead</label>

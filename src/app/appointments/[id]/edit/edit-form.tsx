@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useActionState } from 'react';
 import { Ico } from '../../../../lib/ui/icons';
 import { updateAppointment, type AppointmentState } from '../../actions';
+import { APPOINTMENT_TYPES } from '../../constants';
 import { WhenField } from '../../when-field';
 import type { LeadOption } from '../../appointment-form';
 
@@ -13,6 +14,7 @@ export type AppointmentValues = {
   id: string;
   title: string;
   starts_at: string;
+  type: string;
   lead_id: string | null;
 };
 
@@ -30,6 +32,16 @@ export function AppointmentEditForm({ appointment, leads }: { appointment: Appoi
         <div className="form-field">
           <label htmlFor="ae-when">Date et heure *</label>
           <WhenField defaultIso={appointment.starts_at} />
+        </div>
+        <div className="form-field">
+          <label htmlFor="ae-type">Type</label>
+          <select id="ae-type" name="type" defaultValue={appointment.type}>
+            {APPOINTMENT_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="form-field">
           <label htmlFor="ae-lead">Lead</label>

@@ -19,7 +19,7 @@ export default async function EditLeadPage({ params }: PageProps<'/leads/[id]/ed
 
   const { data } = await supabase
     .from('leads')
-    .select('id, name, email, phone, stage, source, notes, assigned_to')
+    .select('id, name, email, phone, stage, temperature, source, notes, assigned_to')
     .eq('id', id)
     .maybeSingle();
   if (!data) notFound();

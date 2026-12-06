@@ -3,7 +3,7 @@
 import { useActionState } from 'react';
 import { Ico } from '../../lib/ui/icons';
 import { addLead, type LeadState } from './actions';
-import { STAGES } from './constants';
+import { STAGES, TEMPERATURES } from './constants';
 import type { AssigneeOption } from '../../lib/assignees';
 
 const initial: LeadState = {};
@@ -32,6 +32,16 @@ export function LeadForm({ assignees }: { assignees: AssigneeOption[] }) {
             {STAGES.map((s) => (
               <option key={s} value={s}>
                 {s}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="form-field">
+          <label htmlFor="lf-temperature">Température</label>
+          <select id="lf-temperature" name="temperature" defaultValue="Tiède">
+            {TEMPERATURES.map((t) => (
+              <option key={t} value={t}>
+                {t}
               </option>
             ))}
           </select>

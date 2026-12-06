@@ -3,10 +3,11 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
+import { APPOINTMENT_TYPES } from './constants';
 
 export type AppointmentState = { error?: string; message?: string };
 
-type AppointmentFields = { title: string; starts_at: string; lead_id: string | null };
+type AppointmentFields = { title: string; starts_at: string; type: string; lead_id: string | null };
 
 /** Read and validate the appointment form fields shared by add and update. */
 function parseAppointment(formData: FormData): { fields: AppointmentFields } | { error: string } {
@@ -14,16 +15,19 @@ function parseAppointment(formData: FormData): { fields: AppointmentFields } | {
   // starts_at arrives as a UTC ISO string (the client converts the local
   // datetime-local value before submitting), e.g. 2026-12-20T13:30:00.000Z.
   const startsAt = String(formData.get('starts_at') ?? '').trim();
+  const type = String(formData.get('type') ?? 'Visite');
   const leadRaw = String(formData.get('lead_id') ?? '').trim();
 
   if (!title) return { error: 'Le titre est requis.' };
   if (!startsAt) return { error: 'La date et l’heure sont requises.' };
   if (Number.isNaN(new Date(startsAt).getTime())) return { error: 'Date invalide.' };
+  if (!APPOINTMENT_TYPES.includes(type)) return { error: 'Type invalide.' };
 
   return {
     fields: {
       title,
       starts_at: startsAt,
+      type,
       lead_id: leadRaw === '' ? null : leadRaw,
     },
   };

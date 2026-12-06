@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useActionState } from 'react';
 import { Ico } from '../../../../lib/ui/icons';
 import { updateLead, type LeadState } from '../../actions';
-import { STAGES } from '../../constants';
+import { STAGES, TEMPERATURES } from '../../constants';
 import type { AssigneeOption } from '../../../../lib/assignees';
 
 const initial: LeadState = {};
@@ -15,6 +15,7 @@ export type LeadValues = {
   email: string;
   phone: string;
   stage: string;
+  temperature: string;
   source: string;
   notes: string;
   assigned_to: string | null;
@@ -45,6 +46,16 @@ export function LeadEditForm({ lead, assignees }: { lead: LeadValues; assignees:
             {STAGES.map((s) => (
               <option key={s} value={s}>
                 {s}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="form-field">
+          <label htmlFor="le-temperature">Température</label>
+          <select id="le-temperature" name="temperature" defaultValue={lead.temperature}>
+            {TEMPERATURES.map((t) => (
+              <option key={t} value={t}>
+                {t}
               </option>
             ))}
           </select>

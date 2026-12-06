@@ -73,6 +73,8 @@ const TONES: Record<string, string> = {
   Contacté: 'purple',
   Qualifié: 'purple',
   Visite: 'green',
+  // appointment type (Appel keeps the default blue, as in the prototype)
+  Réunion: 'purple',
   Négociation: 'amber',
   // inquiry statuses
   Nouvelle: 'amber',

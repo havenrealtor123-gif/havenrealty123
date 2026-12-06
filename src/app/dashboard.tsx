@@ -1,14 +1,15 @@
 import Link from 'next/link';
 import { createClient } from '../lib/supabase/server';
 import { Ico } from '../lib/ui/icons';
-import { PageHead, Card, Chart, StatusBadge, Empty } from '../lib/ui/primitives';
+import { PageHead, Card, StatusBadge, Empty } from '../lib/ui/primitives';
 import { compact, dateFmt, relativeTime, todayKey } from '../lib/ui/format';
+import { DashboardActivity } from './dashboard-activity';
 
-type Property = { id: string; status: string; price: number };
-type Lead = { id: string; name: string; stage: string };
-type Task = { id: string; title: string; due: string | null; done: boolean; lead_id: string | null };
-type Appt = { id: string; title: string; starts_at: string; done: boolean; lead_id: string | null };
-type Inquiry = { id: string; kind: string; message: string; created_at: string; lead_id: string | null };
+type Property = { id: string; status: string; price: number; address: string };
+type Lead = { id: string; name: string; stage: string; temperature: string };
+type Task = { id: string; title: string; due: string | null; done: boolean; lead_id: string | null; priority: string };
+type Appt = { id: string; title: string; starts_at: string; done: boolean; lead_id: string | null; type: string };
+type Inquiry = { id: string; kind: string; message: string; created_at: string; lead_id: string | null; property_id: string | null };
 
 const kindIcon = (k: string) => (k === 'Visite' ? 'calendar' : k === 'Vente / estimation' ? 'dollar' : 'mail');
 
@@ -23,12 +24,17 @@ export async function Dashboard({ displayName }: { displayName: string }) {
   const nowIso = new Date().toISOString();
   const today = todayKey();
 
-  const [propsRes, leadsRes, tasksRes, apptRes, inqRes] = await Promise.all([
-    supabase.from('properties').select('id, status, price'),
-    supabase.from('leads').select('id, name, stage'),
-    supabase.from('tasks').select('id, title, due, done, lead_id'),
-    supabase.from('appointments').select('id, title, starts_at, done, lead_id'),
-    supabase.from('inquiries').select('id, kind, message, created_at, lead_id').order('created_at', { ascending: false }),
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const [propsRes, leadsRes, tasksRes, apptRes, inqRes, profRes] = await Promise.all([
+    supabase.from('properties').select('id, status, price, address'),
+    supabase.from('leads').select('id, name, stage, temperature'),
+    supabase.from('tasks').select('id, title, due, done, lead_id, priority'),
+    supabase.from('appointments').select('id, title, starts_at, done, lead_id, type'),
+    supabase.from('inquiries').select('id, kind, message, created_at, lead_id, property_id').order('created_at', { ascending: false }),
+    user ? supabase.from('agent_profiles').select('city').eq('user_id', user.id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
 
   const properties = (propsRes.data ?? []) as Property[];
@@ -37,11 +43,13 @@ export async function Dashboard({ displayName }: { displayName: string }) {
   const appointments = (apptRes.data ?? []) as Appt[];
   const inquiries = (inqRes.data ?? []) as Inquiry[];
   const leadName = new Map(leads.map((l) => [l.id, l.name]));
+  const propAddress = new Map(properties.map((p) => [p.id, p.address]));
+  const city = ((profRes.data as { city?: string } | null)?.city ?? '').trim();
 
   const active = properties.filter((p) => p.status === 'Actif').length;
   const sold = properties.filter((p) => p.status === 'Vendu').length;
   const nouveaux = leads.filter((l) => l.stage === 'Nouveau').length;
-  const nego = leads.filter((l) => l.stage === 'Négociation').length;
+  const hot = leads.filter((l) => l.temperature === 'Chaud' && l.stage !== 'Gagné').length;
   const visits = appointments.filter((a) => !a.done && a.starts_at >= nowIso).length;
   const caEstime = properties
     .filter((p) => p.status === 'Sous contrat' || p.status === 'Vendu')
@@ -52,26 +60,9 @@ export async function Dashboard({ displayName }: { displayName: string }) {
     ['Biens vendus', sold, 'check', '/properties?status=Vendu', 'Transactions clôturées'],
     ['Nouveaux leads', nouveaux, 'users', '/leads?stage=Nouveau', 'À qualifier'],
     ['Visites programmées', visits, 'calendar', '/appointments?when=upcoming', 'À venir'],
-    ['En négociation', nego, 'flame', '/leads?stage=Négociation', 'Priorité commerciale'],
+    ['Leads chauds', hot, 'flame', '/leads?temp=Chaud', 'Priorité commerciale'],
     ['CA estimé', compact(caEstime), 'dollar', '/analytics', 'Commission simulée à 3 %'],
   ];
-
-  // Monthly inquiries over the last 6 months (real timestamped activity).
-  const monthLabels: string[] = [];
-  const monthly: number[] = [];
-  const base = new Date();
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(base.getFullYear(), base.getMonth() - i, 1);
-    const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    const lbl = d.toLocaleDateString('fr-FR', { month: 'short' });
-    monthLabels.push(lbl.charAt(0).toUpperCase() + lbl.slice(1));
-    monthly.push(inquiries.filter((q) => (q.created_at || '').slice(0, 7) === ym).length);
-  }
-  const historyTotal = monthly.reduce((a, b) => a + b, 0);
-  const last = monthly[5] || 0;
-  const prev = monthly[4] || 0;
-  const growthNum = prev ? ((last - prev) / prev) * 100 : last ? 100 : 0;
-  const growth = growthNum.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
 
   const priorityAll = tasks
     .filter((t) => !t.done && t.due != null && t.due <= today)
@@ -107,6 +98,12 @@ export async function Dashboard({ displayName }: { displayName: string }) {
 
       <div className="inline muted small" style={{ marginBottom: 13 }}>
         <Ico name="calendar" sm /> {longDate}
+        {city ? (
+          <>
+            {' '}
+            <span>·</span> {city}
+          </>
+        ) : null}
       </div>
 
       <div className="grid kpis">
@@ -127,27 +124,10 @@ export async function Dashboard({ displayName }: { displayName: string }) {
 
       <div className="grid two">
         <div className="stack">
-          <Card title="Activité commerciale" sub="Demandes reçues par mois">
-            <div className="inline" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
-              <div>
-                <div style={{ fontSize: 27, fontWeight: 720 }}>{historyTotal}</div>
-                <div className="trend">
-                  <Ico name="up" sm /> {growthNum >= 0 ? '+' : ''}
-                  {growth} % · ce mois-ci
-                </div>
-              </div>
-              <div className="legend">
-                <span>
-                  <i style={{ background: '#3568e8' }} />
-                  Demandes
-                </span>
-              </div>
-            </div>
-            <Chart values={monthly} labels={monthLabels} kind="line" />
-          </Card>
+          <DashboardActivity />
 
           <Card
-            title="Activités récentes"
+            title="Recent Activities"
             action={
               <Link className="btn ghost" href="/leads">
                 <Ico name="arrow" />
@@ -158,27 +138,32 @@ export async function Dashboard({ displayName }: { displayName: string }) {
             {recent.length === 0 ? (
               <Empty>Aucune activité récente.</Empty>
             ) : (
-              recent.map((q) => (
-                <Link className="list-row" href={q.lead_id ? `/leads/${q.lead_id}` : '/inquiries'} key={q.id}>
-                  <span className="kpi-icon">
-                    <Ico name={kindIcon(q.kind)} sm />
-                  </span>
-                  <div className="grow">
-                    <div className="strong">{q.lead_id ? leadName.get(q.lead_id) ?? 'Prospect' : 'Nouvelle demande'}</div>
-                    <div className="small muted">
-                      {q.kind} · {q.message.length > 60 ? `${q.message.slice(0, 60)}…` : q.message}
+              recent.map((q) => {
+                const addr = q.property_id ? propAddress.get(q.property_id) : undefined;
+                const msg = q.message.length > 60 ? `${q.message.slice(0, 60)}…` : q.message;
+                return (
+                  <Link className="list-row" href={q.lead_id ? `/leads/${q.lead_id}` : '/inquiries'} key={q.id}>
+                    <span className="kpi-icon">
+                      <Ico name={kindIcon(q.kind)} sm />
+                    </span>
+                    <div className="grow">
+                      <div className="strong">{q.lead_id ? leadName.get(q.lead_id) ?? 'Prospect' : 'Nouvelle demande'}</div>
+                      <div className="small muted">
+                        {q.kind} · {addr ? `${addr} · ` : ''}
+                        {msg}
+                      </div>
                     </div>
-                  </div>
-                  <span className="tiny muted">{relativeTime(q.created_at)}</span>
-                </Link>
-              ))
+                    <span className="tiny muted">{relativeTime(q.created_at)}</span>
+                  </Link>
+                );
+              })
             )}
           </Card>
         </div>
 
         <div className="stack">
           <Card
-            title="Priorités du jour"
+            title="Today's Priorities"
             action={
               <Link className="btn ghost" href="/tasks?status=open">
                 Toutes les tâches
@@ -202,13 +187,14 @@ export async function Dashboard({ displayName }: { displayName: string }) {
                       {t.lead_id ? leadName.get(t.lead_id) ?? 'Organisation' : 'Organisation'} · {dateFmt(t.due)}
                     </div>
                   </div>
+                  <StatusBadge value={t.priority} />
                 </div>
               ))
             )}
           </Card>
 
           <Card
-            title="Prochains rendez-vous"
+            title="Upcoming Appointments"
             action={
               <Link className="btn ghost" href="/appointments?when=upcoming">
                 Calendrier
@@ -236,7 +222,7 @@ export async function Dashboard({ displayName }: { displayName: string }) {
                         {time} · {e.lead_id ? leadName.get(e.lead_id) ?? 'RDV' : 'RDV'}
                       </div>
                     </div>
-                    <StatusBadge value="Visite" />
+                    <StatusBadge value={e.type} />
                   </div>
                 );
               })

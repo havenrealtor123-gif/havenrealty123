@@ -17,6 +17,7 @@ type Row = {
   id: string;
   title: string;
   due: string | null;
+  priority: string;
   lead_id: string | null;
   assigned_to: string | null;
   done: boolean;
@@ -48,7 +49,7 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
   // RLS scopes everything to the current tenant.
   let query = supabase
     .from('tasks')
-    .select('id, title, due, lead_id, assigned_to, done')
+    .select('id, title, due, priority, lead_id, assigned_to, done')
     .order('done', { ascending: true })
     .order('due', { ascending: true, nullsFirst: false });
   if (safeQ) query = query.ilike('title', `%${safeQ}%`);
@@ -183,7 +184,7 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
             <table>
               <thead>
                 <tr>
-                  {['', 'Tâche', 'Prospect', 'Échéance', 'Assigné', 'Statut', 'Actions'].map((h, i) => (
+                  {['', 'Tâche', 'Prospect', 'Échéance', 'Priorité', 'Assigné', 'Statut', 'Actions'].map((h, i) => (
                     <th key={i}>{h}</th>
                   ))}
                 </tr>
@@ -211,6 +212,9 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
                       <td style={overdue ? { color: '#c0262d' } : undefined}>
                         {dateFmt(t.due)}
                         {overdue ? ' (en retard)' : ''}
+                      </td>
+                      <td>
+                        <StatusBadge value={t.priority} />
                       </td>
                       <td>{t.assigned_to ? assigneeEmail.get(t.assigned_to) ?? '—' : '—'}</td>
                       <td>

@@ -17,7 +17,7 @@ export default async function EditAppointmentPage({ params }: PageProps<'/appoin
   if (!shell) redirect('/auth/login');
   const supabase = await createClient();
 
-  const { data } = await supabase.from('appointments').select('id, title, starts_at, lead_id').eq('id', id).maybeSingle();
+  const { data } = await supabase.from('appointments').select('id, title, starts_at, type, lead_id').eq('id', id).maybeSingle();
   if (!data) notFound();
   const appointment = data as AppointmentValues;
 

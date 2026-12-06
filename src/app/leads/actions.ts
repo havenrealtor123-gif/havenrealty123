@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
-import { STAGES } from './constants';
+import { STAGES, TEMPERATURES } from './constants';
 
 export type LeadState = { error?: string; message?: string };
 
@@ -12,6 +12,7 @@ type LeadFields = {
   email: string;
   phone: string;
   stage: string;
+  temperature: string;
   source: string;
   notes: string;
   assigned_to: string | null;
@@ -26,6 +27,7 @@ function parseLead(formData: FormData): { fields: LeadFields } | { error: string
     .toLowerCase();
   const phone = String(formData.get('phone') ?? '').trim();
   const stage = String(formData.get('stage') ?? 'Nouveau');
+  const temperature = String(formData.get('temperature') ?? 'Tiède');
   const source = String(formData.get('source') ?? '').trim();
   const notes = String(formData.get('notes') ?? '').trim();
   const assignedRaw = String(formData.get('assigned_to') ?? '').trim();
@@ -33,9 +35,12 @@ function parseLead(formData: FormData): { fields: LeadFields } | { error: string
   if (!name) return { error: 'Le nom est requis.' };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Email invalide.' };
   if (!STAGES.includes(stage)) return { error: 'Étape invalide.' };
+  if (!TEMPERATURES.includes(temperature)) return { error: 'Température invalide.' };
 
   // The form only offers members; the FK to auth.users guarantees a real user.
-  return { fields: { name, email, phone, stage, source, notes, assigned_to: assignedRaw === '' ? null : assignedRaw } };
+  return {
+    fields: { name, email, phone, stage, temperature, source, notes, assigned_to: assignedRaw === '' ? null : assignedRaw },
+  };
 }
 
 export async function addLead(_prev: LeadState, formData: FormData): Promise<LeadState> {

@@ -19,6 +19,7 @@ type Lead = {
   email: string;
   phone: string;
   stage: string;
+  temperature: string;
   source: string;
   notes: string;
   assigned_to: string | null;
@@ -53,7 +54,7 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
 
   const { data: leadData } = await supabase
     .from('leads')
-    .select('id, name, email, phone, stage, source, notes, assigned_to')
+    .select('id, name, email, phone, stage, temperature, source, notes, assigned_to')
     .eq('id', id)
     .maybeSingle();
   if (!leadData) notFound();
@@ -148,6 +149,7 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
               <div className="grow">
                 <h2>{lead.name}</h2>
                 <div className="inline" style={{ marginTop: 6 }}>
+                  <StatusBadge value={lead.temperature} />
                   <StatusBadge value={lead.stage} />
                   {assigneeEmail ? <span className="small muted">Assigné à {assigneeEmail}</span> : null}
                 </div>

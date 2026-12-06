@@ -3,6 +3,7 @@
 import { useActionState } from 'react';
 import { Ico } from '../../lib/ui/icons';
 import { addAppointment, type AppointmentState } from './actions';
+import { APPOINTMENT_TYPES } from './constants';
 import { WhenField } from './when-field';
 
 const initial: AppointmentState = {};
@@ -30,6 +31,16 @@ export function AppointmentForm({
         <div className="form-field">
           <label htmlFor="af-when">Date et heure *</label>
           <WhenField defaultDate={defaultDate} />
+        </div>
+        <div className="form-field">
+          <label htmlFor="af-type">Type</label>
+          <select id="af-type" name="type" defaultValue="Visite">
+            {APPOINTMENT_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="form-field">
           <label htmlFor="af-lead">Lead</label>

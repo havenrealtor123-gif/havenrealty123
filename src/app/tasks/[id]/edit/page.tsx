@@ -18,7 +18,7 @@ export default async function EditTaskPage({ params }: PageProps<'/tasks/[id]/ed
   if (!shell) redirect('/auth/login');
   const supabase = await createClient();
 
-  const { data } = await supabase.from('tasks').select('id, title, due, lead_id, assigned_to').eq('id', id).maybeSingle();
+  const { data } = await supabase.from('tasks').select('id, title, due, priority, lead_id, assigned_to').eq('id', id).maybeSingle();
   if (!data) notFound();
   const task = data as TaskValues;
 
