@@ -6,10 +6,11 @@ import { AppShell } from '../../../components/app-shell';
 import { getShellData } from '../../../lib/ui/shell-data';
 import { PageHead, Card, Avatar, StatusBadge, Empty } from '../../../lib/ui/primitives';
 import { Ico } from '../../../lib/ui/icons';
-import { dateFmt } from '../../../lib/ui/format';
+import { dateFmt, todayKey } from '../../../lib/ui/format';
 import { getAssignees } from '../../../lib/assignees';
 import { deleteLead } from '../actions';
 import { StageMove } from '../../pipeline/stage-move';
+import { ScheduleLeadEvent } from './schedule-lead-event';
 
 export const metadata: Metadata = { title: 'Fiche lead — Haven' };
 
@@ -63,11 +64,13 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
   const assignees = await getAssignees();
   const assigneeEmail = lead.assigned_to ? assignees.find((a) => a.user_id === lead.assigned_to)?.email ?? null : null;
 
-  const [tasksRes, apptRes, inqRes] = await Promise.all([
+  const [tasksRes, apptRes, inqRes, leadsRes] = await Promise.all([
     supabase.from('tasks').select('id, title, due, done').eq('lead_id', id).order('due', { ascending: true, nullsFirst: false }),
     supabase.from('appointments').select('id, title, starts_at, done').eq('lead_id', id).order('starts_at', { ascending: true }),
     supabase.from('inquiries').select('id, kind, message, created_at').eq('lead_id', id).order('created_at', { ascending: false }),
+    supabase.from('leads').select('id, name').order('name'),
   ]);
+  const allLeads = (leadsRes.data ?? []) as { id: string; name: string }[];
   const tasks = (tasksRes.data ?? []) as { id: string; title: string; due: string | null; done: boolean }[];
   const appointments = (apptRes.data ?? []) as { id: string; title: string; starts_at: string; done: boolean }[];
   const inquiries = (inqRes.data ?? []) as { id: string; kind: string; message: string; created_at: string }[];
@@ -181,10 +184,7 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
                 <Ico name="tasks" />
                 Tâche
               </Link>
-              <Link className="btn" href={`/appointments/new?lead=${lead.id}`}>
-                <Ico name="calendar" />
-                Rendez-vous
-              </Link>
+              <ScheduleLeadEvent leads={allLeads} leadId={lead.id} leadName={lead.name} defaultDate={todayKey()} />
               <Link className="btn" href={`/inquiries?lead=${lead.id}`}>
                 <Ico name="mail" />
                 Demande

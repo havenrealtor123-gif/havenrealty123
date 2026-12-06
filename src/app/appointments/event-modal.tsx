@@ -24,6 +24,7 @@ export function EventModal({
   defaultDate,
   defaultTitle = '',
   defaultType = 'Visite',
+  defaultLeadId = '',
 }: {
   open: boolean;
   onClose: () => void;
@@ -31,6 +32,7 @@ export function EventModal({
   defaultDate: string;
   defaultTitle?: string;
   defaultType?: string;
+  defaultLeadId?: string;
 }) {
   const [state, action, pending] = useActionState(addAppointment, initial);
   const router = useRouter();
@@ -82,7 +84,7 @@ export function EventModal({
             <Ico name="x" />
           </button>
         </div>
-        <form action={action} key={`${defaultDate}|${defaultTitle}|${defaultType}`}>
+        <form action={action} key={`${defaultDate}|${defaultTitle}|${defaultType}|${defaultLeadId}`}>
           <div className="form-grid">
             <div className="form-field">
               <label htmlFor="sv-title">Titre *</label>
@@ -101,7 +103,7 @@ export function EventModal({
             <DateTimeFields defaultDate={defaultDate} idPrefix="sv" />
             <div className="form-field">
               <label htmlFor="sv-lead">Prospect</label>
-              <select id="sv-lead" name="lead_id" defaultValue="">
+              <select id="sv-lead" name="lead_id" defaultValue={defaultLeadId}>
                 <option value="">Aucun prospect</option>
                 {leads.map((l) => (
                   <option key={l.id} value={l.id}>
