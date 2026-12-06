@@ -73,7 +73,11 @@ export async function addLead(_prev: LeadState, formData: FormData): Promise<Lea
   if (!tenantId) return { error: 'Aucun espace associé à ce compte.' };
 
   // id defaults to gen_random_uuid() in the DB, so it is not set here.
-  const { error } = await supabase.from('leads').insert({ tenant_id: tenantId, ...parsed.fields });
+  // created_at lives in details (no dedicated column) so the detail page can show
+  // "Prospect depuis le …" for leads created from now on.
+  const { error } = await supabase
+    .from('leads')
+    .insert({ tenant_id: tenantId, ...parsed.fields, details: { created_at: new Date().toISOString() } });
   if (error) {
     if (error.code === '23505') return { error: 'Un lead avec cet email existe déjà.' };
     return { error: error.message };
@@ -129,4 +133,170 @@ export async function setLeadStage(formData: FormData): Promise<void> {
   await supabase.from('leads').update({ stage }).eq('id', id);
   revalidatePath('/pipeline');
   revalidatePath('/leads');
+}
+
+// ---------------------------------------------------------------------------
+// Lead detail page: inline edit + activity journal.
+//
+// The prototype's lead detail (public/assets/js/app.js `leadDetail`) keeps a
+// per-lead message journal, a favorites list, a notes list and a history
+// timeline. The real `leads` table has none of these columns, so — to stay
+// migration-free and match the schema the app already ships — they live in the
+// existing `leads.details` JSONB. Each helper reads the current details, merges
+// its change, and appends a history entry, then revalidates the detail page.
+// ---------------------------------------------------------------------------
+
+type LeadMessage = { subject: string; body: string; date: string; direction: 'sortant' | 'entrant' };
+type HistoryEntry = { text: string; at: string };
+type LeadDetails = {
+  messages?: LeadMessage[];
+  favorites?: string[];
+  history?: HistoryEntry[];
+  created_at?: string;
+  [k: string]: unknown;
+};
+
+/** Read a lead's `details` JSONB, apply `mutate`, and always append `history`. */
+async function patchDetails(
+  id: string,
+  history: string,
+  mutate: (d: LeadDetails) => LeadDetails = (d) => d,
+): Promise<string | null> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return 'Session expirée, reconnecte-toi.';
+
+  const { data } = await supabase.from('leads').select('details').eq('id', id).maybeSingle();
+  const current = ((data as { details?: LeadDetails } | null)?.details ?? {}) as LeadDetails;
+  const next = mutate({ ...current });
+  const entries = Array.isArray(next.history) ? next.history : [];
+  next.history = [...entries, { text: history, at: new Date().toISOString() }];
+
+  const { error } = await supabase.from('leads').update({ details: next }).eq('id', id);
+  return error ? error.message : null;
+}
+
+/** "Modifier" popup on the lead detail page. Like updateLead, but it revalidates
+ * the detail page and returns state instead of redirecting, so the popup can
+ * close in place. */
+export async function updateLeadInline(_prev: LeadState, formData: FormData): Promise<LeadState> {
+  const id = String(formData.get('id') ?? '');
+  if (!id) return { error: 'Identifiant manquant.' };
+
+  const parsed = parseLead(formData);
+  if ('error' in parsed) return { error: parsed.error };
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'Session expirée, reconnecte-toi.' };
+
+  const { error } = await supabase.from('leads').update({ ...parsed.fields }).eq('id', id);
+  if (error) {
+    if (error.code === '23505') return { error: 'Un lead avec cet email existe déjà.' };
+    return { error: error.message };
+  }
+
+  revalidatePath('/leads');
+  revalidatePath(`/leads/${id}`);
+  revalidatePath('/pipeline');
+  return { message: 'Prospect mis à jour.' };
+}
+
+/** "Température" selector in "Suivi commercial". Mirrors setLeadStage. */
+export async function setLeadTemp(formData: FormData): Promise<void> {
+  const id = String(formData.get('id') ?? '');
+  const temperature = String(formData.get('temperature') ?? '');
+  if (!id || !TEMPERATURES.includes(temperature)) return;
+
+  const supabase = await createClient();
+  await supabase.from('leads').update({ temperature }).eq('id', id);
+  await patchDetails(id, `Température : ${temperature}`);
+  revalidatePath(`/leads/${id}`);
+  revalidatePath('/leads');
+}
+
+/** "Étape" selector in "Suivi commercial": same stages as the edit popup, and
+ * logs the move to the history timeline. */
+export async function setLeadStageDetail(formData: FormData): Promise<void> {
+  const id = String(formData.get('id') ?? '');
+  const stage = String(formData.get('stage') ?? '');
+  if (!id || !STAGES.includes(stage)) return;
+
+  const supabase = await createClient();
+  await supabase.from('leads').update({ stage }).eq('id', id);
+  await patchDetails(id, `Étape : ${stage}`);
+  revalidatePath(`/leads/${id}`);
+  revalidatePath('/pipeline');
+  revalidatePath('/leads');
+}
+
+/** "Ajouter" a note: appends the note to the lead's free-text notes (with a
+ * dated heading) and logs the addition. */
+export async function addLeadNote(_prev: LeadState, formData: FormData): Promise<LeadState> {
+  const id = String(formData.get('id') ?? '');
+  const text = String(formData.get('text') ?? '').trim();
+  if (!id) return { error: 'Identifiant manquant.' };
+  if (!text) return { error: 'La note est requise.' };
+
+  const supabase = await createClient();
+  const { data } = await supabase.from('leads').select('notes').eq('id', id).maybeSingle();
+  const existing = String((data as { notes?: string } | null)?.notes ?? '').trim();
+  const stamp = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  const merged = existing ? `${existing}\n\n[${stamp}] ${text}` : `[${stamp}] ${text}`;
+
+  const { error } = await supabase.from('leads').update({ notes: merged }).eq('id', id);
+  if (error) return { error: error.message };
+  await patchDetails(id, 'Note interne ajoutée');
+  revalidatePath(`/leads/${id}`);
+  return { message: 'Note ajoutée.' };
+}
+
+/** "Journaliser un appel": records the call outcome + report in the history. */
+export async function logLeadCall(_prev: LeadState, formData: FormData): Promise<LeadState> {
+  const id = String(formData.get('id') ?? '');
+  const result = String(formData.get('result') ?? '').trim();
+  const text = String(formData.get('text') ?? '').trim();
+  if (!id) return { error: 'Identifiant manquant.' };
+
+  const label = text ? `Appel — ${result} · ${text}` : `Appel — ${result}`;
+  const error = await patchDetails(id, label);
+  if (error) return { error };
+  revalidatePath(`/leads/${id}`);
+  return { message: 'Appel journalisé.' };
+}
+
+/** "Nouveau message" / "Rédiger": stores a message in the lead's journal
+ * (local, not actually sent — like the prototype). */
+export async function addLeadMessage(_prev: LeadState, formData: FormData): Promise<LeadState> {
+  const id = String(formData.get('id') ?? '');
+  const subject = String(formData.get('subject') ?? '').trim();
+  const body = String(formData.get('body') ?? '').trim();
+  if (!id) return { error: 'Identifiant manquant.' };
+  if (!subject) return { error: 'L’objet est requis.' };
+  if (!body) return { error: 'Le message est requis.' };
+
+  const message: LeadMessage = { subject, body, date: new Date().toISOString(), direction: 'sortant' };
+  const error = await patchDetails(id, `Message envoyé : ${subject}`, (d) => ({
+    ...d,
+    messages: [...(Array.isArray(d.messages) ? d.messages : []), message],
+  }));
+  if (error) return { error };
+  revalidatePath(`/leads/${id}`);
+  return { message: 'Message enregistré.' };
+}
+
+/** "Gérer" the lead's favorite properties: replaces the favorites list. */
+export async function setLeadFavorites(_prev: LeadState, formData: FormData): Promise<LeadState> {
+  const id = String(formData.get('id') ?? '');
+  if (!id) return { error: 'Identifiant manquant.' };
+  const favorites = formData.getAll('favorite').map((v) => String(v));
+
+  const error = await patchDetails(id, 'Propriétés favorites mises à jour', (d) => ({ ...d, favorites }));
+  if (error) return { error };
+  revalidatePath(`/leads/${id}`);
+  return { message: 'Favoris mis à jour.' };
 }
