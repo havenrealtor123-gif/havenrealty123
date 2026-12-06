@@ -4,6 +4,14 @@
 
 export const HAVEN_SUFFIX = 'haven.example';
 
+// The website renderers available to the public storefront. Mirrors the
+// template_versions.renderer check constraint in the database.
+export const LAYOUTS = ['prestige', 'luxury', 'modern', 'minimal', 'corporate'] as const;
+export type Layout = (typeof LAYOUTS)[number];
+export const DEFAULT_LAYOUT: Layout = 'prestige';
+export const isLayout = (value: unknown): value is Layout =>
+  typeof value === 'string' && (LAYOUTS as readonly string[]).includes(value);
+
 export const RESERVED_SLUGS = new Set([
   'www', 'admin', 'api', 'app', 'crm', 'mail', 'support', 'login', 'assets',
   'static', 'status', 'help', 'dashboard', 'haven', 'ftp', 'blog', 'cdn',
@@ -26,6 +34,8 @@ export type WebsiteConfig = {
   accent: string;
   seoTitle: string;
   seoDescription: string;
+  layout: Layout; // chosen storefront renderer (website model)
+  templateId: string; // id of the admin template behind that renderer
   enabled: boolean;
   contact: boolean;
   visits: boolean;
@@ -46,6 +56,8 @@ export const DEFAULT_WEBSITE: WebsiteConfig = {
   accent: '#3568e8',
   seoTitle: '',
   seoDescription: '',
+  layout: DEFAULT_LAYOUT,
+  templateId: DEFAULT_LAYOUT,
   enabled: true,
   contact: true,
   visits: true,
@@ -99,6 +111,8 @@ export function mergeWebsite(raw: unknown): WebsiteConfig {
     accent: str(r.accent, DEFAULT_WEBSITE.accent),
     seoTitle: str(r.seoTitle, DEFAULT_WEBSITE.seoTitle),
     seoDescription: str(r.seoDescription, DEFAULT_WEBSITE.seoDescription),
+    layout: isLayout(r.layout) ? r.layout : DEFAULT_WEBSITE.layout,
+    templateId: str(r.templateId, DEFAULT_WEBSITE.templateId),
     enabled: bool(r.enabled, DEFAULT_WEBSITE.enabled),
     contact: bool(r.contact, DEFAULT_WEBSITE.contact),
     visits: bool(r.visits, DEFAULT_WEBSITE.visits),

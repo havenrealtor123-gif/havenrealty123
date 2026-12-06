@@ -5,11 +5,13 @@ import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+  isLayout,
   mergeWebsite,
   normalizedDomain,
   slugIssue,
   uid,
   validDomain,
+  type Layout,
   type WebsiteConfig,
 } from './constants';
 
@@ -56,13 +58,43 @@ async function save(
 const flag = (fd: FormData, k: string) => fd.get(k) === 'on' || fd.get(k) === 'true';
 const text = (fd: FormData, k: string) => String(fd.get(k) ?? '').trim();
 
+/**
+ * Resolve the storefront renderer from a chosen admin template. The agent picks
+ * a template by id; the public design is its renderer (prestige/luxury/…). We
+ * read the renderer from its latest published version so an unpublished or
+ * unknown id can never leak onto the public site, and fall back to the current
+ * choice when the id is empty or invalid.
+ */
+async function resolveTemplate(
+  supabase: SupabaseClient,
+  templateId: unknown,
+  current: WebsiteConfig,
+): Promise<{ layout: Layout; templateId: string }> {
+  const id = String(templateId ?? '').trim();
+  if (!id) return { layout: current.layout, templateId: current.templateId };
+  const { data } = await supabase
+    .from('template_versions')
+    .select('renderer, version')
+    .eq('template_id', id)
+    .eq('status', 'published')
+    .order('version', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const renderer = (data as { renderer?: string } | null)?.renderer;
+  if (isLayout(renderer)) return { layout: renderer, templateId: id };
+  return { layout: current.layout, templateId: current.templateId };
+}
+
 /** Save the "Identité du site" form (identity + form options). */
 export async function saveWebsiteIdentity(formData: FormData): Promise<void> {
   const ctx = await load();
   if (!ctx) redirect('/auth/login');
+  const model = await resolveTemplate(ctx.supabase, formData.get('template'), ctx.config);
   await save(
     ctx,
     {
+      layout: model.layout,
+      templateId: model.templateId,
       title: text(formData, 'title').slice(0, 90),
       tagline: text(formData, 'tagline').slice(0, 180),
       bio: text(formData, 'bio').slice(0, 2000),

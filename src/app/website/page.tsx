@@ -150,6 +150,22 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
   }
   const propAddress = new Map(properties.map((p) => [p.id, p.address]));
 
+  // Website models the agent can choose from: the templates the platform admin
+  // has published. RLS lets any authenticated member read the catalogue and its
+  // published versions. One option per template (deduped), labelled by name.
+  const { data: pubData } = await supabase
+    .from('template_versions')
+    .select('template_id, templates(name)')
+    .eq('status', 'published');
+  type PubRow = { template_id: string; templates: { name: string } | null };
+  const modelNames = new Map<string, string>();
+  for (const r of (pubData ?? []) as unknown as PubRow[]) {
+    if (!modelNames.has(r.template_id)) modelNames.set(r.template_id, r.templates?.name ?? r.template_id);
+  }
+  const templateOptions = [...modelNames]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
   const publicName = config.title.trim() || company;
   const slug = effectiveSlug(config, company);
 
@@ -213,6 +229,17 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
               <div className="form-field full">
                 <label htmlFor="f-bio">Présentation de l’agent</label>
                 <textarea id="f-bio" name="bio" maxLength={2000} rows={4} defaultValue={config.bio} />
+              </div>
+              <div className="form-field">
+                <label htmlFor="f-template">Modèle de site</label>
+                <select id="f-template" name="template" defaultValue={config.templateId} disabled={!canEdit}>
+                  {templateOptions.length === 0 ? <option value={config.templateId}>Prestige</option> : null}
+                  {templateOptions.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="form-field">
                 <label htmlFor="f-accent">Couleur du site public</label>
