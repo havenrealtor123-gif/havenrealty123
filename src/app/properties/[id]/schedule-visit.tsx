@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Ico } from '../../../lib/ui/icons';
 import { EventModal } from '../../appointments/event-modal';
-import type { LeadOption } from '../../appointments/appointment-form';
+import type { LeadOption } from '../../appointments/constants';
 
 /**
  * "Planifier une visite" button on the property detail page: opens the shared

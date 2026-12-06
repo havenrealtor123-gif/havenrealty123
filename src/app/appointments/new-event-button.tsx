@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Ico } from '../../lib/ui/icons';
 import { EventModal } from './event-modal';
-import type { LeadOption } from './appointment-form';
+import type { LeadOption } from './constants';
 
 /** "Nouvel événement" header button on the calendar: opens the shared event
  * popup (like the prototype) instead of navigating to a separate page. */

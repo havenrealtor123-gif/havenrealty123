@@ -6,7 +6,7 @@ import { Ico } from '../../../../lib/ui/icons';
 import { updateAppointment, type AppointmentState } from '../../actions';
 import { APPOINTMENT_TYPES } from '../../constants';
 import { DateTimeFields } from '../../date-time-fields';
-import type { LeadOption } from '../../appointment-form';
+import type { LeadOption } from '../../constants';
 
 const initial: AppointmentState = {};
 

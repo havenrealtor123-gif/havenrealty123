@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Ico } from '../../../lib/ui/icons';
 import { EventModal } from '../../appointments/event-modal';
-import type { LeadOption } from '../../appointments/appointment-form';
+import type { LeadOption } from '../../appointments/constants';
 
 /**
  * "Rendez-vous" button on the lead detail page: opens the shared event popup

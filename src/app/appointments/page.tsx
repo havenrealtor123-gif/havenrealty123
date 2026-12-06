@@ -8,7 +8,7 @@ import { PageHead, Card, Empty } from '../../lib/ui/primitives';
 import { Ico } from '../../lib/ui/icons';
 import { NewEventButton } from './new-event-button';
 import { CalendarGrid, type DayCell } from './calendar-grid';
-import type { LeadOption } from './appointment-form';
+import type { LeadOption } from './constants';
 
 export const metadata: Metadata = { title: 'Calendrier — Haven' };
 

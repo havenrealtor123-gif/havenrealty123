@@ -7,7 +7,7 @@ import { getShellData } from '../../../../lib/ui/shell-data';
 import { PageHead, Card } from '../../../../lib/ui/primitives';
 import { Ico } from '../../../../lib/ui/icons';
 import { AppointmentEditForm, type AppointmentValues } from './edit-form';
-import type { LeadOption } from '../../appointment-form';
+import type { LeadOption } from '../../constants';
 
 export const metadata: Metadata = { title: 'Modifier le rendez-vous — Haven' };
 

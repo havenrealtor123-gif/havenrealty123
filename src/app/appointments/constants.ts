@@ -3,3 +3,6 @@
 
 // Appointment type, matching the prototype (Visite / Appel / Réunion).
 export const APPOINTMENT_TYPES = ['Visite', 'Appel', 'Réunion'];
+
+// A lead option for the "Prospect" selector in the event popup / forms.
+export type LeadOption = { id: string; name: string };

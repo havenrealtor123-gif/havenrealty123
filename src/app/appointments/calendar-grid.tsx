@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { EventModal } from './event-modal';
-import type { LeadOption } from './appointment-form';
+import type { LeadOption } from './constants';
 
 export type DayCell = {
   key: string;
