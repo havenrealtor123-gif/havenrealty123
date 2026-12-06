@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import { Ico } from '../../lib/ui/icons';
 import { Badge } from '../../lib/ui/primitives';
 import {
@@ -66,6 +65,9 @@ export function DomainsPanel({
   const [own, setOwn] = useState(false);
   const [cfg, setCfg] = useState(false);
   const [dnsError, setDnsError] = useState('');
+
+  const [subOpen, setSubOpen] = useState(false);
+  const [selectedPlan, setSelectedPlan] = useState(plan === 'Premium' ? 'Professional' : plan === 'Team' ? 'Team' : 'Starter');
 
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, okMsg: string) =>
     start(async () => {
@@ -172,9 +174,9 @@ export function DomainsPanel({
             <Ico name="plus" /> Ajouter un domaine
           </button>
         ) : (
-          <Link className="btn primary" href="/account">
+          <button type="button" className="btn primary" onClick={() => setSubOpen(true)}>
             <Ico name="plus" /> Ajouter un domaine
-          </Link>
+          </button>
         )}
       </div>
 
@@ -306,9 +308,9 @@ export function DomainsPanel({
                 <div>
                   <strong>Disponible avec Premium</strong>
                   <p className="small">Les domaines existants restent enregistrés mais suspendus en Standard.</p>
-                  <Link className="btn ghost" href="/account">
+                  <button type="button" className="btn ghost" onClick={() => setSubOpen(true)}>
                     <Ico name="arrow" /> Gérer mon abonnement
-                  </Link>
+                  </button>
                 </div>
               </div>
             ) : null}
@@ -327,9 +329,9 @@ export function DomainsPanel({
                     <Ico name="plus" /> Connecter mon domaine
                   </button>
                 ) : (
-                  <Link className="btn primary" href="/account">
+                  <button type="button" className="btn primary" onClick={() => setSubOpen(true)}>
                     <Ico name="plus" /> Découvrir Premium
-                  </Link>
+                  </button>
                 )}
               </div>
             ) : (
@@ -442,9 +444,9 @@ export function DomainsPanel({
                 </div>
               ))}
             </div>
-            <Link className="btn block" href="/account">
+            <button type="button" className="btn block" onClick={() => setSubOpen(true)}>
               <Ico name="settings" /> Gérer mon abonnement
-            </Link>
+            </button>
           </section>
 
           <section className="card pad">
@@ -521,6 +523,47 @@ export function DomainsPanel({
               </button>
               <button type="button" className="btn primary" disabled={pending} onClick={onAdd}>
                 <Ico name="plus" /> Ajouter le domaine
+              </button>
+            </div>
+          </div>
+        </ModalShell>
+      ) : null}
+
+      {/* Subscription modal */}
+      {subOpen ? (
+        <ModalShell onClose={() => setSubOpen(false)} title="Gérer mon abonnement">
+          <div className="stack">
+            <p className="notice" style={{ marginBottom: 14 }}>
+              Sélection simulée, aucune transaction financière. Standard : sous-domaine inclus. Premium et Team : domaines
+              personnalisés et option de marque blanche. En Standard, les domaines personnalisés sont suspendus sans être
+              supprimés.
+            </p>
+            <div className="form-field">
+              <label htmlFor="sub-plan">Plan</label>
+              <select
+                id="sub-plan"
+                value={selectedPlan}
+                onChange={(e) => setSelectedPlan(e.target.value)}
+              >
+                <option value="Starter">Standard · 29 $/mois</option>
+                <option value="Professional">Premium · 59 $/mois</option>
+                <option value="Team">Team (Premium) · 99 $/mois</option>
+              </select>
+            </div>
+            <div className="modal-actions">
+              <button type="button" className="btn ghost" onClick={() => setSubOpen(false)}>
+                Annuler
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                disabled={pending}
+                onClick={() => {
+                  setSubOpen(false);
+                  setToast('Plan de démonstration modifié.');
+                }}
+              >
+                Changer de plan
               </button>
             </div>
           </div>
