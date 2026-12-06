@@ -23,11 +23,11 @@ export default async function EditPropertyPage({ params }: PageProps<'/propertie
 
   const { data } = await supabase
     .from('properties')
-    .select('tenant_id, id, address, city, state, zip, type, status, transaction, price, surface, bedrooms, baths, description')
+    .select('tenant_id, id, address, city, state, zip, type, status, transaction, price, surface, bedrooms, baths, description, published')
     .eq('id', id)
     .maybeSingle();
   if (!data) notFound();
-  const row = data as PropertyValues & { tenant_id: string };
+  const row = data as PropertyValues & { tenant_id: string; published: boolean };
 
   const admin = createAdminClient();
   const prefix = `${row.tenant_id}/properties/${id}`;
@@ -58,7 +58,7 @@ export default async function EditPropertyPage({ params }: PageProps<'/propertie
           </Card>
         </div>
         <div className="stack" style={{ alignContent: 'start' }}>
-          <Card title="Photos" sub={`${photos.length} photo(s)`}>
+          <Card title="Photos de la propriété" sub={`${photos.length} photo(s)`}>
             {photos.length === 0 ? (
               <Empty>Aucune photo pour l’instant.</Empty>
             ) : (
@@ -84,6 +84,32 @@ export default async function EditPropertyPage({ params }: PageProps<'/propertie
               </div>
             )}
             <PhotoUploader propertyId={id} />
+          </Card>
+
+          <Card title="Publication">
+            <p className="muted small" style={{ marginBottom: 15 }}>
+              Enregistrez le bien en privé ou publiez-le sur votre site public. La publication est distincte du statut commercial.
+            </p>
+            <div className="form-field">
+              <label htmlFor="pe-visibility">Visibilité</label>
+              {/* Associated with the edit form via the HTML `form` attribute. */}
+              <select id="pe-visibility" name="visibility" form="property-edit" defaultValue={row.published ? 'public' : 'private'}>
+                <option value="private">Non publié</option>
+                <option value="public">Publié sur mon site</option>
+              </select>
+            </div>
+            <p className="tiny muted" style={{ margin: '8px 0 14px' }}>
+              Seuls les biens actifs ou sous contrat peuvent être publiés.
+            </p>
+            <button type="submit" form="property-edit" className="btn primary block">
+              <Ico name="check" />
+              Enregistrer les modifications
+            </button>
+            <div style={{ marginTop: 8 }}>
+              <Link className="btn block" href={`/properties/${row.id}`}>
+                Annuler
+              </Link>
+            </div>
           </Card>
         </div>
       </div>

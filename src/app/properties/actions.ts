@@ -119,11 +119,11 @@ export async function updateProperty(_prev: PropertyState, formData: FormData): 
   } = await supabase.auth.getUser();
   if (!user) return { error: 'Session expirée, reconnecte-toi.' };
 
-  // The DB only allows a published property to be 'Actif' or 'Sous contrat'.
-  // If the new status isn't one of those, unpublish so the update doesn't
-  // violate that constraint. (RLS scopes the update to the user's tenant.)
-  const patch: Record<string, unknown> = { ...parsed.fields };
-  if (parsed.fields.status !== 'Actif' && parsed.fields.status !== 'Sous contrat') patch.published = false;
+  // Visibilité choisie au formulaire (carte Publication). La contrainte DB
+  // n'autorise la publication que pour un bien « Actif » ou « Sous contrat ».
+  const wantPublished = String(formData.get('visibility') ?? '') === 'public';
+  const canPublish = parsed.fields.status === 'Actif' || parsed.fields.status === 'Sous contrat';
+  const patch: Record<string, unknown> = { ...parsed.fields, published: wantPublished && canPublish };
 
   const { error } = await supabase.from('properties').update(patch).eq('id', id);
   if (error) return { error: error.message };

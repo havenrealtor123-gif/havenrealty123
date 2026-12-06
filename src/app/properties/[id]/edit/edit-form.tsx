@@ -1,13 +1,18 @@
 'use client';
 
-import Link from 'next/link';
 import { useActionState } from 'react';
-import { Ico } from '../../../../lib/ui/icons';
 import { updateProperty, type PropertyState } from '../../actions';
 import { TYPES } from '../../constants';
 
 const initial: PropertyState = {};
 const statuses = ['Brouillon', 'Actif', 'Sous contrat', 'Vendu', 'Loué', 'Archivé'];
+
+/**
+ * Edit form fields, reproducing the prototype's two-column `addProperty()` layout.
+ * The form carries id="property-edit" so the submit button and the Visibilité
+ * selector — which live in the right "Publication" card (see the edit page) —
+ * drive this form via the HTML `form` attribute, without nesting the photo forms.
+ */
 
 export type PropertyValues = {
   id: string;
@@ -26,10 +31,10 @@ export type PropertyValues = {
 };
 
 export function PropertyEditForm({ property }: { property: PropertyValues }) {
-  const [state, action, pending] = useActionState(updateProperty, initial);
+  const [state, action] = useActionState(updateProperty, initial);
 
   return (
-    <form action={action} className="stack">
+    <form id="property-edit" action={action} className="stack">
       <input type="hidden" name="id" value={property.id} />
       <div className="form-grid">
         <div className="form-field">
@@ -97,17 +102,7 @@ export function PropertyEditForm({ property }: { property: PropertyValues }) {
         </div>
       </div>
 
-      {state.error ? <p style={{ color: '#c0262d', margin: 0 }}>{state.error}</p> : null}
-
-      <div className="inline">
-        <button type="submit" className="btn primary" disabled={pending}>
-          <Ico name="check" />
-          {pending ? 'Enregistrement…' : 'Enregistrer'}
-        </button>
-        <Link className="btn" href={`/properties/${property.id}`}>
-          Annuler
-        </Link>
-      </div>
+      {state.error ? <p style={{ color: '#c0262d', margin: '4px 0 0' }}>{state.error}</p> : null}
     </form>
   );
 }
