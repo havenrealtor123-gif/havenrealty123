@@ -54,6 +54,18 @@ function parseProperty(formData: FormData): { fields: PropertyFields } | { error
   return { fields: { address, city, state, zip, type, transaction, status, price, surface, bedrooms, baths, description } };
 }
 
+type SupabaseServer = Awaited<ReturnType<typeof createClient>>;
+
+/** Append one entry to a property's JSONB activity journal (read-modify-write,
+ * RLS-scoped). Best-effort: a journal failure never blocks the main change. */
+async function pushHistory(supabase: SupabaseServer, id: string, text: string): Promise<void> {
+  const { data } = await supabase.from('properties').select('history').eq('id', id).maybeSingle();
+  const current = (data as { history?: unknown } | null)?.history;
+  const history = Array.isArray(current) ? current : [];
+  history.push({ text, at: new Date().toISOString() });
+  await supabase.from('properties').update({ history }).eq('id', id);
+}
+
 export async function addProperty(_prev: PropertyState, formData: FormData): Promise<PropertyState> {
   const parsed = parseProperty(formData);
   if ('error' in parsed) return { error: parsed.error };
@@ -86,6 +98,7 @@ export async function addProperty(_prev: PropertyState, formData: FormData): Pro
     id: crypto.randomUUID(),
     ...parsed.fields,
     published: wantPublished && canPublish,
+    history: [{ text: 'Bien créé', at: new Date().toISOString() }],
   });
   if (error) return { error: error.message };
 
@@ -115,6 +128,7 @@ export async function updateProperty(_prev: PropertyState, formData: FormData): 
   const { error } = await supabase.from('properties').update(patch).eq('id', id);
   if (error) return { error: error.message };
 
+  await pushHistory(supabase, id, 'Fiche mise à jour');
   revalidatePath('/properties');
   redirect('/properties');
 }
@@ -155,5 +169,29 @@ export async function togglePublish(formData: FormData): Promise<void> {
   }
 
   await supabase.from('properties').update({ published: publish }).eq('id', id);
+  await pushHistory(supabase, id, publish ? 'Publié sur le site' : 'Dépublié du site');
   revalidatePath('/properties');
+  revalidatePath(`/properties/${id}`);
+}
+
+/**
+ * Change a property's commercial status from the detail page. Mirrors the
+ * publish constraint (a non-Actif/Sous contrat status can't stay published), and
+ * logs the change in the property's journal. Bound directly to a <form action>;
+ * RLS scopes the update to the user's tenant.
+ */
+export async function setPropertyStatus(formData: FormData): Promise<void> {
+  const id = String(formData.get('id') ?? '');
+  const status = String(formData.get('status') ?? '');
+  if (!id || !STATUSES.includes(status)) return;
+
+  const supabase = await createClient();
+  const patch: Record<string, unknown> = { status };
+  // The DB only allows a published property to be 'Actif' or 'Sous contrat'.
+  if (status !== 'Actif' && status !== 'Sous contrat') patch.published = false;
+
+  await supabase.from('properties').update(patch).eq('id', id);
+  await pushHistory(supabase, id, `Statut : ${status}`);
+  revalidatePath('/properties');
+  revalidatePath(`/properties/${id}`);
 }

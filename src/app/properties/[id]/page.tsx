@@ -5,11 +5,12 @@ import { createClient } from '../../../lib/supabase/server';
 import { createAdminClient } from '../../../lib/supabase/admin';
 import { AppShell } from '../../../components/app-shell';
 import { getShellData } from '../../../lib/ui/shell-data';
-import { PageHead, Card, StatusBadge, Empty } from '../../../lib/ui/primitives';
+import { PageHead, Card, StatusBadge, Empty, Chart } from '../../../lib/ui/primitives';
 import { Ico } from '../../../lib/ui/icons';
 import { money, dateFmt } from '../../../lib/ui/format';
-import { PropertyThumb } from '../../../components/property-thumb';
 import { deleteProperty, togglePublish } from '../actions';
+import { PropertyGallery } from '../property-gallery';
+import { PropertyStatusSelect } from '../property-status-select';
 
 export const metadata: Metadata = { title: 'Fiche propriété — Haven' };
 
@@ -31,6 +32,9 @@ type Property = {
   baths: number | null;
   description: string;
   published: boolean;
+  views: number;
+  favorites: number;
+  history: { text: string; at: string }[] | null;
 };
 
 export default async function PropertyDetailPage({ params }: PageProps<'/properties/[id]'>) {
@@ -42,7 +46,9 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
 
   const { data } = await supabase
     .from('properties')
-    .select('tenant_id, id, address, city, state, zip, type, transaction, status, price, surface, bedrooms, baths, description, published')
+    .select(
+      'tenant_id, id, address, city, state, zip, type, transaction, status, price, surface, bedrooms, baths, description, published, views, favorites, history',
+    )
     .eq('id', id)
     .maybeSingle();
   if (!data) notFound();
@@ -82,6 +88,20 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
     ['Référence', p.id.slice(0, 8).toUpperCase()],
   ];
 
+  // "Performance de l'annonce": real engagement counters + an indicative 6-period
+  // trend derived from views (demo, like the prototype, until view tracking lands).
+  const perfStats: [string, number][] = [
+    ['Vues', p.views],
+    ['Favoris', p.favorites],
+    ['Demandes', inquiries.length],
+  ];
+  const perfChart = [0.08, 0.12, 0.17, 0.15, 0.21, 0.27].map((f) => Math.round(p.views * f));
+  const perfLabels = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'];
+
+  // Activity journal (most recent first), appended by the server actions.
+  const history = (Array.isArray(p.history) ? p.history : []).slice().reverse();
+  const publicHref = `/vitrine/${p.tenant_id}?bien=${encodeURIComponent(p.id)}`;
+
   return (
     <AppShell active="properties" displayName={shell.displayName} company={shell.company} pendingTasks={shell.pendingTasks}>
       <PageHead
@@ -108,27 +128,14 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
       <div className="grid two">
         <div className="stack">
           <section className="card pad">
-            <div className="gallery">
-              <div className="house">
-                <PropertyThumb id={p.id} address={p.address} photo={photos[0]} />
-              </div>
-              {photos.length > 1 ? (
-                <div className="gallery-side">
-                  {photos.slice(1, 3).map((url) => (
-                    <div className="house" key={url}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={url} alt={p.address} />
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-            <div className="inline" style={{ justifyContent: 'space-between', margin: '12px 0 4px' }}>
+            <PropertyGallery id={p.id} address={p.address} photos={photos} />
+            <div className="inline" style={{ justifyContent: 'space-between', margin: '15px 0 4px' }}>
               <h1>{priceLabel}</h1>
               <StatusBadge value={p.status} />
             </div>
             <div className="inline muted small">
-              <Ico name="bed" sm /> {p.bedrooms ?? '—'} chambres <Ico name="size" sm /> {p.surface != null ? `${p.surface} m²` : '—'}
+              <Ico name="bed" sm /> {p.bedrooms ?? '—'} chambres <Ico name="bath" sm /> {p.baths ?? '—'} bains{' '}
+              <Ico name="size" sm /> {p.surface != null ? `${p.surface} m²` : '—'}
             </div>
             <hr className="divider" />
             <h2 style={{ fontSize: 18 }}>Description</h2>
@@ -136,6 +143,21 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
               {p.description || 'Aucune description pour l’instant.'}
             </p>
           </section>
+
+          <Card title="Historique">
+            {history.length === 0 ? (
+              <Empty>Aucune activité enregistrée.</Empty>
+            ) : (
+              <div className="timeline">
+                {history.map((h, i) => (
+                  <div key={i}>
+                    <strong>{h.text}</strong>
+                    <p className="tiny muted">{dateFmt(h.at.slice(0, 10))} · Journal de la propriété</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
 
           <Card
             title="Demandes liées"
@@ -168,6 +190,21 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
         </div>
 
         <div className="stack" style={{ alignContent: 'start' }}>
+          <Card title="Performance de l’annonce">
+            <div className="stats-strip">
+              {perfStats.map(([k, v]) => (
+                <div className="stat" key={k}>
+                  <span className="small muted">{k}</span>
+                  <strong>{v}</strong>
+                </div>
+              ))}
+            </div>
+            <p className="small muted" style={{ margin: '14px 0 2px' }}>
+              Historique indicatif sur 6 périodes
+            </p>
+            <Chart values={perfChart} labels={perfLabels} kind="bar" />
+          </Card>
+
           <Card title="Caractéristiques">
             <dl className="facts">
               {facts.map(([k, v]) => (
@@ -179,27 +216,42 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
             </dl>
           </Card>
 
-          <Card title="Publication" sub="Distincte du statut commercial.">
-            <div className="inline" style={{ justifyContent: 'space-between' }}>
-              <span className={`badge ${p.published ? 'green' : 'gray'}`}>{p.published ? 'Publié sur votre site' : 'Non publié'}</span>
-              <form action={togglePublish}>
-                <input type="hidden" name="id" value={p.id} />
-                <input type="hidden" name="publish" value={String(!p.published)} />
-                <button type="submit" className="btn">
-                  {p.published ? 'Dépublier' : 'Publier'}
-                </button>
-              </form>
+          <Card title="Publication sur mon site">
+            <div className="inline" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
+              <span className={`badge ${p.published ? 'green' : 'gray'}`}>{p.published ? 'Publié' : 'Non publié'}</span>
+              <span className="muted small">{p.transaction}</span>
             </div>
+            <p className="small muted" style={{ marginBottom: 14 }}>
+              {p.published
+                ? 'Ce bien est visible sur le catalogue public lorsque le site est activé.'
+                : 'Ce bien reste privé jusqu’à sa publication.'}
+            </p>
+            <form action={togglePublish}>
+              <input type="hidden" name="id" value={p.id} />
+              <input type="hidden" name="publish" value={String(!p.published)} />
+              <button type="submit" className={`btn block ${p.published ? '' : 'primary'}`}>
+                <Ico name={p.published ? 'eye' : 'globe'} />
+                {p.published ? 'Dépublier' : 'Publier'}
+              </button>
+            </form>
+            {p.published ? (
+              <div style={{ marginTop: 8 }}>
+                <a className="btn block" href={publicHref} target="_blank" rel="noopener noreferrer">
+                  <Ico name="external" />
+                  Voir l’annonce publique
+                </a>
+              </div>
+            ) : null}
             <p className="tiny muted" style={{ marginTop: 10 }}>
               Seuls les biens « Actif » ou « Sous contrat » peuvent être publiés.
             </p>
           </Card>
 
           <Card title="Gestion du bien">
-            <Link className="btn block" href={`/properties/${p.id}/edit`}>
-              <Ico name="edit" />
-              Modifier / gérer les photos
-            </Link>
+            <div className="form-field">
+              <label htmlFor="prop-status">Statut commercial</label>
+              <PropertyStatusSelect id={p.id} status={p.status} />
+            </div>
             <hr className="divider" />
             <form action={deleteProperty}>
               <input type="hidden" name="id" value={p.id} />
