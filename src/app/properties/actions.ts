@@ -10,12 +10,15 @@ export type PropertyState = { error?: string; message?: string };
 type PropertyFields = {
   address: string;
   city: string;
+  state: string;
+  zip: string;
   type: string;
   transaction: string;
   status: string;
   price: number;
   surface: number | null;
   bedrooms: number | null;
+  baths: number | null;
   description: string;
 };
 
@@ -23,17 +26,21 @@ type PropertyFields = {
 function parseProperty(formData: FormData): { fields: PropertyFields } | { error: string } {
   const address = String(formData.get('address') ?? '').trim();
   const city = String(formData.get('city') ?? '').trim();
+  const state = String(formData.get('state') ?? '').trim();
+  const zip = String(formData.get('zip') ?? '').trim();
   const type = String(formData.get('type') ?? 'Maison');
   const transaction = String(formData.get('transaction') ?? '');
   const status = String(formData.get('status') ?? '');
   const price = Number(String(formData.get('price') ?? '').trim());
   const description = String(formData.get('description') ?? '').trim();
 
-  // surface and bedrooms are optional; an empty field means "unset" (null).
+  // surface, bedrooms and baths are optional; an empty field means "unset" (null).
   const surfaceRaw = String(formData.get('surface') ?? '').trim();
   const bedroomsRaw = String(formData.get('bedrooms') ?? '').trim();
+  const bathsRaw = String(formData.get('baths') ?? '').trim();
   const surface = surfaceRaw === '' ? null : Number(surfaceRaw);
   const bedrooms = bedroomsRaw === '' ? null : Number(bedroomsRaw);
+  const baths = bathsRaw === '' ? null : Number(bathsRaw);
 
   if (!address || !city) return { error: 'Adresse et ville sont requises.' };
   if (!TYPES.includes(type)) return { error: 'Type de bien invalide.' };
@@ -42,8 +49,9 @@ function parseProperty(formData: FormData): { fields: PropertyFields } | { error
   if (!Number.isFinite(price) || price < 0) return { error: 'Prix invalide.' };
   if (surface !== null && (!Number.isFinite(surface) || surface < 0)) return { error: 'Surface invalide.' };
   if (bedrooms !== null && (!Number.isInteger(bedrooms) || bedrooms < 0)) return { error: 'Nombre de chambres invalide.' };
+  if (baths !== null && (!Number.isFinite(baths) || baths < 0)) return { error: 'Nombre de salles de bain invalide.' };
 
-  return { fields: { address, city, type, transaction, status, price, surface, bedrooms, description } };
+  return { fields: { address, city, state, zip, type, transaction, status, price, surface, bedrooms, baths, description } };
 }
 
 export async function addProperty(_prev: PropertyState, formData: FormData): Promise<PropertyState> {
@@ -66,11 +74,18 @@ export async function addProperty(_prev: PropertyState, formData: FormData): Pro
   const tenantId = (membership as { tenant_id?: string } | null)?.tenant_id;
   if (!tenantId) return { error: 'Aucun espace associé à ce compte.' };
 
+  // Visibilité choisie au formulaire. La contrainte DB n'autorise la publication
+  // que pour un bien « Actif » ou « Sous contrat » : si ce n'est pas le cas, on
+  // crée le bien non publié (comme le prototype, où seuls ces statuts sont publiables).
+  const wantPublished = String(formData.get('visibility') ?? '') === 'public';
+  const canPublish = parsed.fields.status === 'Actif' || parsed.fields.status === 'Sous contrat';
+
   // id is a text column without a default, so generate one.
   const { error } = await supabase.from('properties').insert({
     tenant_id: tenantId,
     id: crypto.randomUUID(),
     ...parsed.fields,
+    published: wantPublished && canPublish,
   });
   if (error) return { error: error.message };
 

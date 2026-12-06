@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AppShell } from '../../../components/app-shell';
 import { getShellData } from '../../../lib/ui/shell-data';
-import { PageHead, Card } from '../../../lib/ui/primitives';
+import { PageHead } from '../../../lib/ui/primitives';
 import { Ico } from '../../../lib/ui/icons';
 import { PropertyForm } from '../property-form';
 
@@ -25,13 +25,7 @@ export default async function NewPropertyPage() {
           </Link>
         }
       />
-      <div className="grid two">
-        <div className="stack">
-          <Card title="Informations principales">
-            <PropertyForm />
-          </Card>
-        </div>
-      </div>
+      <PropertyForm />
     </AppShell>
   );
 }

@@ -20,11 +20,15 @@ type Property = {
   id: string;
   address: string;
   city: string;
+  state: string;
+  zip: string;
+  type: string;
   transaction: string;
   status: string;
   price: number;
   surface: number | null;
   bedrooms: number | null;
+  baths: number | null;
   description: string;
   published: boolean;
 };
@@ -38,7 +42,7 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
 
   const { data } = await supabase
     .from('properties')
-    .select('tenant_id, id, address, city, transaction, status, price, surface, bedrooms, description, published')
+    .select('tenant_id, id, address, city, state, zip, type, transaction, status, price, surface, bedrooms, baths, description, published')
     .eq('id', id)
     .maybeSingle();
   if (!data) notFound();
@@ -66,11 +70,15 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
 
   const priceLabel = `${money(Number(p.price))}${p.transaction === 'Location' ? ' /mois' : ''}`;
   const facts: [string, string][] = [
+    ['Type', p.type],
     ['Transaction', p.transaction],
     ['Statut', p.status],
     ['Surface', p.surface != null ? `${p.surface} m²` : '—'],
     ['Chambres', p.bedrooms != null ? String(p.bedrooms) : '—'],
+    ['Salles de bain', p.baths != null ? String(p.baths) : '—'],
     ['Ville', p.city],
+    ['Code postal', p.zip || '—'],
+    ['État / région', p.state || '—'],
     ['Référence', p.id.slice(0, 8).toUpperCase()],
   ];
 

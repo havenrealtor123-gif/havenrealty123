@@ -13,12 +13,15 @@ export type PropertyValues = {
   id: string;
   address: string;
   city: string;
+  state: string;
+  zip: string;
   type: string;
   transaction: string;
   status: string;
   price: number;
   surface: number | null;
   bedrooms: number | null;
+  baths: number | null;
   description: string;
 };
 
@@ -36,6 +39,14 @@ export function PropertyEditForm({ property }: { property: PropertyValues }) {
         <div className="form-field">
           <label htmlFor="pe-city">Ville *</label>
           <input id="pe-city" name="city" required defaultValue={property.city} />
+        </div>
+        <div className="form-field">
+          <label htmlFor="pe-state">État / région</label>
+          <input id="pe-state" name="state" defaultValue={property.state} placeholder="Nouvelle-Aquitaine…" />
+        </div>
+        <div className="form-field">
+          <label htmlFor="pe-zip">Code postal</label>
+          <input id="pe-zip" name="zip" defaultValue={property.zip} />
         </div>
         <div className="form-field">
           <label htmlFor="pe-type">Type</label>
@@ -75,6 +86,10 @@ export function PropertyEditForm({ property }: { property: PropertyValues }) {
         <div className="form-field">
           <label htmlFor="pe-bedrooms">Chambres</label>
           <input id="pe-bedrooms" name="bedrooms" type="number" min={0} step="1" defaultValue={property.bedrooms ?? ''} />
+        </div>
+        <div className="form-field">
+          <label htmlFor="pe-baths">Salles de bain</label>
+          <input id="pe-baths" name="baths" type="number" min={0} step="0.5" defaultValue={property.baths ?? ''} />
         </div>
         <div className="form-field full">
           <label htmlFor="pe-description">Description</label>
