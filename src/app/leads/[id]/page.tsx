@@ -28,7 +28,9 @@ export const metadata: Metadata = { title: 'Fiche lead — Haven' };
 
 type LeadMessage = { subject: string; body: string; date: string; direction?: string };
 type HistoryEntry = { text: string; at: string };
+type LeadNote = { text: string; date: string };
 type LeadDetails = {
+  notes?: LeadNote[];
   messages?: LeadMessage[];
   favorites?: string[];
   history?: HistoryEntry[];
@@ -104,6 +106,7 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
   const properties = (propsRes.data ?? []) as { id: string; address: string; city: string; price: number }[];
 
   // Dynamic lists kept in `details` (see actions.ts).
+  const notes = (Array.isArray(details.notes) ? details.notes : []).slice().reverse();
   const messages = (Array.isArray(details.messages) ? details.messages : []).slice().reverse();
   const journal = Array.isArray(details.history) ? details.history : [];
   const favoriteIds = Array.isArray(details.favorites) ? details.favorites : [];
@@ -306,10 +309,56 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
                 </div>
               </ActionPopup>
               <ScheduleLeadEvent leads={allLeads} leadId={lead.id} leadName={lead.name} defaultDate={todayKey()} />
-              <Link className="btn" href={`/tasks/new?lead=${lead.id}`}>
-                <Ico name="tasks" />
-                Tâche
-              </Link>
+              <ActionPopup
+                leadId={lead.id}
+                title="Nouvelle tâche"
+                submitLabel="Enregistrer"
+                action={addTask}
+                triggerLabel="Tâche"
+                triggerIcon="tasks"
+              >
+                <div className="form-grid">
+                  <div className="form-field">
+                    <label htmlFor="tk2-title">Titre *</label>
+                    <input id="tk2-title" name="title" required />
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="tk2-lead">Prospect</label>
+                    <select id="tk2-lead" name="lead_id" defaultValue={lead.id}>
+                      <option value="">— Aucun —</option>
+                      {allLeads.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="tk2-due">Échéance *</label>
+                    <input id="tk2-due" name="due" type="date" defaultValue={todayKey()} required />
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="tk2-priority">Priorité</label>
+                    <select id="tk2-priority" name="priority" defaultValue="Moyenne">
+                      {PRIORITIES.map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="tk2-status">Statut</label>
+                    <select id="tk2-status" name="status" defaultValue="À faire">
+                      {TASK_STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </ActionPopup>
               <Link className="btn" href={`/inquiries?lead=${lead.id}`}>
                 <Ico name="mail" />
                 Demande
@@ -368,10 +417,17 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
               </ActionPopup>
             }
           >
-            {lead.notes ? (
-              <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{lead.notes}</p>
-            ) : (
+            {notes.length === 0 ? (
               <Empty>Aucune note.</Empty>
+            ) : (
+              notes.map((n, i) => (
+                <div className="list-row" key={i}>
+                  <div className="grow">
+                    <p style={{ margin: 0 }}>{n.text}</p>
+                    <p className="tiny muted">{dateFmt(n.date)} · Note interne</p>
+                  </div>
+                </div>
+              ))
             )}
           </Card>
 

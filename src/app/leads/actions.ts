@@ -146,9 +146,11 @@ export async function setLeadStage(formData: FormData): Promise<void> {
 // its change, and appends a history entry, then revalidates the detail page.
 // ---------------------------------------------------------------------------
 
+type LeadNote = { text: string; date: string };
 type LeadMessage = { subject: string; body: string; date: string; direction: 'sortant' | 'entrant' };
 type HistoryEntry = { text: string; at: string };
 type LeadDetails = {
+  notes?: LeadNote[];
   messages?: LeadMessage[];
   favorites?: string[];
   history?: HistoryEntry[];
@@ -234,29 +236,26 @@ export async function setLeadStageDetail(formData: FormData): Promise<void> {
   revalidatePath('/leads');
 }
 
-/** "Ajouter" a note: appends the note to the lead's free-text notes (with a
- * dated heading) and logs the addition. */
+/** "Ajouter" a note: appends a note object to `details.notes[]`, matching the
+ * prototype's `l.notes` array of `{text, date}`. */
 export async function addLeadNote(_prev: LeadState, formData: FormData): Promise<LeadState> {
   const id = String(formData.get('id') ?? '');
   const text = String(formData.get('text') ?? '').trim();
   if (!id) return { error: 'Identifiant manquant.' };
   if (!text) return { error: 'La note est requise.' };
 
-  const supabase = await createClient();
-  const { data } = await supabase.from('leads').select('notes').eq('id', id).maybeSingle();
-  const existing = String((data as { notes?: string } | null)?.notes ?? '').trim();
-  const stamp = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-  const merged = existing ? `${existing}\n\n[${stamp}] ${text}` : `[${stamp}] ${text}`;
-
-  const { error } = await supabase.from('leads').update({ notes: merged }).eq('id', id);
-  if (error) return { error: error.message };
-  await patchDetails(id, 'Note interne ajoutée');
+  const note: LeadNote = { text, date: new Date().toISOString() };
+  const error = await patchDetails(id, 'Note ajoutée', (d) => ({
+    ...d,
+    notes: [...(Array.isArray(d.notes) ? d.notes : []), note],
+  }));
+  if (error) return { error };
   revalidatePath(`/leads/${id}`);
   return { message: 'Note ajoutée.' };
 }
 
 /** "Journaliser un appel": records the call outcome in the history, and if the
- * agent typed a report ("compte rendu"), appends it to the lead's notes — the
+ * agent typed a report ("compte rendu"), appends it to `details.notes[]` — the
  * same behaviour as the prototype's `call-form` handler. */
 export async function logLeadCall(_prev: LeadState, formData: FormData): Promise<LeadState> {
   const id = String(formData.get('id') ?? '');
@@ -264,21 +263,17 @@ export async function logLeadCall(_prev: LeadState, formData: FormData): Promise
   const text = String(formData.get('text') ?? '').trim();
   if (!id) return { error: 'Identifiant manquant.' };
 
-  // History always gets the call outcome.
   const historyLabel = `Appel : ${result}`;
 
-  // Like the prototype: if a report was typed, add it to the lead's notes.
-  if (text) {
-    const supabase = await createClient();
-    const { data } = await supabase.from('leads').select('notes').eq('id', id).maybeSingle();
-    const existing = String((data as { notes?: string } | null)?.notes ?? '').trim();
-    const stamp = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-    const noteText = `Appel · ${text}`;
-    const merged = existing ? `${existing}\n\n[${stamp}] ${noteText}` : `[${stamp}] ${noteText}`;
-    await supabase.from('leads').update({ notes: merged }).eq('id', id);
-  }
+  // Like the prototype: if a report was typed, add it to notes.
+  const mutate = text
+    ? (d: LeadDetails): LeadDetails => ({
+        ...d,
+        notes: [...(Array.isArray(d.notes) ? d.notes : []), { text: `Appel · ${text}`, date: new Date().toISOString() }],
+      })
+    : undefined;
 
-  const error = await patchDetails(id, historyLabel);
+  const error = await patchDetails(id, historyLabel, mutate);
   if (error) return { error };
   revalidatePath(`/leads/${id}`);
   return { message: 'Appel journalisé.' };
