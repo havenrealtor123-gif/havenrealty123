@@ -7,7 +7,8 @@ import { AppShell } from '../../../components/app-shell';
 import { getShellData } from '../../../lib/ui/shell-data';
 import { PageHead, Card, StatusBadge, Empty, Chart } from '../../../lib/ui/primitives';
 import { Ico } from '../../../lib/ui/icons';
-import { money, dateFmt } from '../../../lib/ui/format';
+import { money, dateFmt, surface } from '../../../lib/ui/format';
+import { getAgentLocale } from '../../../lib/ui/locale';
 import { deleteProperty, togglePublish } from '../actions';
 import { PropertyGallery } from '../property-gallery';
 import { PropertyStatusSelect } from '../property-status-select';
@@ -53,6 +54,7 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
     .maybeSingle();
   if (!data) notFound();
   const p = data as Property;
+  const { currency, unit } = await getAgentLocale();
 
   // Photos (service-role client; read access proven by the RLS query above).
   const admin = createAdminClient();
@@ -74,12 +76,12 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
   const { data: leadData } = await supabase.from('leads').select('id, name');
   const leadName = new Map(((leadData ?? []) as { id: string; name: string }[]).map((l) => [l.id, l.name]));
 
-  const priceLabel = `${money(Number(p.price))}${p.transaction === 'Location' ? ' /mois' : ''}`;
+  const priceLabel = `${money(Number(p.price), currency)}${p.transaction === 'Location' ? ' /mois' : ''}`;
   const facts: [string, string][] = [
     ['Type', p.type],
     ['Transaction', p.transaction],
     ['Statut', p.status],
-    ['Surface', p.surface != null ? `${p.surface} m²` : '—'],
+    ['Surface', surface(p.surface, unit)],
     ['Chambres', p.bedrooms != null ? String(p.bedrooms) : '—'],
     ['Salles de bain', p.baths != null ? String(p.baths) : '—'],
     ['Ville', p.city],
@@ -135,7 +137,7 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
             </div>
             <div className="inline muted small">
               <Ico name="bed" sm /> {p.bedrooms ?? '—'} chambres <Ico name="bath" sm /> {p.baths ?? '—'} bains{' '}
-              <Ico name="size" sm /> {p.surface != null ? `${p.surface} m²` : '—'}
+              <Ico name="size" sm /> {surface(p.surface, unit)}
             </div>
             <hr className="divider" />
             <h2 style={{ fontSize: 18 }}>Description</h2>

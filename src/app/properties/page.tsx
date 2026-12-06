@@ -7,7 +7,8 @@ import { AppShell } from '../../components/app-shell';
 import { getShellData } from '../../lib/ui/shell-data';
 import { PageHead, StatusBadge, Empty } from '../../lib/ui/primitives';
 import { Ico } from '../../lib/ui/icons';
-import { money } from '../../lib/ui/format';
+import { money, surface } from '../../lib/ui/format';
+import { getAgentLocale } from '../../lib/ui/locale';
 import { PropertyThumb } from '../../components/property-thumb';
 import { togglePublish } from './actions';
 import { STATUSES, TYPES } from './constants';
@@ -34,7 +35,8 @@ type Row = {
   favorites: number;
 };
 
-const priceLabel = (p: Row) => `${money(Number(p.price))}${p.transaction === 'Location' ? ' /mois' : ''}`;
+const priceLabel = (p: Row, currency: string) =>
+  `${money(Number(p.price), currency)}${p.transaction === 'Location' ? ' /mois' : ''}`;
 
 export default async function PropertiesPage({ searchParams }: PageProps<'/properties'>) {
   const sp = await searchParams;
@@ -42,6 +44,7 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
   if (!shell) redirect('/auth/login');
 
   const supabase = await createClient();
+  const { currency, unit } = await getAgentLocale();
 
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v ?? '').trim();
   const q = one(sp.q);
@@ -196,7 +199,7 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
                   </div>
                   <div className="pad">
                     <div className="inline" style={{ justifyContent: 'space-between' }}>
-                      <h2>{priceLabel(p)}</h2>
+                      <h2>{priceLabel(p, currency)}</h2>
                       <StatusBadge value={p.status} />
                     </div>
                     <div className="inline v2-pub-line">
@@ -208,7 +211,7 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
                       {p.type} · {p.city}
                     </div>
                     <div className="inline muted small">
-                      <Ico name="bed" sm /> {p.bedrooms ?? '—'} <Ico name="size" sm /> {p.surface != null ? `${p.surface} m²` : '—'}
+                      <Ico name="bed" sm /> {p.bedrooms ?? '—'} <Ico name="size" sm /> {surface(p.surface, unit)}
                     </div>
                   </div>
                 </Link>
@@ -237,12 +240,12 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
                           {p.address}
                         </Link>
                         <div className="muted tiny" style={{ marginTop: 4 }}>
-                          {[p.type, p.surface != null ? `${p.surface} m²` : null, p.bedrooms != null ? `${p.bedrooms} ch.` : null, p.transaction]
+                          {[p.type, p.surface != null ? surface(p.surface, unit) : null, p.bedrooms != null ? `${p.bedrooms} ch.` : null, p.transaction]
                             .filter(Boolean)
                             .join(' · ')}
                         </div>
                       </td>
-                      <td className="strong mono">{priceLabel(p)}</td>
+                      <td className="strong mono">{priceLabel(p, currency)}</td>
                       <td>{p.city}</td>
                       <td>
                         <StatusBadge value={p.status} />

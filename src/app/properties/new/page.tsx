@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AppShell } from '../../../components/app-shell';
 import { getShellData } from '../../../lib/ui/shell-data';
+import { getAgentLocale } from '../../../lib/ui/locale';
 import { PageHead } from '../../../lib/ui/primitives';
 import { Ico } from '../../../lib/ui/icons';
 import { PropertyForm } from '../property-form';
@@ -12,6 +13,7 @@ export const metadata: Metadata = { title: 'Ajouter une propriété — Haven' }
 export default async function NewPropertyPage() {
   const shell = await getShellData();
   if (!shell) redirect('/auth/login');
+  const { currency, unit } = await getAgentLocale();
 
   return (
     <AppShell active="properties" displayName={shell.displayName} company={shell.company} pendingTasks={shell.pendingTasks}>
@@ -25,7 +27,7 @@ export default async function NewPropertyPage() {
           </Link>
         }
       />
-      <PropertyForm />
+      <PropertyForm currency={currency} unit={unit} />
     </AppShell>
   );
 }

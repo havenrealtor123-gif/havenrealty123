@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { createClient } from '../lib/supabase/server';
 import { Ico } from '../lib/ui/icons';
 import { PageHead, Card, StatusBadge, Empty } from '../lib/ui/primitives';
-import { compact, dateFmt, relativeTime, todayKey } from '../lib/ui/format';
+import { compact, dateFmt, relativeTime, todayKey, localeFrom } from '../lib/ui/format';
 import { DashboardActivity } from './dashboard-activity';
 
 type Property = { id: string; status: string; price: number; address: string };
@@ -34,7 +34,7 @@ export async function Dashboard({ displayName }: { displayName: string }) {
     supabase.from('tasks').select('id, title, due, done, lead_id, priority'),
     supabase.from('appointments').select('id, title, starts_at, done, lead_id, type'),
     supabase.from('inquiries').select('id, kind, message, created_at, lead_id, property_id').order('created_at', { ascending: false }),
-    user ? supabase.from('agent_profiles').select('city').eq('user_id', user.id).maybeSingle() : Promise.resolve({ data: null }),
+    user ? supabase.from('agent_profiles').select('city, currency, country').eq('user_id', user.id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
 
   const properties = (propsRes.data ?? []) as Property[];
@@ -44,7 +44,9 @@ export async function Dashboard({ displayName }: { displayName: string }) {
   const inquiries = (inqRes.data ?? []) as Inquiry[];
   const leadName = new Map(leads.map((l) => [l.id, l.name]));
   const propAddress = new Map(properties.map((p) => [p.id, p.address]));
-  const city = ((profRes.data as { city?: string } | null)?.city ?? '').trim();
+  const prof = profRes.data as { city?: string; currency?: string; country?: string } | null;
+  const city = (prof?.city ?? '').trim();
+  const { currency } = localeFrom(prof?.currency, prof?.country);
 
   const active = properties.filter((p) => p.status === 'Actif').length;
   const sold = properties.filter((p) => p.status === 'Vendu').length;
@@ -61,7 +63,7 @@ export async function Dashboard({ displayName }: { displayName: string }) {
     ['Nouveaux leads', nouveaux, 'users', '/leads?stage=Nouveau', 'À qualifier'],
     ['Visites programmées', visits, 'calendar', '/appointments?when=upcoming', 'À venir'],
     ['Leads chauds', hot, 'flame', '/leads?temp=Chaud', 'Priorité commerciale'],
-    ['CA estimé', compact(caEstime), 'dollar', '/analytics', 'Commission simulée à 3 %'],
+    ['CA estimé', compact(caEstime, currency), 'dollar', '/analytics', 'Commission simulée à 3 %'],
   ];
 
   const priorityAll = tasks

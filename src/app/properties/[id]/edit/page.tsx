@@ -5,6 +5,7 @@ import { createClient } from '../../../../lib/supabase/server';
 import { createAdminClient } from '../../../../lib/supabase/admin';
 import { AppShell } from '../../../../components/app-shell';
 import { getShellData } from '../../../../lib/ui/shell-data';
+import { getAgentLocale } from '../../../../lib/ui/locale';
 import { PageHead, Card, Empty } from '../../../../lib/ui/primitives';
 import { Ico } from '../../../../lib/ui/icons';
 import { PropertyEditForm, type PropertyValues } from './edit-form';
@@ -28,6 +29,7 @@ export default async function EditPropertyPage({ params }: PageProps<'/propertie
     .maybeSingle();
   if (!data) notFound();
   const row = data as PropertyValues & { tenant_id: string; published: boolean };
+  const { currency, unit } = await getAgentLocale();
 
   const admin = createAdminClient();
   const prefix = `${row.tenant_id}/properties/${id}`;
@@ -54,7 +56,7 @@ export default async function EditPropertyPage({ params }: PageProps<'/propertie
       <div className="grid two">
         <div className="stack">
           <Card title="Informations principales">
-            <PropertyEditForm property={row} />
+            <PropertyEditForm property={row} currency={currency} unit={unit} />
           </Card>
         </div>
         <div className="stack" style={{ alignContent: 'start' }}>
@@ -84,6 +86,9 @@ export default async function EditPropertyPage({ params }: PageProps<'/propertie
               </div>
             )}
             <PhotoUploader propertyId={id} />
+            <p className="small muted" style={{ marginTop: 10 }}>
+              Sans photo, une illustration intégrée sera utilisée.
+            </p>
           </Card>
 
           <Card title="Publication">

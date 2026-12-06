@@ -30,7 +30,15 @@ export type PropertyValues = {
   description: string;
 };
 
-export function PropertyEditForm({ property }: { property: PropertyValues }) {
+export function PropertyEditForm({
+  property,
+  currency,
+  unit,
+}: {
+  property: PropertyValues;
+  currency: string;
+  unit: string;
+}) {
   const [state, action] = useActionState(updateProperty, initial);
 
   return (
@@ -81,11 +89,11 @@ export function PropertyEditForm({ property }: { property: PropertyValues }) {
           </select>
         </div>
         <div className="form-field">
-          <label htmlFor="pe-price">Prix (€) *</label>
+          <label htmlFor="pe-price">Prix ({currency}) *</label>
           <input id="pe-price" name="price" type="number" min={0} step="1000" required defaultValue={property.price} />
         </div>
         <div className="form-field">
-          <label htmlFor="pe-surface">Surface (m²)</label>
+          <label htmlFor="pe-surface">Surface ({unit})</label>
           <input id="pe-surface" name="surface" type="number" min={0} step="1" defaultValue={property.surface ?? ''} />
         </div>
         <div className="form-field">

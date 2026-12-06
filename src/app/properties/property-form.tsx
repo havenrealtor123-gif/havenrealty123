@@ -13,13 +13,14 @@ const initial: PropertyState = {};
  * "Ajouter une propriété" form, reproducing the prototype's two-column
  * `addProperty()` layout: a left "Informations principales" card with all the
  * fields, and a right column with a "Photos" card and a "Publication" card that
- * carries the visibility selector and the submit / cancel buttons. Units stay
- * euro / m² (the real app is French), unlike the US-centric prototype.
+ * carries the visibility selector and the submit / cancel buttons. The price
+ * currency and surface unit follow the agent's jurisdiction (USD / ft² in the US,
+ * EUR / m² in the euro zone, etc.), passed in from the server page.
  *
  * Photos are uploaded after creation (Storage needs the saved property id), so
  * the Photos card here is informational — the real uploader lives on the edit page.
  */
-export function PropertyForm() {
+export function PropertyForm({ currency, unit }: { currency: string; unit: string }) {
   const [state, action, pending] = useActionState(addProperty, initial);
 
   return (
@@ -51,7 +52,7 @@ export function PropertyForm() {
               </select>
             </div>
             <div className="form-field">
-              <label htmlFor="pf-price">Prix (€) * — par mois si location</label>
+              <label htmlFor="pf-price">Prix ({currency}) * — par mois si location</label>
               <input id="pf-price" name="price" type="number" min={0} step="1000" required />
             </div>
             <div className="form-field">
@@ -65,7 +66,7 @@ export function PropertyForm() {
               </select>
             </div>
             <div className="form-field">
-              <label htmlFor="pf-surface">Surface (m²)</label>
+              <label htmlFor="pf-surface">Surface ({unit})</label>
               <input id="pf-surface" name="surface" type="number" min={0} step="1" />
             </div>
             <div className="form-field">
@@ -99,7 +100,7 @@ export function PropertyForm() {
           <div className="upload">
             <Ico name="image" />
             <p className="small muted" style={{ margin: '8px 0' }}>
-              Importez jusqu’à 5 images (JPEG, PNG ou WebP, max. 2 Mo chacune).
+              Importez jusqu’à 5 images locales (JPEG, PNG ou WebP, max. 2 Mo chacune).
             </p>
           </div>
           <p className="small muted" style={{ marginTop: 10 }}>

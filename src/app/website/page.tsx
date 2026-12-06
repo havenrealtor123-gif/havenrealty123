@@ -8,6 +8,7 @@ import { PageHead, Card, Badge, Avatar, Empty } from '../../lib/ui/primitives';
 import { Ico } from '../../lib/ui/icons';
 import { PropertyThumb } from '../../components/property-thumb';
 import { money, dateFmt } from '../../lib/ui/format';
+import { getAgentLocale } from '../../lib/ui/locale';
 import {
   mergeWebsite,
   effectiveSlug,
@@ -67,6 +68,7 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
       : 'overview';
 
   const supabase = await createClient();
+  const { currency } = await getAgentLocale();
 
   const { data: memberships } = await supabase.from('tenant_members').select('tenant_id, role, tenants(name, website, plan)');
   type Membership = { tenant_id: string; role: string; tenants: { name: string; website: unknown; plan: string } | null };
@@ -338,7 +340,7 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
                         {p.address}
                       </Link>
                       <div className="small muted">
-                        {money(Number(p.price))}
+                        {money(Number(p.price), currency)}
                         {p.transaction === 'Location' ? ' / mois' : ''} · {p.transaction}
                       </div>
                       <div className="v2-pub-line">
