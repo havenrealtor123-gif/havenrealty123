@@ -1,0 +1,51 @@
+'use client';
+
+import { useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { Ico } from '../../lib/ui/icons';
+import { setSiteEnabled } from './actions';
+
+export function StatusActions({
+  enabled,
+  vitrineHref,
+  canEdit,
+}: {
+  enabled: boolean;
+  vitrineHref: string;
+  canEdit: boolean;
+}) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [copied, setCopied] = useState(false);
+
+  const copy = async () => {
+    try {
+      const url = typeof window !== 'undefined' ? window.location.origin + vitrineHref : vitrineHref;
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  const toggle = () => {
+    start(async () => {
+      await setSiteEnabled(!enabled);
+      router.refresh();
+    });
+  };
+
+  return (
+    <>
+      <button type="button" className="btn ghost" onClick={copy}>
+        <Ico name="copy" /> {copied ? 'Lien copié' : 'Copier le lien local'}
+      </button>
+      {canEdit ? (
+        <button type="button" className="btn ghost" onClick={toggle} disabled={pending}>
+          <Ico name={enabled ? 'x' : 'check'} /> {enabled ? 'Désactiver le site' : 'Activer le site'}
+        </button>
+      ) : null}
+    </>
+  );
+}

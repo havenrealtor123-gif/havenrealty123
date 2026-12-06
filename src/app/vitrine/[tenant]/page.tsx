@@ -4,9 +4,32 @@ import { createClient } from '../../../lib/supabase/server';
 import { createAdminClient } from '../../../lib/supabase/admin';
 import { submitContact } from './actions';
 
-export const metadata: Metadata = { title: 'Nos biens — Haven' };
+type SiteMeta = {
+  name: string;
+  title: string;
+  tagline: string;
+  bio: string;
+  accent: string;
+  seoTitle: string;
+  seoDescription: string;
+  contact: boolean;
+  visits: boolean;
+  sellers: boolean;
+  showPhone: boolean;
+  showEmail: boolean;
+};
 
-const KINDS = ['Contact', 'Visite', 'Vente / estimation'];
+export async function generateMetadata({ params }: PageProps<'/vitrine/[tenant]'>): Promise<Metadata> {
+  const { tenant } = await params;
+  const supabase = await createClient();
+  const { data } = await supabase.rpc('haven_public_site_meta', { target: tenant });
+  const meta = (data ?? null) as SiteMeta | null;
+  if (!meta) return { title: 'Nos biens — Haven' };
+  return {
+    title: meta.seoTitle.trim() || `${meta.title} — Nos biens`,
+    description: meta.seoDescription.trim() || undefined,
+  };
+}
 
 const BUCKET = 'haven-media';
 
@@ -40,6 +63,23 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     notFound();
   }
   const tenantName = name as string;
+
+  // Site identity + options (null when the owner disabled the storefront).
+  const { data: metaData } = await supabase.rpc('haven_public_site_meta', { target: tenant });
+  const meta = (metaData ?? null) as SiteMeta | null;
+
+  if (!meta) {
+    return (
+      <main style={{ maxWidth: 640, margin: '0 auto', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
+        <h1 style={{ marginBottom: 8 }}>{tenantName}</h1>
+        <p style={{ color: '#666' }}>Ce site est actuellement désactivé. Revenez bientôt.</p>
+      </main>
+    );
+  }
+
+  const accent = meta.accent || '#3568e8';
+  const heading = meta.title.trim() || tenantName;
+  const KINDS = ['Contact', ...(meta.visits ? ['Visite'] : []), ...(meta.sellers ? ['Vente / estimation'] : [])];
 
   const { data: listData } = await supabase.rpc('haven_public_listings', { target: tenant });
   const properties = (listData ?? []) as Property[];
@@ -87,9 +127,10 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
 
   return (
     <main style={{ maxWidth: 1000, margin: '0 auto', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
-      <header style={{ padding: '24px 0 8px' }}>
-        <h1 style={{ margin: 0 }}>{tenantName}</h1>
-        <p style={{ color: '#666', marginTop: 4 }}>Nos biens disponibles</p>
+      <header style={{ padding: '24px 0 8px', borderTop: `4px solid ${accent}` }}>
+        <h1 style={{ margin: '12px 0 0' }}>{heading}</h1>
+        <p style={{ color: '#444', marginTop: 4, fontSize: 18 }}>{meta.tagline.trim() || 'Nos biens disponibles'}</p>
+        {meta.bio.trim() ? <p style={{ color: '#666', marginTop: 8, maxWidth: 640 }}>{meta.bio}</p> : null}
       </header>
 
       {properties.length === 0 ? (
@@ -124,26 +165,29 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
                     {p.description.length > 160 ? `${p.description.slice(0, 160)}…` : p.description}
                   </p>
                 ) : null}
-                <a
-                  href={`/vitrine/${tenant}?bien=${encodeURIComponent(p.id)}#contact`}
-                  style={{
-                    display: 'inline-block',
-                    marginTop: 10,
-                    padding: '6px 12px',
-                    border: '1px solid #ccc',
-                    borderRadius: 6,
-                    textDecoration: 'none',
-                    color: 'inherit',
-                  }}
-                >
-                  Contacter
-                </a>
+                {meta.contact ? (
+                  <a
+                    href={`/vitrine/${tenant}?bien=${encodeURIComponent(p.id)}#contact`}
+                    style={{
+                      display: 'inline-block',
+                      marginTop: 10,
+                      padding: '6px 12px',
+                      border: `1px solid ${accent}`,
+                      borderRadius: 6,
+                      textDecoration: 'none',
+                      color: accent,
+                    }}
+                  >
+                    Contacter
+                  </a>
+                ) : null}
               </div>
             </article>
           ))}
         </div>
       )}
 
+      {meta.contact ? (
       <section id="contact" style={{ marginTop: 40, paddingTop: 24, borderTop: '1px solid #eee' }}>
         <h2 style={{ marginTop: 0 }}>Nous contacter</h2>
 
@@ -199,11 +243,23 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
             </select>
           ) : null}
           <textarea name="message" placeholder="Votre message" required rows={4} maxLength={2000} style={field} />
-          <button type="submit" style={{ padding: '10px 16px', cursor: 'pointer', justifySelf: 'start' }}>
+          <button
+            type="submit"
+            style={{
+              padding: '10px 16px',
+              cursor: 'pointer',
+              justifySelf: 'start',
+              background: accent,
+              color: '#fff',
+              border: 0,
+              borderRadius: 6,
+            }}
+          >
             Envoyer
           </button>
         </form>
       </section>
+      ) : null}
 
       <footer style={{ marginTop: 32, paddingTop: 16, borderTop: '1px solid #eee', color: '#999', fontSize: 13 }}>
         Propulsé par Haven

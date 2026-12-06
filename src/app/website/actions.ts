@@ -1,0 +1,175 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { createClient } from '../../lib/supabase/server';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  mergeWebsite,
+  normalizedDomain,
+  slugIssue,
+  uid,
+  validDomain,
+  type WebsiteConfig,
+} from './constants';
+
+type Result = { ok: boolean; error?: string };
+
+/** Resolve the tenant the current user edits (owner first), with its config. */
+async function load(): Promise<{
+  supabase: SupabaseClient;
+  tenantId: string;
+  name: string;
+  config: WebsiteConfig;
+} | null> {
+  const supabase = await createClient();
+  const { data: memberships } = await supabase.from('tenant_members').select('tenant_id, role');
+  type M = { tenant_id: string; role: string };
+  const rows = (memberships ?? []) as M[];
+  const chosen = rows.find((m) => m.role === 'owner') ?? rows.find((m) => m.role === 'editor') ?? rows[0];
+  if (!chosen) return null;
+
+  const { data } = await supabase.from('tenants').select('name, website').eq('id', chosen.tenant_id).maybeSingle();
+  const row = (data ?? null) as { name: string; website: unknown } | null;
+  return {
+    supabase,
+    tenantId: chosen.tenant_id,
+    name: row?.name ?? '',
+    config: mergeWebsite(row?.website),
+  };
+}
+
+/** Persist a patched website config and refresh the affected pages. */
+async function save(
+  ctx: { supabase: SupabaseClient; tenantId: string },
+  patch: Partial<WebsiteConfig>,
+  current: WebsiteConfig,
+): Promise<Result> {
+  const next = { ...current, ...patch };
+  const { error } = await ctx.supabase.from('tenants').update({ website: next }).eq('id', ctx.tenantId);
+  if (error) return { ok: false, error: 'Enregistrement impossible. Vérifiez vos droits (éditeur ou propriétaire).' };
+  revalidatePath('/website');
+  revalidatePath(`/vitrine/${ctx.tenantId}`);
+  return { ok: true };
+}
+
+const flag = (fd: FormData, k: string) => fd.get(k) === 'on' || fd.get(k) === 'true';
+const text = (fd: FormData, k: string) => String(fd.get(k) ?? '').trim();
+
+/** Save the "Identité du site" form (identity + form options). */
+export async function saveWebsiteIdentity(formData: FormData): Promise<void> {
+  const ctx = await load();
+  if (!ctx) redirect('/auth/login');
+  await save(
+    ctx,
+    {
+      title: text(formData, 'title').slice(0, 90),
+      tagline: text(formData, 'tagline').slice(0, 180),
+      bio: text(formData, 'bio').slice(0, 2000),
+      accent: text(formData, 'accent') || ctx.config.accent,
+      seoTitle: text(formData, 'seoTitle').slice(0, 80),
+      seoDescription: text(formData, 'seoDescription').slice(0, 200),
+      contact: flag(formData, 'contact'),
+      visits: flag(formData, 'visits'),
+      sellers: flag(formData, 'sellers'),
+      autoTask: flag(formData, 'autoTask'),
+      showPhone: flag(formData, 'showPhone'),
+      showEmail: flag(formData, 'showEmail'),
+    },
+    ctx.config,
+  );
+}
+
+/** Enable / disable the public storefront. */
+export async function setSiteEnabled(enabled: boolean): Promise<Result> {
+  const ctx = await load();
+  if (!ctx) return { ok: false, error: 'auth' };
+  return save(ctx, { enabled }, ctx.config);
+}
+
+/** Publish / unpublish one listing from the public catalogue. */
+export async function togglePublishWebsite(formData: FormData): Promise<void> {
+  const id = String(formData.get('id') ?? '');
+  const publish = String(formData.get('publish') ?? '') === 'true';
+  if (!id) return;
+  const supabase = await createClient();
+  if (publish) {
+    const { data } = await supabase.from('properties').select('status').eq('id', id).maybeSingle();
+    const status = (data as { status?: string } | null)?.status;
+    if (status !== 'Actif' && status !== 'Sous contrat') redirect('/website?error=publish');
+  }
+  await supabase.from('properties').update({ published: publish }).eq('id', id);
+  revalidatePath('/website');
+}
+
+// --- Domaines (simulation locale) -------------------------------------------
+
+export async function saveSlug(raw: string): Promise<Result> {
+  const ctx = await load();
+  if (!ctx) return { ok: false, error: 'auth' };
+  const slug = String(raw || '').trim().toLowerCase();
+  const issue = slugIssue(slug, ctx.config.slug);
+  if (issue) return { ok: false, error: issue };
+  return save(ctx, { slug }, ctx.config);
+}
+
+export async function addDomain(raw: string): Promise<Result> {
+  const ctx = await load();
+  if (!ctx) return { ok: false, error: 'auth' };
+  const name = normalizedDomain(raw);
+  if (!validDomain(name)) return { ok: false, error: 'Saisissez un nom de domaine valide (par exemple alexmorgan.com).' };
+  if (ctx.config.domains.some((d) => d.name.toLowerCase() === name)) {
+    return { ok: false, error: 'Ce domaine est déjà enregistré.' };
+  }
+  const domains = [
+    ...ctx.config.domains,
+    { id: uid(), name, status: 'pending' as const, createdAt: new Date().toISOString(), verifiedAt: null },
+  ];
+  return save(ctx, { domains }, ctx.config);
+}
+
+export async function verifyDomain(id: string): Promise<Result> {
+  const ctx = await load();
+  if (!ctx) return { ok: false, error: 'auth' };
+  const domains = ctx.config.domains.map((d) =>
+    d.id === id ? { ...d, status: 'verified' as const, verifiedAt: new Date().toISOString() } : d,
+  );
+  return save(ctx, { domains }, ctx.config);
+}
+
+export async function setPrimaryDomain(id: string): Promise<Result> {
+  const ctx = await load();
+  if (!ctx) return { ok: false, error: 'auth' };
+  if (id !== 'haven') {
+    const d = ctx.config.domains.find((x) => x.id === id);
+    if (!d || d.status !== 'verified') {
+      return { ok: false, error: 'Le domaine doit être connecté en simulation.' };
+    }
+  }
+  return save(ctx, { primaryDomainId: id }, ctx.config);
+}
+
+export async function disconnectDomain(id: string): Promise<Result> {
+  const ctx = await load();
+  if (!ctx) return { ok: false, error: 'auth' };
+  const domains = ctx.config.domains.map((d) =>
+    d.id === id ? { ...d, status: 'disconnected' as const, verifiedAt: null } : d,
+  );
+  const primaryDomainId = ctx.config.primaryDomainId === id ? 'haven' : ctx.config.primaryDomainId;
+  return save(ctx, { domains, primaryDomainId }, ctx.config);
+}
+
+export async function reconnectDomain(id: string): Promise<Result> {
+  const ctx = await load();
+  if (!ctx) return { ok: false, error: 'auth' };
+  const domains = ctx.config.domains.map((d) => (d.id === id ? { ...d, status: 'pending' as const } : d));
+  return save(ctx, { domains }, ctx.config);
+}
+
+export async function removeDomain(id: string): Promise<Result> {
+  const ctx = await load();
+  if (!ctx) return { ok: false, error: 'auth' };
+  const domains = ctx.config.domains.filter((d) => d.id !== id);
+  const primaryDomainId = ctx.config.primaryDomainId === id ? 'haven' : ctx.config.primaryDomainId;
+  return save(ctx, { domains, primaryDomainId }, ctx.config);
+}
