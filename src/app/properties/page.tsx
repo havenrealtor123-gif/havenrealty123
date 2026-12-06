@@ -11,6 +11,7 @@ import { money } from '../../lib/ui/format';
 import { PropertyThumb } from '../../components/property-thumb';
 import { togglePublish } from './actions';
 import { STATUSES, TYPES } from './constants';
+import { PropertiesToolbar } from './properties-toolbar';
 
 export const metadata: Metadata = { title: 'Propriétés — Haven' };
 
@@ -168,73 +169,20 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
       ) : null}
 
       <section className="card">
-        <form method="get" className="toolbar">
-          <input type="hidden" name="view" value={view === 'grid' ? 'grid' : ''} />
-          <div className="search-box">
-            <Ico name="search" sm />
-            <input name="q" defaultValue={q} placeholder="Rechercher une adresse..." aria-label="Rechercher un bien" />
-          </div>
-          <select name="city" defaultValue={city} aria-label="Ville">
-            <option value="">Toutes les villes</option>
-            {cities.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-          <select name="price" defaultValue={validPrice ? price : ''} aria-label="Prix">
-            <option value="">Tous les prix</option>
-            <option value="low">Moins de 200 k€</option>
-            <option value="mid">200 k€ – 500 k€</option>
-            <option value="high">500 k€ et +</option>
-          </select>
-          <select name="type" defaultValue={validType ? type : ''} aria-label="Type de bien">
-            <option value="">Tous les types</option>
-            {TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-          <select name="status" defaultValue={validStatus ? status : ''} aria-label="Statut">
-            <option value="">Tous les statuts</option>
-            {STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-          <select name="transaction" defaultValue={validTxn ? transaction : ''} aria-label="Transaction">
-            <option value="">Vente / location</option>
-            <option value="Vente">Vente</option>
-            <option value="Location">Location</option>
-          </select>
-          <select name="published" defaultValue={validPub ? published : ''} aria-label="Visibilité">
-            <option value="">Visibilité</option>
-            <option value="true">Publié</option>
-            <option value="false">Non publié</option>
-          </select>
-          <button type="submit" className="btn">
-            Filtrer
-          </button>
-          {filtered ? (
-            <Link className="btn ghost" href="/properties">
-              <Ico name="x" />
-              Effacer
-            </Link>
-          ) : null}
-          <div className="grow" />
-          <div className="seg">
-            <a className={`btn ${view !== 'grid' ? 'active' : ''}`} href={viewHref('table')}>
-              <Ico name="list" />
-              Liste
-            </a>
-            <a className={`btn ${view === 'grid' ? 'active' : ''}`} href={viewHref('grid')}>
-              <Ico name="grid" />
-              Cartes
-            </a>
-          </div>
-        </form>
+        <PropertiesToolbar
+          q={q}
+          city={city}
+          cities={cities}
+          price={validPrice ? price : ''}
+          type={validType ? type : ''}
+          status={validStatus ? status : ''}
+          transaction={validTxn ? transaction : ''}
+          published={validPub ? published : ''}
+          view={view === 'grid' ? 'grid' : 'table'}
+          tableHref={viewHref('table')}
+          gridHref={viewHref('grid')}
+          filtered={filtered}
+        />
 
         <div id="prop-results">
           {properties.length === 0 ? (
