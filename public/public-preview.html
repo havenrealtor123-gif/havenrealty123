@@ -8,6 +8,31 @@
   <link rel="stylesheet" href="/assets/css/style.css">
   <link rel="stylesheet" href="/assets/website/site.css">
   <link rel="stylesheet" href="/assets/website/templates.css">
+  <script>
+  // Bootstrap minimal prototype state for tenants not yet in localStorage
+  // (e.g. real Supabase UUIDs) so the studio preview renders correctly.
+  (function(){
+    var p=new URLSearchParams(location.search), t=p.get('tenant'), s=p.get('studio');
+    if(!t||!s)return;
+    var PK='haven-platform-v1', db;
+    try{db=JSON.parse(localStorage.getItem(PK))}catch(e){}
+    if(db&&db.tenants&&db.tenants.some(function(x){return x.id===t}))return;
+    if(!db)db={tenants:[],audit:[]};
+    if(!db.tenants)db.tenants=[];
+    db.tenants.push({id:t,slug:t,company:'Haven Realty',name:'Agent',email:'preview@haven.local',plan:'Professional',status:'Actif',subscription:'Actif',siteStatus:'Actif',created:new Date().toISOString()});
+    localStorage.setItem(PK,JSON.stringify(db));
+    var dk='haven-crm-v1:'+t;
+    if(!localStorage.getItem(dk)){
+      localStorage.setItem(dk,JSON.stringify({properties:[],leads:[],tasks:[],events:[],activities:[],inquiries:[],
+        settings:{name:'Agent Immobilier',email:'agent@haven.local',phone:'',company:'Haven Realty',city:'',license:'',theme:'light',accent:'#3568e8',photo:'',logo:'',notifications:{leads:true,events:true,tasks:true,digest:false},plan:'Professional',collapsed:false},
+        website:{enabled:true,title:'Haven Realty',tagline:'Votre projet immobilier commence ici.',bio:'',accent:'#3568e8',seoTitle:'',seoDescription:'',contact:true,visits:true,sellers:true,showPhone:false,showEmail:false},chat:[]}));
+    }
+    var rev='studio-'+Date.now(), ak='haven-crm-auth-v2:'+t, sk='haven-crm-session-v2:'+t;
+    try{var a=JSON.parse(localStorage.getItem(ak));if(a)rev=a.revision}catch(e){}
+    if(!localStorage.getItem(ak))localStorage.setItem(ak,JSON.stringify({salt:'preview',hash:'preview',revision:rev}));
+    sessionStorage.setItem(sk,JSON.stringify({revision:rev,until:Date.now()+864e5}));
+  })();
+  </script>
   <script defer src="/assets/js/platform.js"></script>
   <script defer src="/assets/js/app.js"></script>
   <script defer src="/assets/website/site.js"></script>
