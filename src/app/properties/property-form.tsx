@@ -3,6 +3,7 @@
 import { useActionState } from 'react';
 import { Ico } from '../../lib/ui/icons';
 import { addProperty, type PropertyState } from './actions';
+import { TYPES } from './constants';
 
 const initial: PropertyState = {};
 const statuses = ['Brouillon', 'Actif', 'Sous contrat', 'Vendu', 'Loué', 'Archivé'];
@@ -20,6 +21,16 @@ export function PropertyForm() {
         <div className="form-field">
           <label htmlFor="pf-city">Ville *</label>
           <input id="pf-city" name="city" required />
+        </div>
+        <div className="form-field">
+          <label htmlFor="pf-type">Type</label>
+          <select id="pf-type" name="type" defaultValue="Maison">
+            {TYPES.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="form-field">
           <label htmlFor="pf-transaction">Transaction</label>

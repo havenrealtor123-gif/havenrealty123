@@ -3,15 +3,14 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
+import { STATUSES, TRANSACTIONS, TYPES } from './constants';
 
 export type PropertyState = { error?: string; message?: string };
-
-const STATUSES = ['Actif', 'Sous contrat', 'Brouillon', 'Vendu', 'Loué', 'Archivé'];
-const TRANSACTIONS = ['Vente', 'Location'];
 
 type PropertyFields = {
   address: string;
   city: string;
+  type: string;
   transaction: string;
   status: string;
   price: number;
@@ -24,6 +23,7 @@ type PropertyFields = {
 function parseProperty(formData: FormData): { fields: PropertyFields } | { error: string } {
   const address = String(formData.get('address') ?? '').trim();
   const city = String(formData.get('city') ?? '').trim();
+  const type = String(formData.get('type') ?? 'Maison');
   const transaction = String(formData.get('transaction') ?? '');
   const status = String(formData.get('status') ?? '');
   const price = Number(String(formData.get('price') ?? '').trim());
@@ -36,13 +36,14 @@ function parseProperty(formData: FormData): { fields: PropertyFields } | { error
   const bedrooms = bedroomsRaw === '' ? null : Number(bedroomsRaw);
 
   if (!address || !city) return { error: 'Adresse et ville sont requises.' };
+  if (!TYPES.includes(type)) return { error: 'Type de bien invalide.' };
   if (!TRANSACTIONS.includes(transaction)) return { error: 'Type de transaction invalide.' };
   if (!STATUSES.includes(status)) return { error: 'Statut invalide.' };
   if (!Number.isFinite(price) || price < 0) return { error: 'Prix invalide.' };
   if (surface !== null && (!Number.isFinite(surface) || surface < 0)) return { error: 'Surface invalide.' };
   if (bedrooms !== null && (!Number.isInteger(bedrooms) || bedrooms < 0)) return { error: 'Nombre de chambres invalide.' };
 
-  return { fields: { address, city, transaction, status, price, surface, bedrooms, description } };
+  return { fields: { address, city, type, transaction, status, price, surface, bedrooms, description } };
 }
 
 export async function addProperty(_prev: PropertyState, formData: FormData): Promise<PropertyState> {

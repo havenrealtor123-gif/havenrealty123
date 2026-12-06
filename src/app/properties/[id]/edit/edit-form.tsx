@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useActionState } from 'react';
 import { Ico } from '../../../../lib/ui/icons';
 import { updateProperty, type PropertyState } from '../../actions';
+import { TYPES } from '../../constants';
 
 const initial: PropertyState = {};
 const statuses = ['Brouillon', 'Actif', 'Sous contrat', 'Vendu', 'Loué', 'Archivé'];
@@ -12,6 +13,7 @@ export type PropertyValues = {
   id: string;
   address: string;
   city: string;
+  type: string;
   transaction: string;
   status: string;
   price: number;
@@ -34,6 +36,16 @@ export function PropertyEditForm({ property }: { property: PropertyValues }) {
         <div className="form-field">
           <label htmlFor="pe-city">Ville *</label>
           <input id="pe-city" name="city" required defaultValue={property.city} />
+        </div>
+        <div className="form-field">
+          <label htmlFor="pe-type">Type</label>
+          <select id="pe-type" name="type" defaultValue={property.type}>
+            {TYPES.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="form-field">
           <label htmlFor="pe-transaction">Transaction</label>

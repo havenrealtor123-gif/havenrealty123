@@ -23,7 +23,7 @@ export default async function EditPropertyPage({ params }: PageProps<'/propertie
 
   const { data } = await supabase
     .from('properties')
-    .select('tenant_id, id, address, city, status, transaction, price, surface, bedrooms, description')
+    .select('tenant_id, id, address, city, type, status, transaction, price, surface, bedrooms, description')
     .eq('id', id)
     .maybeSingle();
   if (!data) notFound();

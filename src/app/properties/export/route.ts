@@ -4,12 +4,15 @@ import { buildCsv, csvResponse } from '../../../lib/csv';
 type Row = {
   address: string;
   city: string;
+  type: string;
   transaction: string;
   status: string;
   price: number;
   surface: number | null;
   bedrooms: number | null;
   published: boolean;
+  views: number;
+  favorites: number;
   description: string | null;
 };
 
@@ -38,7 +41,7 @@ export async function GET(request: Request) {
 
   let query = supabase
     .from('properties')
-    .select('address, city, transaction, status, price, surface, bedrooms, published, description')
+    .select('address, city, type, transaction, status, price, surface, bedrooms, published, views, favorites, description')
     .order('city');
   if (safeQ) query = query.or(`address.ilike.%${safeQ}%,city.ilike.%${safeQ}%`);
   if (status && STATUSES.includes(status)) query = query.eq('status', status);
@@ -47,16 +50,19 @@ export async function GET(request: Request) {
   const properties = (data ?? []) as Row[];
 
   const csv = buildCsv(
-    ['Adresse', 'Ville', 'Transaction', 'Statut', 'Prix', 'Surface', 'Chambres', 'Publié', 'Description'],
+    ['Adresse', 'Ville', 'Type', 'Transaction', 'Statut', 'Prix', 'Surface', 'Chambres', 'Publié', 'Vues', 'Favoris', 'Description'],
     properties.map((p) => [
       p.address,
       p.city,
+      p.type,
       p.transaction,
       p.status,
       p.price,
       p.surface,
       p.bedrooms,
       p.published ? 'Oui' : 'Non',
+      p.views,
+      p.favorites,
       p.description,
     ]),
   );

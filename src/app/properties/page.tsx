@@ -10,11 +10,11 @@ import { Ico } from '../../lib/ui/icons';
 import { money } from '../../lib/ui/format';
 import { PropertyThumb } from '../../components/property-thumb';
 import { deleteProperty, togglePublish } from './actions';
+import { STATUSES, TYPES } from './constants';
 
 export const metadata: Metadata = { title: 'Propriétés — Haven' };
 
 const BUCKET = 'haven-media';
-const STATUSES = ['Actif', 'Sous contrat', 'Brouillon', 'Vendu', 'Loué', 'Archivé'];
 const PAGE_SIZE = 20;
 
 type Row = {
@@ -22,12 +22,15 @@ type Row = {
   id: string;
   address: string;
   city: string;
+  type: string;
   status: string;
   transaction: string;
   price: number;
   surface: number | null;
   bedrooms: number | null;
   published: boolean;
+  views: number;
+  favorites: number;
 };
 
 const priceLabel = (p: Row) => `${money(Number(p.price))}${p.transaction === 'Location' ? ' /mois' : ''}`;
@@ -42,6 +45,7 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v ?? '').trim();
   const q = one(sp.q);
   const city = one(sp.city);
+  const type = one(sp.type);
   const price = one(sp.price);
   const status = one(sp.status);
   const transaction = one(sp.transaction);
@@ -50,11 +54,12 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
   const error = one(sp.error);
 
   const safeQ = q.replace(/[,()%*\\]/g, '').trim();
+  const validType = TYPES.includes(type);
   const validStatus = STATUSES.includes(status);
   const validTxn = transaction === 'Vente' || transaction === 'Location';
   const validPub = published === 'true' || published === 'false';
   const validPrice = price === 'low' || price === 'mid' || price === 'high';
-  const filtered = safeQ !== '' || city !== '' || validPrice || validStatus || validTxn || validPub;
+  const filtered = safeQ !== '' || city !== '' || validType || validPrice || validStatus || validTxn || validPub;
 
   const page = Math.max(1, Number.parseInt(one(sp.page), 10) || 1);
   const from = (page - 1) * PAGE_SIZE;
@@ -62,10 +67,13 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
   // RLS scopes everything to the current tenant. count:'exact' for pagination.
   let query = supabase
     .from('properties')
-    .select('tenant_id, id, address, city, status, transaction, price, surface, bedrooms, published', { count: 'exact' })
+    .select('tenant_id, id, address, city, type, status, transaction, price, surface, bedrooms, published, views, favorites', {
+      count: 'exact',
+    })
     .order('city');
   if (safeQ) query = query.or(`address.ilike.%${safeQ}%,city.ilike.%${safeQ}%`);
   if (city) query = query.eq('city', city);
+  if (validType) query = query.eq('type', type);
   if (validStatus) query = query.eq('status', status);
   if (validTxn) query = query.eq('transaction', transaction);
   if (validPub) query = query.eq('published', published === 'true');
@@ -112,6 +120,7 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
   const baseParams = new URLSearchParams();
   if (q) baseParams.set('q', q);
   if (city) baseParams.set('city', city);
+  if (validType) baseParams.set('type', type);
   if (validPrice) baseParams.set('price', price);
   if (validStatus) baseParams.set('status', status);
   if (validTxn) baseParams.set('transaction', transaction);
@@ -170,6 +179,14 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
             {cities.map((c) => (
               <option key={c} value={c}>
                 {c}
+              </option>
+            ))}
+          </select>
+          <select name="type" defaultValue={validType ? type : ''} aria-label="Type de bien">
+            <option value="">Tous les types</option>
+            {TYPES.map((t) => (
+              <option key={t} value={t}>
+                {t}
               </option>
             ))}
           </select>
@@ -239,7 +256,9 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
                       <span className="small muted">{p.transaction}</span>
                     </div>
                     <strong>{p.address}</strong>
-                    <div className="muted small">{p.city}</div>
+                    <div className="muted small">
+                      {p.type} · {p.city}
+                    </div>
                     <div className="inline muted small">
                       <Ico name="bed" sm /> {p.bedrooms ?? '—'} <Ico name="size" sm /> {p.surface != null ? `${p.surface} m²` : '—'}
                     </div>
@@ -252,7 +271,7 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
               <table>
                 <thead>
                   <tr>
-                    {['Photo', 'Adresse', 'Prix', 'Ville', 'Statut', 'Publication', 'Actions'].map((h) => (
+                    {['Photo', 'Adresse', 'Prix', 'Ville', 'Statut', 'Publication', 'Vues', 'Favoris', 'Actions'].map((h) => (
                       <th key={h}>{h}</th>
                     ))}
                   </tr>
@@ -270,9 +289,9 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
                           {p.address}
                         </Link>
                         <div className="muted tiny" style={{ marginTop: 4 }}>
-                          {p.transaction}
-                          {p.surface != null ? ` · ${p.surface} m²` : ''}
-                          {p.bedrooms != null ? ` · ${p.bedrooms} ch.` : ''}
+                          {[p.type, p.surface != null ? `${p.surface} m²` : null, p.bedrooms != null ? `${p.bedrooms} ch.` : null, p.transaction]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </div>
                       </td>
                       <td className="strong mono">{priceLabel(p)}</td>
@@ -291,6 +310,12 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
                             </button>
                           </form>
                         </div>
+                      </td>
+                      <td className="mono">{p.views}</td>
+                      <td className="mono">
+                        <span className="inline" style={{ gap: 5 }}>
+                          <Ico name="heart" sm /> {p.favorites}
+                        </span>
                       </td>
                       <td>
                         <div className="inline">
