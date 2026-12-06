@@ -28,7 +28,7 @@ export function ScheduleLeadEvent({
     <>
       <button type="button" className="btn" onClick={() => setOpen(true)}>
         <Ico name="calendar" />
-        Rendez-vous
+        Planifier
       </button>
       <EventModal
         open={open}

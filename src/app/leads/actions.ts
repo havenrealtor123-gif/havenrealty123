@@ -255,15 +255,30 @@ export async function addLeadNote(_prev: LeadState, formData: FormData): Promise
   return { message: 'Note ajoutée.' };
 }
 
-/** "Journaliser un appel": records the call outcome + report in the history. */
+/** "Journaliser un appel": records the call outcome in the history, and if the
+ * agent typed a report ("compte rendu"), appends it to the lead's notes — the
+ * same behaviour as the prototype's `call-form` handler. */
 export async function logLeadCall(_prev: LeadState, formData: FormData): Promise<LeadState> {
   const id = String(formData.get('id') ?? '');
   const result = String(formData.get('result') ?? '').trim();
   const text = String(formData.get('text') ?? '').trim();
   if (!id) return { error: 'Identifiant manquant.' };
 
-  const label = text ? `Appel — ${result} · ${text}` : `Appel — ${result}`;
-  const error = await patchDetails(id, label);
+  // History always gets the call outcome.
+  const historyLabel = `Appel : ${result}`;
+
+  // Like the prototype: if a report was typed, add it to the lead's notes.
+  if (text) {
+    const supabase = await createClient();
+    const { data } = await supabase.from('leads').select('notes').eq('id', id).maybeSingle();
+    const existing = String((data as { notes?: string } | null)?.notes ?? '').trim();
+    const stamp = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+    const noteText = `Appel · ${text}`;
+    const merged = existing ? `${existing}\n\n[${stamp}] ${noteText}` : `[${stamp}] ${noteText}`;
+    await supabase.from('leads').update({ notes: merged }).eq('id', id);
+  }
+
+  const error = await patchDetails(id, historyLabel);
   if (error) return { error };
   revalidatePath(`/leads/${id}`);
   return { message: 'Appel journalisé.' };

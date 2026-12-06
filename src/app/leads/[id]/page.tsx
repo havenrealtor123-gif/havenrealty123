@@ -18,6 +18,9 @@ import {
   setLeadFavorites,
 } from '../actions';
 import { STAGES, TEMPERATURES, SOURCES } from '../constants';
+import { addTask } from '../../tasks/actions';
+import { PRIORITIES, TASK_STATUSES } from '../../tasks/constants';
+import { TaskCheck } from '../../tasks/task-check';
 import { ScheduleLeadEvent } from './schedule-lead-event';
 import { ActionPopup, StageSelect, TempSelect } from './lead-detail-controls';
 
@@ -504,10 +507,57 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
           <Card
             title="Tâches"
             action={
-              <Link className="btn ghost" href={`/tasks/new?lead=${lead.id}`}>
-                <Ico name="plus" />
-                Ajouter
-              </Link>
+              <ActionPopup
+                leadId={lead.id}
+                title="Nouvelle tâche"
+                submitLabel="Enregistrer"
+                action={addTask}
+                triggerLabel="Ajouter"
+                triggerIcon="plus"
+                triggerClass="btn ghost"
+              >
+                <div className="form-grid">
+                  <div className="form-field">
+                    <label htmlFor="tk-title">Titre *</label>
+                    <input id="tk-title" name="title" required />
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="tk-lead">Prospect</label>
+                    <select id="tk-lead" name="lead_id" defaultValue={lead.id}>
+                      <option value="">— Aucun —</option>
+                      {allLeads.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="tk-due">Échéance *</label>
+                    <input id="tk-due" name="due" type="date" defaultValue={todayKey()} required />
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="tk-priority">Priorité</label>
+                    <select id="tk-priority" name="priority" defaultValue="Moyenne">
+                      {PRIORITIES.map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="tk-status">Statut</label>
+                    <select id="tk-status" name="status" defaultValue="À faire">
+                      {TASK_STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </ActionPopup>
             }
           >
             {tasks.length === 0 ? (
@@ -515,11 +565,14 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
             ) : (
               tasks.map((t) => (
                 <div className="list-row" key={t.id}>
+                  <TaskCheck id={t.id} done={t.done} label={`Terminer ${t.title}`} />
                   <div className="grow">
                     <Link href={`/tasks/${t.id}/edit`} className={`strong ${t.done ? 'done' : ''}`}>
                       {t.title}
                     </Link>
-                    <div className="small muted">{t.due ? dateFmt(t.due) : 'sans échéance'}</div>
+                    <div className="small muted">
+                      {lead.name} · {t.due ? dateFmt(t.due) : 'sans échéance'}
+                    </div>
                   </div>
                   <StatusBadge value={t.done ? 'Terminée' : t.priority} />
                 </div>

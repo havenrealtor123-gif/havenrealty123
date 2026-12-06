@@ -7,7 +7,11 @@ import { PRIORITIES } from './constants';
 
 export type TaskState = { error?: string; message?: string };
 
-type TaskFields = { title: string; due: string | null; priority: string; lead_id: string | null; assigned_to: string | null };
+type TaskFields = { title: string; due: string | null; priority: string; lead_id: string | null; assigned_to: string | null; done: boolean };
+
+// Task statuses matching the prototype (À faire / En cours / Terminé).
+// The DB stores a boolean `done`; "Terminé" maps to done=true, the rest to false.
+const STATUSES = ['À faire', 'En cours', 'Terminé'];
 
 /** Read and validate the task form fields shared by add and update. */
 function parseTask(formData: FormData): { fields: TaskFields } | { error: string } {
@@ -16,10 +20,14 @@ function parseTask(formData: FormData): { fields: TaskFields } | { error: string
   const priority = String(formData.get('priority') ?? 'Moyenne');
   const leadRaw = String(formData.get('lead_id') ?? '').trim();
   const assignedRaw = String(formData.get('assigned_to') ?? '').trim();
+  const statusRaw = String(formData.get('status') ?? '').trim();
 
   if (!title) return { error: 'Le titre est requis.' };
   if (dueRaw !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(dueRaw)) return { error: 'Échéance invalide.' };
   if (!PRIORITIES.includes(priority)) return { error: 'Priorité invalide.' };
+
+  // Status maps to `done` boolean: "Terminé" → true, everything else → false.
+  const done = statusRaw === 'Terminé';
 
   return {
     fields: {
@@ -28,6 +36,7 @@ function parseTask(formData: FormData): { fields: TaskFields } | { error: string
       priority,
       lead_id: leadRaw === '' ? null : leadRaw,
       assigned_to: assignedRaw === '' ? null : assignedRaw,
+      done,
     },
   };
 }
@@ -90,6 +99,7 @@ export async function setTaskDone(formData: FormData): Promise<void> {
   const supabase = await createClient();
   await supabase.from('tasks').update({ done }).eq('id', id);
   revalidatePath('/tasks');
+  revalidatePath('/leads');
 }
 
 export async function deleteTask(formData: FormData): Promise<void> {
