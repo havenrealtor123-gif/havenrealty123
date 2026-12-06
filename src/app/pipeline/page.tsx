@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
 import { AppShell } from '../../components/app-shell';
 import { getShellData } from '../../lib/ui/shell-data';
-import { PageHead, Avatar } from '../../lib/ui/primitives';
+import { PageHead, Avatar, StatusBadge } from '../../lib/ui/primitives';
 import { Ico } from '../../lib/ui/icons';
 import { getAgentLocale } from '../../lib/ui/locale';
 import { money } from '../../lib/ui/format';
@@ -89,8 +89,9 @@ export default async function PipelinePage() {
                       <Ico name="chevron" sm />
                     </Link>
                     <div className="strong">{money(l.budget, currency)}</div>
-                    <div className="small muted" style={{ marginTop: 2 }}>
-                      {l.source || 'Source inconnue'}
+                    <div className="inline" style={{ marginTop: 4, gap: 6 }}>
+                      <StatusBadge value={l.temperature} />
+                      <span className="small muted">IA {l.score}</span>
                     </div>
                     <StageMove id={l.id} stage={l.stage} name={l.name} />
                   </article>
