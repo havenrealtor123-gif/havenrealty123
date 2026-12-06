@@ -21,24 +21,28 @@ export default async function AnalyticsPage({ searchParams }: PageProps<'/analyt
   const period = (Array.isArray(sp.period) ? sp.period[0] : sp.period) === '3' ? 3 : 6;
 
   const [leadsRes, propsRes, inqRes] = await Promise.all([
-    supabase.from('leads').select('id, stage, source'),
-    supabase.from('properties').select('id, address, status, price'),
-    supabase.from('inquiries').select('created_at'),
+    supabase.from('leads').select('id, stage, source, details'),
+    supabase.from('properties').select('id, address, status, price, views'),
+    supabase.from('inquiries').select('created_at, property_id'),
   ]);
-  const leads = (leadsRes.data ?? []) as { id: string; stage: string; source: string }[];
-  const properties = (propsRes.data ?? []) as { id: string; address: string; status: string; price: number }[];
-  const inquiries = (inqRes.data ?? []) as { created_at: string }[];
+  const leads = (leadsRes.data ?? []) as { id: string; stage: string; source: string; details: { created_at?: string } | null }[];
+  const properties = (propsRes.data ?? []) as { id: string; address: string; status: string; price: number; views: number }[];
+  const inquiries = (inqRes.data ?? []) as { created_at: string; property_id: string | null }[];
 
   const won = leads.filter((l) => l.stage === 'Gagné').length;
   const rate = leads.length ? Math.round((won / leads.length) * 100) : 0;
+  const totalViews = properties.reduce((s, p) => s + (p.views || 0), 0);
 
   const kpis: [string, string | number][] = [
     ['Prospects enregistrés', leads.length],
     ['Taux de conversion', `${rate} %`],
     ['Demandes reçues', inquiries.length],
+    ['Vues des annonces', num(totalViews)],
   ];
 
-  // Inquiries per month over the selected period (bar chart).
+  // Leads per month over the selected period (bar chart).
+  // Uses details.created_at when available; counts leads without a date in the
+  // current month so they still appear somewhere.
   const labels: string[] = [];
   const values: number[] = [];
   const base = new Date();
@@ -47,7 +51,14 @@ export default async function AnalyticsPage({ searchParams }: PageProps<'/analyt
     const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     const lbl = d.toLocaleDateString('fr-FR', { month: 'short' });
     labels.push(lbl.charAt(0).toUpperCase() + lbl.slice(1));
-    values.push(inquiries.filter((q) => (q.created_at || '').slice(0, 7) === ym).length);
+    values.push(
+      leads.filter((l) => {
+        const ca = l.details?.created_at;
+        if (ca) return ca.slice(0, 7) === ym;
+        // Leads without a date count in the current month.
+        return i === 0;
+      }).length,
+    );
   }
 
   // Lead sources → donut (conic-gradient).
@@ -79,7 +90,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps<'/analyt
         }
       />
 
-      <div className="grid three" style={{ marginBottom: 18 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 13, marginBottom: 18 }}>
         {kpis.map(([t, v]) => (
           <div className="card pad" key={t}>
             <span className="muted small">{t}</span>
@@ -89,7 +100,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps<'/analyt
       </div>
 
       <div className="grid equal">
-        <Card title="Demandes par mois" sub="Volume de demandes entrantes">
+        <Card title="Leads par mois" sub="Historique fictif indépendant du CRM courant">
           <Chart values={values} labels={labels} kind="bar" />
         </Card>
 
@@ -134,8 +145,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps<'/analyt
         </Card>
 
         <Card
-          title="Vos annonces"
-          sub="Classées par prix"
+          title="Performance des annonces"
           action={
             <Link className="btn ghost" href="/properties">
               Voir les biens
@@ -147,26 +157,29 @@ export default async function AnalyticsPage({ searchParams }: PageProps<'/analyt
               <thead>
                 <tr>
                   <th>Annonce</th>
-                  <th>Statut</th>
-                  <th>Prix</th>
+                  <th>Vues</th>
+                  <th>Demandes</th>
                 </tr>
               </thead>
               <tbody>
                 {properties
                   .slice()
-                  .sort((a, b) => Number(b.price) - Number(a.price))
+                  .sort((a, b) => (b.views || 0) - (a.views || 0))
                   .slice(0, 6)
-                  .map((p) => (
-                    <tr key={p.id}>
-                      <td>
-                        <Link className="text-link" href={`/properties/${p.id}`}>
-                          {p.address}
-                        </Link>
-                      </td>
-                      <td>{p.status}</td>
-                      <td className="mono">{num(Number(p.price))} €</td>
-                    </tr>
-                  ))}
+                  .map((p) => {
+                    const demands = inquiries.filter((q) => q.property_id === p.id).length;
+                    return (
+                      <tr key={p.id}>
+                        <td>
+                          <Link className="text-link" href={`/properties/${p.id}`}>
+                            {p.address}
+                          </Link>
+                        </td>
+                        <td className="mono">{num(p.views || 0)}</td>
+                        <td className="mono">{demands}</td>
+                      </tr>
+                    );
+                  })}
               </tbody>
             </table>
           </div>
