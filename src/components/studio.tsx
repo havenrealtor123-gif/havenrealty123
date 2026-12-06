@@ -52,7 +52,7 @@ export function StudioPanel({ context }: { context: AgentContext }) {
   useEffect(() => {
     try {
       sessionStorage.setItem(previewKey(token), JSON.stringify({ tenant: context.tenant, site: previewModel ?? draft }));
-      setURL(`/vitrine/${encodeURIComponent(context.tenant)}?r=${crypto.randomUUID()}`);
+      setURL(previewURL(context.tenant, token, view) + '&r=' + crypto.randomUUID());
     } catch { setMessage('L’aperçu dépasse l’espace de stockage disponible.'); }
   }, [draft, previewModel, context.tenant, token, view]);
 
