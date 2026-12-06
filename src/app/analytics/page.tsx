@@ -5,6 +5,7 @@ import { createClient } from '../../lib/supabase/server';
 import { AppShell } from '../../components/app-shell';
 import { getShellData } from '../../lib/ui/shell-data';
 import { PageHead, Card, Chart } from '../../lib/ui/primitives';
+import { Ico } from '../../lib/ui/icons';
 import { num } from '../../lib/ui/format';
 import { STAGES } from '../leads/constants';
 
@@ -79,14 +80,20 @@ export default async function AnalyticsPage({ searchParams }: PageProps<'/analyt
         title="Analytics"
         desc="Mesurez votre performance commerciale et celle de vos annonces."
         actions={
-          <div className="seg">
-            <a className={`btn ${period === 6 ? 'active' : ''}`} href="/analytics?period=6">
-              6 mois
+          <>
+            <div className="seg">
+              <a className={`btn ${period === 6 ? 'active' : ''}`} href="/analytics?period=6">
+                6 mois
+              </a>
+              <a className={`btn ${period === 3 ? 'active' : ''}`} href="/analytics?period=3">
+                3 mois
+              </a>
+            </div>
+            <a className="btn primary" href="/analytics/export">
+              <Ico name="download" sm />
+              Exporter les indicateurs
             </a>
-            <a className={`btn ${period === 3 ? 'active' : ''}`} href="/analytics?period=3">
-              3 mois
-            </a>
-          </div>
+          </>
         }
       />
 
