@@ -11,10 +11,19 @@ import { removeMember, setMemberRole } from './members-actions';
 import { AddMemberForm } from './add-member-form';
 import { ChangePasswordForm } from './change-password-form';
 import { JurisdictionForm, type JurisdictionValues } from './jurisdiction-form';
+import { ProfileForm, type ProfileValues } from './profile-form';
+import { BrandForm, type BrandValues } from './brand-form';
+import { NotificationsForm, type NotifValues } from './notifications-form';
 
 export const metadata: Metadata = { title: 'Paramètres — Haven' };
 
 const ROLE_LABEL: Record<string, string> = { owner: 'Propriétaire', editor: 'Éditeur', viewer: 'Lecteur' };
+
+function planLabel(plan: string) {
+  if (plan === 'Professional' || plan === 'professional') return 'Premium';
+  if (plan === 'Enterprise' || plan === 'enterprise') return 'Enterprise';
+  return 'Starter';
+}
 
 export default async function AccountPage() {
   const shell = await getShellData();
@@ -23,12 +32,38 @@ export default async function AccountPage() {
 
   const supabase = await createClient();
 
-  // Agent location profile (RLS self-only).
   const { data: profileData } = await supabase
     .from('agent_profiles')
-    .select('country, region, city, county, activity_zone, currency, language, tax_system, local_rules, licenses')
+    .select('*')
     .eq('user_id', user.id)
     .maybeSingle();
+
+  const profile = profileData ?? {};
+
+  const profileValues: ProfileValues = {
+    display_name: profile.display_name || shell.displayName,
+    email: user.email ?? '',
+    phone: profile.phone || '',
+    company_name: profile.company_name || shell.company,
+    city: profile.city || '',
+    license: profile.license || '',
+  };
+
+  const brandValues: BrandValues = {
+    accent: profile.accent || '#3568e8',
+    theme: profile.theme || 'light',
+    logo_url: profile.logo_url || '',
+  };
+
+  const notifValues: NotifValues = {
+    notif_leads: profile.notif_leads ?? true,
+    notif_events: profile.notif_events ?? true,
+    notif_tasks: profile.notif_tasks ?? true,
+    notif_digest: profile.notif_digest ?? false,
+    accent: brandValues.accent,
+    theme: brandValues.theme,
+  };
+
   const jurisdiction: JurisdictionValues = {
     country: '',
     region: '',
@@ -55,37 +90,74 @@ export default async function AccountPage() {
     members = (memberData ?? []) as Member[];
   }
 
+  const currentPlan = owned?.tenants?.plan || 'Starter';
+
   return (
     <AppShell active="settings" displayName={shell.displayName} company={shell.company} pendingTasks={shell.pendingTasks}>
       <PageHead title="Paramètres" desc="Personnalisez votre espace de travail et vos préférences." />
 
       <div className="grid two">
+        {/* ── Left column ── */}
         <div className="stack">
-          <Card title="Profil agent" sub="Compte personnel">
-            <div className="profile-top" style={{ marginBottom: 6 }}>
-              <Avatar name={shell.displayName} big />
-              <div className="grow">
-                <h2 style={{ margin: 0 }}>{shell.displayName}</h2>
-                <p className="small muted" style={{ margin: 0 }}>
-                  {user.email}
-                </p>
-              </div>
-            </div>
-          </Card>
+          <ProfileForm values={profileValues} />
+
+          <BrandForm values={brandValues} />
 
           <Card
             title="Localisation professionnelle"
-            sub="Utilisée par l’assistant IA pour adapter ses réponses juridiques, fiscales et ses simulations."
+            sub="Utilisée par l'assistant IA pour adapter ses réponses juridiques, fiscales et ses simulations."
           >
             <JurisdictionForm values={jurisdiction} />
           </Card>
-
-          <Card title="Mot de passe">
-            <ChangePasswordForm />
-          </Card>
         </div>
 
+        {/* ── Right column ── */}
         <div className="stack" style={{ alignContent: 'start' }}>
+          <Card title="Notifications" sub="Préférences locales, aucun envoi réel">
+            <NotificationsForm values={notifValues} />
+          </Card>
+
+          <Card title="Abonnement">
+            <div className="notice">
+              <Ico name="shield" sm /> Plan {planLabel(currentPlan)} · Démonstration
+            </div>
+            <div style={{ fontSize: 27, fontWeight: 720, margin: '12px 0' }}>
+              {currentPlan === 'Enterprise' ? '$99' : currentPlan === 'Professional' ? '$59' : '$29'}{' '}
+              <span className="small muted">/ mois · tarif fictif</span>
+            </div>
+            <p className="small muted" style={{ marginBottom: 13 }}>
+              La facturation n&apos;est pas connectée.
+            </p>
+            <button type="button" className="btn ghost block">
+              <Ico name="settings" sm /> Gérer mon abonnement
+            </button>
+          </Card>
+
+          <Card title="Sécurité du compte">
+            <div className="list-row">
+              <span className="kpi-icon">
+                <Ico name="lock" sm />
+              </span>
+              <div className="grow">
+                <strong>Mot de passe</strong>
+                <p className="small muted" style={{ margin: 0 }}>
+                  Identifiant local configuré
+                </p>
+              </div>
+            </div>
+            <div style={{ padding: '12px 0' }}>
+              <ChangePasswordForm />
+            </div>
+            <p className="small muted" style={{ margin: '10px 0' }}>
+              Session locale de démonstration, sans authentification serveur.
+            </p>
+            <form action={signout}>
+              <button type="submit" className="btn danger block">
+                <Ico name="logout" sm /> Se déconnecter
+              </button>
+            </form>
+          </Card>
+
           <Card title="Mes espaces">
             {tenants.length === 0 ? (
               <p className="muted">Aucun espace associé à ce compte.</p>
@@ -144,18 +216,6 @@ export default async function AccountPage() {
               </div>
             </Card>
           ) : null}
-
-          <Card title="Session">
-            <p className="muted small" style={{ marginTop: 0 }}>
-              Déconnectez-vous de votre espace Haven sur cet appareil.
-            </p>
-            <form action={signout}>
-              <button type="submit" className="btn danger block">
-                <Ico name="logout" />
-                Se déconnecter
-              </button>
-            </form>
-          </Card>
         </div>
       </div>
     </AppShell>
