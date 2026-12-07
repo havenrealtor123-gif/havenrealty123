@@ -67,6 +67,11 @@ export function applyPresentation(site: SiteConfig, context: { tenant: string; r
     root.style.setProperty('--haven-font', design.font);
     root.style.setProperty('--haven-radius', `${design.radius}px`);
     root.dataset.havenHeroAlign = design.heroAlign;
+    if (design.customCss) {
+      const style = document.createElement('style');
+      style.textContent = design.customCss;
+      document.head.append(style);
+    }
   }
   for (const [key, color] of [['--hw-gold', site.accent === '#3568e8' ? '' : site.accent], ['--haven-background', site.background], ['--haven-foreground', site.foreground]]) {
     if (/^#[0-9a-f]{6}$/i.test(color)) root.style.setProperty(key, color);
@@ -91,8 +96,8 @@ export function applyPresentation(site: SiteConfig, context: { tenant: string; r
       if (description) description.textContent = copy[1];
     }
     if (hero && site.version.layout === 'modern') hero.querySelector('.hw-hero-content')?.append(search(context.link('properties'), context.tenant));
-    const image = mediaURL(site.heroImage);
-    const video = mediaURL(site.heroVideo);
+    const image = mediaURL(site.heroImage || design?.heroPosterUrl || '');
+    const video = mediaURL(site.heroVideo || design?.heroVideoUrl || '');
     const media = hero?.querySelector<HTMLVideoElement>('video');
     if (hero && media && (image || video)) {
       if (video) {
@@ -106,6 +111,16 @@ export function applyPresentation(site: SiteConfig, context: { tenant: string; r
       }
       hero.querySelector('.hw-hero-caption')?.remove();
     }
+  }
+
+  const pageCopy = design?.pages?.[context.route];
+  if (pageCopy && (pageCopy.title || pageCopy.intro)) {
+    const section = document.createElement('section');
+    section.className = 'hw-section hw-wrap';
+    const title = document.createElement('h1'); title.textContent = pageCopy.title;
+    const intro = document.createElement('p'); intro.textContent = pageCopy.intro;
+    section.append(title, intro);
+    main.prepend(section);
   }
 
   if (site.navigation.length) {

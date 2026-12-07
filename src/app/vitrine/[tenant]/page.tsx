@@ -779,6 +779,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     ? await versionQuery.eq('version', siteVersion.template_version).maybeSingle()
     : await versionQuery.eq('status', 'published').order('version', { ascending: false }).limit(1).maybeSingle();
   const design = templateVersion?.design as import('../../../lib/templates/package').TemplateDesign | undefined;
+  const pageCopy = design?.pages?.[view];
   const hex = (v: string) => /^#[0-9a-f]{6}$/i.test(v);
   const accent = hex(meta.accent) && meta.accent.toLowerCase() !== '#3568e8' ? meta.accent : '';
   const styleVars: Record<string, string> = {};
@@ -807,7 +808,9 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     try { const url = new URL(p); if (url.protocol === 'https:' && !url.username && !url.password) return url.href; } catch { /* Storage path. */ }
     return (await admin.storage.from(BUCKET).createSignedUrl(p, 3600)).data?.signedUrl ?? '';
   };
-  const [logoUrl, heroImageUrl, heroVideoUrl] = await Promise.all([sign(meta.logo), sign(meta.heroImage), sign(meta.heroVideo)]);
+  const [logoUrl, uploadedHeroImageUrl, uploadedHeroVideoUrl] = await Promise.all([sign(meta.logo), sign(meta.heroImage), sign(meta.heroVideo)]);
+  const heroImageUrl = uploadedHeroImageUrl || design?.heroPosterUrl || '';
+  const heroVideoUrl = uploadedHeroVideoUrl || design?.heroVideoUrl || '';
   let body: React.ReactNode;
 
   if (view === 'detail') {
@@ -1270,7 +1273,8 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
       <script dangerouslySetInnerHTML={{ __html: "document.body.classList.add('hw-site')" }} />
       <div id="app" data-haven-layout={layout} data-haven-hero-align={design?.heroAlign} style={appStyle}>
         <Header tenant={tenant} title={title} meta={meta} logo={logoUrl} />
-        <main id="hw-main">{body}</main>
+        {design?.customCss && <style>{design.customCss}</style>}
+        <main id="hw-main">{pageCopy && (pageCopy.title || pageCopy.intro) && <section className="hw-section hw-wrap"><h1>{pageCopy.title}</h1><p>{pageCopy.intro}</p></section>}{body}</main>
         <Footer meta={meta} tenant={tenant} city={heroCity} logo={logoUrl} />
       </div>
     </>

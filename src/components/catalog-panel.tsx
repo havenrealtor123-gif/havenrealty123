@@ -127,9 +127,9 @@ export function CatalogPanel(_props: { context: AdminContext }) {
     </form>
     <form className="card pad" onSubmit={importTemplate} style={{ margin: '20px 0' }}>
       <h2>Importer un modèle HAVEN</h2>
-      <p className="small muted">Téléchargez un modèle ci-dessous, ouvrez le fichier HTML sur votre ordinateur, modifiez son design et enregistrez-le. L’import crée un brouillon à vérifier avant publication.</p>
+      <p className="small muted">Téléchargez le ZIP complet, décompressez-le et lancez-le avec un serveur local. Modifiez haven-template.json, pages.json, assets/website/custom.css ou les médias, puis recompressez le contenu du dossier. L’import crée un brouillon à vérifier avant publication.</p>
       <div className="haven-fields">
-        <label>Fichier HTML HAVEN<input type="file" accept=".html,text/html" required onChange={event => setImportFile(event.target.files?.[0] ?? null)} /></label>
+        <label>Archive ZIP HAVEN<input type="file" accept=".zip,application/zip,.html,text/html" required onChange={event => setImportFile(event.target.files?.[0] ?? null)} /></label>
         <label>Action<select value={importMode} onChange={event => setImportMode(event.target.value as 'new' | 'version')}><option value="new">Ajouter un nouveau modèle</option><option value="version">Nouvelle version d’un modèle existant</option></select></label>
         {importMode === 'version' && <label>Modèle à faire évoluer<select required value={importTarget} onChange={event => setImportTarget(event.target.value)}><option value="">Choisir un modèle</option>{models.map(model => <option value={model.id} key={model.id}>{model.name}</option>)}</select></label>}
       </div>

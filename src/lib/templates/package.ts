@@ -2,6 +2,11 @@
   accent: string; background: string; foreground: string; surface: string;
   font: 'Georgia' | 'Arial' | 'Trebuchet MS' | 'Times New Roman' | 'Verdana';
   radius: number; heroAlign: 'left' | 'center';
+  customCss?: string;
+  pages?: Record<string, { title: string; intro: string }>;
+  archivePath?: string;
+  heroVideoUrl?: string;
+  heroPosterUrl?: string;
 };
 
 export type TemplatePackage = {
