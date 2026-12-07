@@ -60,6 +60,17 @@ export function CatalogPanel(_props: { context: AdminContext }) {
     }
   }
 
+  async function removeModel(model: Model) {
+    if (!window.confirm(`Supprimer définitivement ${model.name} et toutes ses versions ? Cette action est irréversible. Les modèles utilisés par un site ou une révision ne peuvent pas être supprimés.`)) return;
+    try {
+      await callMutate('template.delete', { template_id: model.id });
+      await reload();
+      if (id === model.id) setId('');
+      if (importTarget === model.id) setImportTarget('');
+      setMessage(`Modèle ${model.name} supprimé.`);
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Suppression impossible.'); }
+  }
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     const model = models.find((item) => item.id === id);
@@ -129,7 +140,7 @@ export function CatalogPanel(_props: { context: AdminContext }) {
         <ul>{[...model.versions].reverse().map(version => <li key={version.number}>v{version.number} · {version.layout} · {version.minimum} · {version.status} · {version.usedBy.length} site(s)
           <div className="haven-actions"><a className="btn" href={`/api/admin/templates/package?id=${encodeURIComponent(model.id)}&version=${version.number}`}>Télécharger v{version.number}</a>{version.status !== 'Publié' && <button className="btn primary" onClick={() => act('template.publish', { template_id: model.id, version: version.number }, 'Version publiée.')}>Publier v{version.number}</button>}
             {version.status !== 'Archivé' && <button className="btn" onClick={() => act('template.archive', { template_id: model.id, version: version.number }, 'Version archivée.')}>Archiver v{version.number}</button>}</div>
-        </li>)}</ul></article>)}
+        </li>)}</ul><button className="btn" type="button" onClick={() => void removeModel(model)}>Supprimer le modèle</button></article>)}
     </div>
   </section>;
 }

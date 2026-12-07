@@ -318,6 +318,17 @@ export async function POST(request: Request) {
         await audit('Modèle · ' + (status === 'published' ? 'Publié' : 'Archivé'), template_id + ' v' + version);
         return Response.json({ ok: true });
       }
+      case 'template.delete': {
+        assertRole(isSuper(role));
+        const template_id = str(p.template_id);
+        if (!template_id || !SLUG.test(template_id)) throw new AdminError(400, 'Identifiant de modèle invalide.');
+        const result = await db.rpc('haven_delete_template', { model: template_id, actor_id: caller.userId });
+        if (result.error) {
+          const blocked = result.error.code === '23503';
+          throw new AdminError(blocked ? 409 : 400, result.error.message);
+        }
+        return Response.json({ ok: true });
+      }
 
       default:
         throw new AdminError(400, 'Action inconnue : ' + type);
