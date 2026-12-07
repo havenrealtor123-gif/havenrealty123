@@ -100,7 +100,9 @@ export function StudioPanel({ context }: { context: AgentContext }) {
       return <article className="card pad" key={model.id}><h3>{model.name}</h3><p>{model.description}</p><p>{version.minimum} · v{version.number}</p>
         <div className="haven-actions"><button className="btn" onClick={() => setPreviewModel(variant)}>Prévisualiser {model.name}</button>
           <button className="btn primary" disabled={!allowed} aria-pressed={draft.model === model.id && draft.version.number === version.number}
-            onClick={() => { setPreviewModel(null); setDraft(variant); }}>Choisir {model.name}</button></div></article>;
+            aria-describedby={!allowed ? `model-plan-${model.id}` : undefined}
+            onClick={() => { setPreviewModel(null); setDraft(variant); }}>Choisir {model.name}</button></div>
+        {!allowed && <p id={`model-plan-${model.id}`} className="small muted">Réservé à l’offre {version.minimum}. Votre offre actuelle est {context.plan}. Vous pouvez prévisualiser ce modèle avant de changer d’offre.</p>}</article>;
     })}</div>}
     {tab === 'Identité et SEO' && <div className="haven-fields">
       {Object.entries(identity).map(([field, label]) => {
