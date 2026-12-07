@@ -58,12 +58,22 @@ export function applyPresentation(site: SiteConfig, context: { tenant: string; r
   if (!root || !main) return;
 
   root.dataset.havenLayout = site.version.layout;
+  const design = site.version.design;
+  if (design) {
+    root.style.setProperty('--hw-gold', design.accent);
+    root.style.setProperty('--haven-background', design.background);
+    root.style.setProperty('--haven-foreground', design.foreground);
+    root.style.setProperty('--hw-cream', design.surface);
+    root.style.setProperty('--haven-font', design.font);
+    root.style.setProperty('--haven-radius', `${design.radius}px`);
+    root.dataset.havenHeroAlign = design.heroAlign;
+  }
   for (const [key, color] of [['--hw-gold', site.accent === '#3568e8' ? '' : site.accent], ['--haven-background', site.background], ['--haven-foreground', site.foreground]]) {
     if (/^#[0-9a-f]{6}$/i.test(color)) root.style.setProperty(key, color);
-    else root.style.removeProperty(key);
+    else if (!design) root.style.removeProperty(key);
   }
   if (fonts.some(font => font === site.font)) root.style.setProperty('--haven-font', site.font);
-  else root.style.removeProperty('--haven-font');
+  else if (!design) root.style.removeProperty('--haven-font');
 
   if (context.route === 'home') {
     const blocks = new Map(sections.map((key, index) => [key, main.children.item(index + 1)]));

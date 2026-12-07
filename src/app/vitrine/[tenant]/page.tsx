@@ -771,9 +771,23 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
   }
 
   const layout = LAYOUTS.has(meta.layout) ? meta.layout : 'prestige';
+  const admin = createAdminClient();
+  const { data: siteVersion } = await admin.from('sites').select('template_id,template_version').eq('tenant_id', tenant).maybeSingle();
+  const templateId = siteVersion?.template_id ?? layout;
+  const versionQuery = admin.from('template_versions').select('design').eq('template_id', templateId);
+  const { data: templateVersion } = siteVersion?.template_version
+    ? await versionQuery.eq('version', siteVersion.template_version).maybeSingle()
+    : await versionQuery.eq('status', 'published').order('version', { ascending: false }).limit(1).maybeSingle();
+  const design = templateVersion?.design as import('../../../lib/templates/package').TemplateDesign | undefined;
   const hex = (v: string) => /^#[0-9a-f]{6}$/i.test(v);
   const accent = hex(meta.accent) && meta.accent.toLowerCase() !== '#3568e8' ? meta.accent : '';
   const styleVars: Record<string, string> = {};
+  if (design && hex(design.accent)) styleVars['--hw-gold'] = design.accent;
+  if (design && hex(design.background)) styleVars['--haven-background'] = design.background;
+  if (design && hex(design.foreground)) styleVars['--haven-foreground'] = design.foreground;
+  if (design && hex(design.surface)) styleVars['--hw-cream'] = design.surface;
+  if (design?.font) styleVars['--haven-font'] = design.font;
+  if (design?.radius !== undefined) styleVars['--haven-radius'] = `${design.radius}px`;
   if (accent) styleVars['--hw-gold'] = accent;
   if (hex(meta.background)) styleVars['--haven-background'] = meta.background;
   if (hex(meta.foreground)) styleVars['--haven-foreground'] = meta.foreground;
@@ -788,7 +802,6 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
   const heroCity = cities[0] ?? '';
   const preselect = allProps.find((p) => p.id === bien)?.id ?? '';
 
-  const admin = createAdminClient();
   const sign = async (p: string) => {
     if (!p) return '';
     try { const url = new URL(p); if (url.protocol === 'https:' && !url.username && !url.password) return url.href; } catch { /* Storage path. */ }
@@ -1255,7 +1268,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
         {'.hw-site .hw-field{border:1px solid var(--hw-line);background:#fff;color:#202832;padding:11px 10px;font:inherit;font-size:14px;width:100%;border-radius:0}'}
       </style>
       <script dangerouslySetInnerHTML={{ __html: "document.body.classList.add('hw-site')" }} />
-      <div id="app" data-haven-layout={layout} style={appStyle}>
+      <div id="app" data-haven-layout={layout} data-haven-hero-align={design?.heroAlign} style={appStyle}>
         <Header tenant={tenant} title={title} meta={meta} logo={logoUrl} />
         <main id="hw-main">{body}</main>
         <Footer meta={meta} tenant={tenant} city={heroCity} logo={logoUrl} />

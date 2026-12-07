@@ -28,13 +28,13 @@ export async function GET() {
     if (!ctx) return Response.json({ error: 'Accès refusé.' }, { status: 403 });
     const [models, versions, site, revisions] = await Promise.all([
       ctx.userDb.from('templates').select('id,name,description'),
-      ctx.userDb.from('template_versions').select('template_id,version,renderer,minimum_plan,section_order,status,created_at').eq('status', 'published'),
+      ctx.userDb.from('template_versions').select('template_id,version,renderer,minimum_plan,section_order,design,status,created_at').eq('status', 'published'),
       ctx.userDb.from('sites').select('draft,published,template_id,template_version').eq('tenant_id', ctx.tenantId).maybeSingle(),
       ctx.userDb.from('site_revisions').select('id,content,created_at,template_id,template_version').eq('tenant_id', ctx.tenantId).order('id', { ascending: false }).limit(20),
     ]);
     for (const result of [models, versions, site, revisions]) if (result.error) throw result.error;
     return Response.json({
-      models: (models.data ?? []).map((model) => ({ ...model, versions: (versions.data ?? []).filter((v) => v.template_id === model.id).map((v) => ({ number: v.version, layout: v.renderer, minimum: v.minimum_plan, order: v.section_order, status: 'Publié', date: v.created_at })) })).filter((model) => model.versions.length),
+      models: (models.data ?? []).map((model) => ({ ...model, versions: (versions.data ?? []).filter((v) => v.template_id === model.id).map((v) => ({ number: v.version, layout: v.renderer, minimum: v.minimum_plan, order: v.section_order, design: v.design, status: 'Publié', date: v.created_at })) })).filter((model) => model.versions.length),
       draft: site.data?.draft && Object.keys(site.data.draft).length ? site.data.draft : null,
       published: site.data?.published && Object.keys(site.data.published).length ? site.data.published : null,
       history: (revisions.data ?? []).map((r) => ({ id: String(r.id), date: r.created_at, site: r.content })),
@@ -55,11 +55,11 @@ export async function POST(request: Request) {
     const model = String(body.draft.model ?? '');
     const version = Number((body.draft.version as { number?: number } | undefined)?.number);
     if (!model || !Number.isInteger(version) || version < 1) throw new Error('Version de modèle invalide.');
-    const { data: template, error: templateError } = await ctx.admin.from('template_versions').select('renderer,minimum_plan,section_order,status').eq('template_id', model).eq('version', version).maybeSingle();
+    const { data: template, error: templateError } = await ctx.admin.from('template_versions').select('renderer,minimum_plan,section_order,design,status').eq('template_id', model).eq('version', version).maybeSingle();
     if (templateError) throw templateError;
     if (!template || !isLayout(template.renderer)) throw new Error('Version de modèle introuvable.');
     if (body.action === 'publish' && (template.status !== 'published' || plans.indexOf(ctx.plan as typeof plans[number]) < plans.indexOf(template.minimum_plan))) throw new Error('Ce modèle n’est pas publié ou n’est pas disponible pour votre offre.');
-    const safeDraft = { ...body.draft, model, version: { number: version, layout: template.renderer, minimum: template.minimum_plan, order: template.section_order, status: template.status === 'published' ? 'Publié' : 'Archivé' } };
+    const safeDraft = { ...body.draft, model, version: { number: version, layout: template.renderer, minimum: template.minimum_plan, order: template.section_order, design: template.design, status: template.status === 'published' ? 'Publié' : 'Archivé' } };
     const { data: existing, error: siteError } = await ctx.admin.from('sites').select('draft,template_id,template_version').eq('tenant_id', ctx.tenantId).maybeSingle();
     if (siteError) throw siteError;
     if (!existing) {

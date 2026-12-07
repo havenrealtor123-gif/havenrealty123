@@ -29,6 +29,10 @@ export function CatalogPanel(_props: { context: AdminContext }) {
   const [minimum, setMinimum] = useState<Plan>('Standard');
   const [order, setOrder] = useState<Section[]>([]);
   const [message, setMessage] = useState('');
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importMode, setImportMode] = useState<'new' | 'version'>('new');
+  const [importTarget, setImportTarget] = useState('');
+  const [importing, setImporting] = useState(false);
 
   const reload = useCallback(async () => {
     try {
@@ -70,6 +74,26 @@ export function CatalogPanel(_props: { context: AdminContext }) {
     setOrder([]);
   }
 
+  async function importTemplate(event: React.FormEvent) {
+    event.preventDefault();
+    if (!importFile) return;
+    setImporting(true);
+    try {
+      const form = new FormData();
+      form.set('file', importFile);
+      form.set('mode', importMode);
+      form.set('target', importTarget);
+      const response = await fetch('/api/admin/templates/package', { method: 'POST', body: form });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Import impossible.');
+      await reload();
+      setMessage(result.message);
+      setImportFile(null);
+      (event.target as HTMLFormElement).reset();
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Import impossible.'); }
+    finally { setImporting(false); }
+  }
+
   if (loading) {
     return <section className="card pad haven-studio"><h1>Modèles de sites web</h1><p role="status">Chargement…</p></section>;
   }
@@ -90,10 +114,20 @@ export function CatalogPanel(_props: { context: AdminContext }) {
       <div className="haven-actions">{order.map(item => <button key={item} type="button" className="btn" onClick={() => setOrder(order.filter(section => section !== item))}>{item} ×</button>)}</div>
       <button className="btn primary">Créer le brouillon</button>
     </form>
+    <form className="card pad" onSubmit={importTemplate} style={{ margin: '20px 0' }}>
+      <h2>Importer un modèle HAVEN</h2>
+      <p className="small muted">Téléchargez un modèle ci-dessous, ouvrez le fichier HTML sur votre ordinateur, modifiez son design et enregistrez-le. L’import crée un brouillon à vérifier avant publication.</p>
+      <div className="haven-fields">
+        <label>Fichier HTML HAVEN<input type="file" accept=".html,text/html" required onChange={event => setImportFile(event.target.files?.[0] ?? null)} /></label>
+        <label>Action<select value={importMode} onChange={event => setImportMode(event.target.value as 'new' | 'version')}><option value="new">Ajouter un nouveau modèle</option><option value="version">Nouvelle version d’un modèle existant</option></select></label>
+        {importMode === 'version' && <label>Modèle à faire évoluer<select required value={importTarget} onChange={event => setImportTarget(event.target.value)}><option value="">Choisir un modèle</option>{models.map(model => <option value={model.id} key={model.id}>{model.name}</option>)}</select></label>}
+      </div>
+      <button className="btn primary" disabled={importing || !importFile}>{importing ? 'Import en cours…' : 'Importer le modèle'}</button>
+    </form>
     <div className="haven-catalog">{models.map(model =>
       <article className="card pad" key={model.id}><h2>{model.name}</h2><p>{model.description}</p><p>{model.usedBy.length} site(s) · {model.usedBy.join(', ')}</p>
         <ul>{[...model.versions].reverse().map(version => <li key={version.number}>v{version.number} · {version.layout} · {version.minimum} · {version.status} · {version.usedBy.length} site(s)
-          <div className="haven-actions">{version.status !== 'Publié' && <button className="btn primary" onClick={() => act('template.publish', { template_id: model.id, version: version.number }, 'Version publiée.')}>Publier v{version.number}</button>}
+          <div className="haven-actions"><a className="btn" href={`/api/admin/templates/package?id=${encodeURIComponent(model.id)}&version=${version.number}`}>Télécharger v{version.number}</a>{version.status !== 'Publié' && <button className="btn primary" onClick={() => act('template.publish', { template_id: model.id, version: version.number }, 'Version publiée.')}>Publier v{version.number}</button>}
             {version.status !== 'Archivé' && <button className="btn" onClick={() => act('template.archive', { template_id: model.id, version: version.number }, 'Version archivée.')}>Archiver v{version.number}</button>}</div>
         </li>)}</ul></article>)}
     </div>

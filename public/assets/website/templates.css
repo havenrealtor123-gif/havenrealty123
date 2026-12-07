@@ -1,5 +1,10 @@
 .hw-site #app[data-haven-layout] { background:var(--haven-background, #fff); color:var(--haven-foreground, var(--hw-ink)); }
 .hw-site #app[data-haven-layout] :is(h1,h2,h3,h4) { font-family:var(--haven-font, inherit); }
+.hw-site #app[data-haven-layout] :is(.hw-card,.hw-service,.hw-btn,.hw-filter,.hw-newsletter) { border-radius:var(--haven-radius, inherit); }
+.hw-site #app[data-haven-hero-align="left"] .hw-hero-content { text-align:left; margin-left:6%; margin-right:auto; }
+.hw-site #app[data-haven-hero-align="left"] .hw-hero-actions { justify-content:flex-start; }
+.hw-site #app[data-haven-hero-align="center"] .hw-hero-content { text-align:center; margin-inline:auto; }
+.hw-site #app[data-haven-hero-align="center"] .hw-hero-actions { justify-content:center; }
 .hw-site .haven-hero-image { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
 .hw-site .haven-hero-search { display:flex; background:#fff; color:#192939; gap:.5rem; border-radius:12px; padding:.45rem; margin-top:1.2rem; max-width:32rem; }
 .hw-site .haven-hero-search input { min-width:0; flex:1; border:0; padding:.5rem; color:inherit; }

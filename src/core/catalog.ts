@@ -14,6 +14,7 @@ export interface Version {
   minimum: Plan;
   status: Status;
   date: string;
+  design?: import('../lib/templates/package').TemplateDesign;
 }
 
 export interface Model {
