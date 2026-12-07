@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { layouts, plans, sections, type Layout, type Plan, type Section } from '../core/catalog';
 import type { AdminContext } from '../core/demo';
 
-type Version = { number: number; layout: Layout; order: Section[]; minimum: Plan; status: string; date: string };
+type Version = { number: number; layout: Layout; order: Section[]; minimum: Plan; status: string; date: string; usedBy: string[] };
 type Model = { id: string; name: string; description: string; versions: Version[]; usedBy: string[] };
 
 async function callMutate(type: string, payload: Record<string, unknown>) {
@@ -92,7 +92,7 @@ export function CatalogPanel(_props: { context: AdminContext }) {
     </form>
     <div className="haven-catalog">{models.map(model =>
       <article className="card pad" key={model.id}><h2>{model.name}</h2><p>{model.description}</p><p>{model.usedBy.length} site(s) · {model.usedBy.join(', ')}</p>
-        <ul>{[...model.versions].reverse().map(version => <li key={version.number}>v{version.number} · {version.layout} · {version.minimum} · {version.status}
+        <ul>{[...model.versions].reverse().map(version => <li key={version.number}>v{version.number} · {version.layout} · {version.minimum} · {version.status} · {version.usedBy.length} site(s)
           <div className="haven-actions">{version.status !== 'Publié' && <button className="btn primary" onClick={() => act('template.publish', { template_id: model.id, version: version.number }, 'Version publiée.')}>Publier v{version.number}</button>}
             {version.status !== 'Archivé' && <button className="btn" onClick={() => act('template.archive', { template_id: model.id, version: version.number }, 'Version archivée.')}>Archiver v{version.number}</button>}</div>
         </li>)}</ul></article>)}

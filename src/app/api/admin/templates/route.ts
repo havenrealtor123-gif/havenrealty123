@@ -19,8 +19,8 @@ export async function GET() {
     const [tpl, ver, sites, tenants] = await Promise.all([
       db.from('templates').select('id,name,description'),
       db.from('template_versions').select('template_id,version,renderer,minimum_plan,section_order,status,created_at'),
-      db.from('sites').select('tenant_id,template_id'),
-      db.from('tenants').select('id,company,name'),
+      db.from('sites').select('tenant_id,template_id,template_version'),
+      db.from('tenants').select('id,company,name,website'),
     ]);
     const err = [tpl, ver, sites, tenants].find((r) => r.error);
     if (err?.error) throw new Error(err.error.message);
@@ -33,8 +33,16 @@ export async function GET() {
       list.push(label.get(s.tenant_id) ?? '—');
       usedBy.set(s.template_id, list);
     }
+    for (const tenant of tenants.data ?? []) {
+      if ((sites.data ?? []).some((site) => site.tenant_id === tenant.id && site.template_id)) continue;
+      const website = tenant.website as { templateId?: string } | null;
+      if (!website?.templateId) continue;
+      const list = usedBy.get(website.templateId) ?? [];
+      list.push(label.get(tenant.id) ?? '—');
+      usedBy.set(website.templateId, list);
+    }
 
-    const versionsByTemplate = new Map<string, { number: number; layout: string; order: string[]; minimum: string; status: string; date: string }[]>();
+    const versionsByTemplate = new Map<string, { number: number; layout: string; order: string[]; minimum: string; status: string; date: string; usedBy: string[] }[]>();
     for (const v of ver.data ?? []) {
       const list = versionsByTemplate.get(v.template_id) ?? [];
       list.push({
@@ -44,6 +52,7 @@ export async function GET() {
         minimum: v.minimum_plan,
         status: STATUS_FR[v.status] ?? v.status,
         date: v.created_at,
+        usedBy: (sites.data ?? []).filter((site) => site.template_id === v.template_id && site.template_version === v.version).map((site) => label.get(site.tenant_id) ?? '—'),
       });
       versionsByTemplate.set(v.template_id, list);
     }

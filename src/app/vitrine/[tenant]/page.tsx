@@ -789,7 +789,11 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
   const preselect = allProps.find((p) => p.id === bien)?.id ?? '';
 
   const admin = createAdminClient();
-  const sign = async (p: string) => (p ? (await admin.storage.from(BUCKET).createSignedUrl(p, 3600)).data?.signedUrl ?? '' : '');
+  const sign = async (p: string) => {
+    if (!p) return '';
+    try { const url = new URL(p); if (url.protocol === 'https:' && !url.username && !url.password) return url.href; } catch { /* Storage path. */ }
+    return (await admin.storage.from(BUCKET).createSignedUrl(p, 3600)).data?.signedUrl ?? '';
+  };
   const [logoUrl, heroImageUrl, heroVideoUrl] = await Promise.all([sign(meta.logo), sign(meta.heroImage), sign(meta.heroVideo)]);
   let body: React.ReactNode;
 

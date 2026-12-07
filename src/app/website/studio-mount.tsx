@@ -6,9 +6,8 @@ import { plans, type Plan } from '../../core/catalog';
 import type { WebsiteConfig } from './constants';
 
 /**
- * Studio tab: reuses the prototype's site builder (StudioPanel). It is a local
- * simulation — drafts and previews live in the browser (localStorage) and the
- * preview loads /public-preview.html, exactly as in the prototype.
+ * Studio tab: catalogue and drafts are stored in Supabase. The iframe preview
+ * remains isolated in the current browser until the agent publishes.
  */
 export function StudioMount({
   tenant,
@@ -29,6 +28,15 @@ export function StudioMount({
       tagline: config.tagline,
       bio: config.bio,
       accent: config.accent,
+      layout: config.layout,
+      templateId: config.templateId,
+      logo: config.logo,
+      heroImage: config.heroImage,
+      heroVideo: config.heroVideo,
+      background: config.background,
+      foreground: config.foreground,
+      font: config.font,
+      sections: config.sections,
       seoTitle: config.seoTitle,
       seoDescription: config.seoDescription,
     },
@@ -38,22 +46,7 @@ export function StudioMount({
   return (
     <>
       <link rel="stylesheet" href="/assets/css/studio.css" precedence="haven-studio" />
-      <StudioMountNote />
       <StudioPanel context={context} />
     </>
-  );
-}
-
-function StudioMountNote() {
-  return (
-    <div className="notice v3-domain-notice" style={{ marginBottom: 14 }}>
-      <div>
-        <strong>Studio en simulation locale</strong>
-        <p className="small">
-          Les brouillons et aperçus sont enregistrés dans ce navigateur. La publication reliera ce studio à votre vitrine
-          dans la version serveur.
-        </p>
-      </div>
-    </div>
   );
 }

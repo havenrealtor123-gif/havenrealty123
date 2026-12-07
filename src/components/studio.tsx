@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { available, eligible } from '../core/catalog';
-import { createDraft, editorialViews, fonts, getCatalog, getStudio, mediaURL, previewURL, studioKey, views, type AgentContext, type EditorialView, type Entry, type SiteConfig, type View } from '../core/demo';
+import { available, eligible, type Model } from '../core/catalog';
+import { createDraft, editorialViews, fonts, mediaURL, previewURL, views, type AgentContext, type EditorialView, type Entry, type SiteConfig, type View } from '../core/demo';
 import { previewKey } from '../core/public-site';
 
 const settings = {
@@ -13,8 +13,11 @@ const devices = { Bureau: 1280, Tablette: 768, Mobile: 390 };
 const identity = { title: 'Nom du site', tagline: 'Titre du hero', bio: 'Présentation', logo: 'URL du logo', heroImage: 'Image du hero', heroVideo: 'Vidéo du hero', seoTitle: 'Titre SEO', seoDescription: 'Description SEO' } as const;
 
 export function StudioPanel({ context }: { context: AgentContext }) {
-  const [stored, setStored] = useState(() => getStudio(context.tenant));
-  const [draft, setDraft] = useState(() => stored.draft ?? stored.published ?? createDraft(context));
+  const [stored, setStored] = useState<{ draft?: SiteConfig; published?: SiteConfig; history: { id: string; date: string; site: SiteConfig }[] }>({ history: [] });
+  const [models, setModels] = useState<Model[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [draft, setDraft] = useState(() => createDraft(context));
   const [tab, setTab] = useState('Modèles');
   const [device, setDevice] = useState<keyof typeof devices>('Bureau');
   const [view, setView] = useState<EditorialView>('home');
@@ -26,7 +29,16 @@ export function StudioPanel({ context }: { context: AgentContext }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1280);
-  const key = studioKey(context.tenant);
+  useEffect(() => {
+    fetch('/api/website/studio').then(async response => {
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Catalogue indisponible.');
+      setModels(data.models);
+      const next = { draft: data.draft ?? undefined, published: data.published ?? undefined, history: data.history ?? [] };
+      setStored(next);
+      setDraft(next.draft ?? next.published ?? createDraft(context));
+    }).catch(error => setMessage(error instanceof Error ? error.message : 'Chargement impossible.')).finally(() => setLoading(false));
+  }, [context.tenant]);
   const set = <K extends keyof SiteConfig>(name: K, value: SiteConfig[K]) => {
     setPreviewModel(null);
     setDraft(old => ({ ...old, [name]: value }));
@@ -56,39 +68,31 @@ export function StudioPanel({ context }: { context: AgentContext }) {
     } catch { setMessage('L’aperçu dépasse l’espace de stockage disponible.'); }
   }, [draft, previewModel, context.tenant, token, view]);
 
-  function persist(publish: boolean) {
-    const current = getStudio(context.tenant);
-    if (JSON.stringify(current) !== JSON.stringify(stored)) {
-      setMessage('Un autre onglet a modifié ce site. Rechargez avant de sauvegarder.');
-      return;
-    }
-    const model = getCatalog().find(item => item.id === draft.model);
-    const version = model?.versions.find(item => item.number === draft.version.number);
-    const grandfathered = current.published?.model === draft.model && current.published?.version.number === draft.version.number;
-    if (publish && !grandfathered && (!version || version.status !== 'Publié' || !eligible(context.plan, version.minimum))) {
-      setMessage('Choisissez une version publiée accessible avec votre offre.');
-      return;
-    }
-    const site = publish ? { ...draft, version: grandfathered ? current.published!.version : version! } : draft;
-    const next = publish
-      ? { draft: site, published: site, history: [{ id: crypto.randomUUID(), date: new Date().toISOString(), site }, ...stored.history].slice(0, 20) }
-      : { ...stored, draft: site };
+  async function persist(publish: boolean) {
+    setSaving(true);
     try {
-      localStorage.setItem(key, JSON.stringify(next));
-      setStored(next);
-      setMessage(publish ? 'Site publié.' : 'Brouillon enregistré.');
-    } catch { setMessage('Stockage local plein ou indisponible. Réduisez la taille des médias.'); }
+      const response = await fetch('/api/website/studio', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: publish ? 'publish' : 'draft', draft }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Enregistrement impossible.');
+      const refreshed = await fetch('/api/website/studio').then(r => r.json());
+      setStored({ draft: refreshed.draft ?? undefined, published: refreshed.published ?? undefined, history: refreshed.history ?? [] });
+      setMessage(publish ? 'Site publié sur votre vitrine.' : 'Brouillon enregistré dans Supabase.');
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Enregistrement impossible.'); }
+    finally { setSaving(false); }
   }
 
   return <section className="haven-studio card pad">
     <div className="haven-studio-head"><div><h2>Studio du site</h2><p>{context.plan} · {stored.published ? 'Version publiée' : 'Site d’origine actif'}</p></div>
-      <button className="btn" onClick={() => persist(false)}>Enregistrer le brouillon</button>
-      <button className="btn primary" onClick={() => persist(true)}>Publier</button>
+      <button className="btn" disabled={saving || loading} onClick={() => void persist(false)}>Enregistrer le brouillon</button>
+      <button className="btn primary" disabled={saving || loading} onClick={() => void persist(true)}>Publier</button>
     </div>
     <p role="status">{message}</p>
     <nav aria-label="Studio" className="haven-actions">{['Modèles', 'Identité et SEO', 'Pages et médias', 'Navigation', 'Paramètres', 'Historique'].map(item =>
       <button className={'btn ' + (item === tab ? 'primary' : '')} key={item} onClick={() => setTab(item)}>{item}</button>)}</nav>
-    {tab === 'Modèles' && <div className="haven-catalog">{getCatalog().flatMap(model => {
+    {tab === 'Modèles' && <div className="haven-catalog">{models.flatMap(model => {
       const version = available(model);
       if (!version) return [];
       const allowed = eligible(context.plan, version.minimum);

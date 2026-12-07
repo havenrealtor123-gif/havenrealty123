@@ -50,10 +50,11 @@ export const getCatalog = () => read<Model[]>(catalogKey, defaults);
 
 export function createDraft(ctx: AgentContext): SiteConfig {
   const source = (key: string) => String(ctx.website[key] ?? '');
+  const initialModel = defaults.find((item) => item.id === source('templateId')) ?? defaults.find((item) => item.id === source('layout')) ?? defaults[0];
   return {
-    model: 'prestige', version: defaults[0].versions[0], title: source('title'), tagline: source('tagline'),
-    bio: source('bio'), logo: String(ctx.profile.logo ?? ''), accent: source('accent'), background: '', foreground: '',
-    font: '', heroImage: '', heroVideo: '', seoTitle: source('seoTitle'), seoDescription: source('seoDescription'),
+    model: initialModel.id, version: initialModel.versions[0], title: source('title'), tagline: source('tagline'),
+    bio: source('bio'), logo: source('logo') || String(ctx.profile.logo ?? ''), accent: source('accent'), background: source('background'), foreground: source('foreground'),
+    font: source('font'), heroImage: source('heroImage'), heroVideo: source('heroVideo'), seoTitle: source('seoTitle'), seoDescription: source('seoDescription'),
     content: {}, navigation: [], settings: {},
   };
 }
