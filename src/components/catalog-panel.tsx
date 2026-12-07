@@ -63,11 +63,11 @@ export function CatalogPanel(_props: { context: AdminContext }) {
   async function removeModel(model: Model) {
     if (!window.confirm(`Supprimer définitivement ${model.name} et toutes ses versions ? Cette action est irréversible. Les modèles utilisés par un site ou une révision ne peuvent pas être supprimés.`)) return;
     try {
-      await callMutate('template.delete', { template_id: model.id });
+      const result = await callMutate('template.delete', { template_id: model.id });
       await reload();
       if (id === model.id) setId('');
       if (importTarget === model.id) setImportTarget('');
-      setMessage(`Modèle ${model.name} supprimé.`);
+      setMessage(result.warning || `Modèle ${model.name} supprimé.`);
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Suppression impossible.'); }
   }
 

@@ -29,7 +29,7 @@ export async function buildRegistry(caller: AdminCaller) {
     membersRes,
     auditRes,
   ] = await Promise.all([
-    db.from('tenants').select('id,name,email,company,city,plan,status,subscription,renewal,created_at'),
+    db.from('tenants').select('id,name,email,company,city,plan,status,subscription,renewal,created_at,website,active'),
     db.from('sites').select('tenant_id,slug,enabled,suspended'),
     db.from('domains').select('hostname,tenant_id,verified,is_primary'),
     db.from('properties').select('tenant_id,published'),
@@ -81,7 +81,8 @@ export async function buildRegistry(caller: AdminCaller) {
   const tenants = (tenantsRes.data ?? []).map((t) => {
     const site = siteByTenant.get(t.id);
     const c = counts.get(t.id) ?? { properties: 0, leads: 0, inquiries: 0, published: 0 };
-    const siteStatus = site?.suspended ? 'Suspendu' : site?.enabled === false ? 'Désactivé' : 'Actif';
+    const website = (t.website && typeof t.website === 'object' ? t.website : {}) as { enabled?: boolean; domains?: { id: string; name: string; status: string }[] };
+    const siteStatus = site?.suspended ? 'Suspendu' : website.enabled === false ? 'Désactivé' : 'Actif';
     return {
       id: t.id,
       name: t.name,
@@ -95,9 +96,10 @@ export async function buildRegistry(caller: AdminCaller) {
       renewal: t.renewal,
       slug: site?.slug ?? '',
       siteStatus,
-      websiteEnabled: site ? site.enabled !== false : true,
+      platformSiteStatus: site?.suspended ? 'Suspendu' : 'Actif',
+      websiteEnabled: website.enabled !== false,
       counts: c,
-      domains: domainsByTenant.get(t.id) ?? [],
+      domains: Array.isArray(website.domains) ? website.domains.map(d => ({ id: d.id, name: d.name, status: d.status })) : domainsByTenant.get(t.id) ?? [],
     };
   });
 

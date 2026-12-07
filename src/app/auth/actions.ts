@@ -29,6 +29,11 @@ export async function login(_prev: AuthState, formData: FormData): Promise<AuthS
   if (error) {
     return { error: error.message };
   }
+  const { data: memberships } = await supabase.from('tenant_members').select('tenant_id').limit(1);
+  if (!memberships?.length) {
+    await supabase.auth.signOut();
+    return { error: 'Cet espace est suspendu ou son abonnement ne permet plus l’accès.' };
+  }
 
   // redirect() throws internally, so keep it out of any try/catch above.
   revalidatePath('/', 'layout');

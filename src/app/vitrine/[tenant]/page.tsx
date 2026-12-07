@@ -174,6 +174,11 @@ const initials = (s: string) =>
 export async function generateMetadata({ params }: PageProps<'/vitrine/[tenant]'>): Promise<Metadata> {
   const { tenant } = await params;
   const supabase = await createClient();
+  const admin = createAdminClient();
+  const { data: access } = await admin.from('sites').select('suspended').eq('tenant_id', tenant).maybeSingle();
+  if (access?.suspended) {
+    return { title: 'Site temporairement indisponible — Haven' };
+  }
   const { data } = await supabase.rpc('haven_public_site_meta', { target: tenant });
   const meta = (data ?? null) as SiteMeta | null;
   if (!meta) return { title: 'Nos biens — Haven' };
@@ -753,6 +758,11 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
   const bien = one(sp.bien);
 
   const supabase = await createClient();
+  const admin = createAdminClient();
+  const { data: access } = await admin.from('sites').select('suspended').eq('tenant_id', tenant).maybeSingle();
+  if (access?.suspended) {
+    return <main style={{ maxWidth: 640, margin: '10vh auto', padding: 24, textAlign: 'center' }}><h1>Site temporairement indisponible</h1><p>Merci de revenir ultérieurement.</p></main>;
+  }
 
   const { data: name } = await supabase.rpc('haven_public_tenant', { target: tenant });
   if (!name) notFound();
@@ -771,7 +781,6 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
   }
 
   const layout = LAYOUTS.has(meta.layout) ? meta.layout : 'prestige';
-  const admin = createAdminClient();
   const { data: siteVersion } = await admin.from('sites').select('template_id,template_version').eq('tenant_id', tenant).maybeSingle();
   const templateId = siteVersion?.template_id ?? layout;
   const versionQuery = admin.from('template_versions').select('design').eq('template_id', templateId);

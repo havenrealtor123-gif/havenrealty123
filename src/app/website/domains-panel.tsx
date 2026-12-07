@@ -19,6 +19,7 @@ import {
 } from './constants';
 import {
   addDomain,
+  checkSlugAvailability,
   disconnectDomain,
   reconnectDomain,
   removeDomain,
@@ -84,8 +85,10 @@ export function DomainsPanel({
   const checkSlug = () => {
     const value = slug.trim().toLowerCase();
     setSlug(value);
-    const issue = slugIssue(value, config.slug);
-    setFeedback({ ok: !issue, msg: issue || 'Identifiant disponible dans la simulation. Aucune vérification Internet.' });
+    start(async () => {
+      const result = await checkSlugAvailability(value);
+      setFeedback({ ok: result.ok, msg: result.ok ? 'Sous-domaine disponible dans HAVEN.' : result.error ?? 'Vérification impossible.' });
+    });
   };
   const onSaveSlug = () => {
     const issue = slugIssue(slug.trim().toLowerCase(), config.slug);
@@ -93,7 +96,7 @@ export function DomainsPanel({
       setFeedback({ ok: false, msg: issue });
       return;
     }
-    run(() => saveSlug(slug.trim().toLowerCase()), 'Sous-domaine enregistré dans la simulation.');
+    run(() => saveSlug(slug.trim().toLowerCase()), 'Sous-domaine enregistré dans HAVEN.');
   };
 
   // --- custom domains -------------------------------------------------------

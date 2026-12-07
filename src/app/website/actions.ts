@@ -51,13 +51,15 @@ const canEdit = (role: string) => role === 'owner' || role === 'editor';
 
 /** Persist a patched website config and refresh the affected pages. */
 async function save(
-  ctx: { supabase: SupabaseClient; tenantId: string },
+  ctx: { supabase: SupabaseClient; tenantId: string; role: string },
   patch: Partial<WebsiteConfig>,
   current: WebsiteConfig,
 ): Promise<Result> {
+  if (!canEdit(ctx.role)) return { ok: false, error: 'Accès en lecture seule.' };
   const next = { ...current, ...patch };
-  const { error } = await ctx.supabase.from('tenants').update({ website: next }).eq('id', ctx.tenantId);
+  const { data, error } = await ctx.supabase.from('tenants').update({ website: next }).eq('id', ctx.tenantId).select('id');
   if (error) return { ok: false, error: 'Enregistrement impossible. Vérifiez vos droits (éditeur ou propriétaire).' };
+  if (!data?.length) return { ok: false, error: 'Enregistrement impossible pour cet espace.' };
   revalidatePath('/website');
   revalidatePath(`/vitrine/${ctx.tenantId}`);
   return { ok: true };
@@ -244,7 +246,27 @@ export async function saveSlug(raw: string): Promise<Result> {
   const slug = String(raw || '').trim().toLowerCase();
   const issue = slugIssue(slug, ctx.config.slug);
   if (issue) return { ok: false, error: issue };
-  return save(ctx, { slug }, ctx.config);
+  if (!canEdit(ctx.role)) return { ok: false, error: 'Accès en lecture seule.' };
+  const admin = createAdminClient();
+  const oldSite = await admin.from('sites').select('slug').eq('tenant_id', ctx.tenantId).maybeSingle();
+  if (oldSite.error || !oldSite.data) return { ok: false, error: 'Site introuvable.' };
+  const updated = await admin.from('sites').update({ slug }).eq('tenant_id', ctx.tenantId);
+  if (updated.error) return { ok: false, error: 'Sous-domaine indisponible ou invalide.' };
+  const result = await save(ctx, { slug }, ctx.config);
+  if (!result.ok) await admin.from('sites').update({ slug: oldSite.data.slug }).eq('tenant_id', ctx.tenantId);
+  return result;
+}
+
+export async function checkSlugAvailability(raw: string): Promise<Result> {
+  const ctx = await load();
+  if (!ctx) return { ok: false, error: 'auth' };
+  const slug = String(raw || '').trim().toLowerCase();
+  const issue = slugIssue(slug, ctx.config.slug);
+  if (issue) return { ok: false, error: issue };
+  const { data, error } = await createAdminClient().from('sites').select('tenant_id').eq('slug', slug).maybeSingle();
+  if (error) return { ok: false, error: 'Vérification indisponible. Réessayez.' };
+  if (data && data.tenant_id !== ctx.tenantId) return { ok: false, error: 'Ce sous-domaine est déjà utilisé.' };
+  return { ok: true };
 }
 
 export async function addDomain(raw: string): Promise<Result> {

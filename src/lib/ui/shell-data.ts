@@ -12,6 +12,9 @@ export async function getShellData() {
   } = await supabase.auth.getUser();
   if (!user) return null;
 
+  const { data: memberships } = await supabase.from('tenant_members').select('tenant_id').limit(1);
+  if (!memberships?.length) return null;
+
   const { count } = await supabase
     .from('tasks')
     .select('id', { count: 'exact', head: true })

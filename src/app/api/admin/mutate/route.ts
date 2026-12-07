@@ -54,24 +54,28 @@ export async function POST(request: Request) {
         if (!SLUG.test(slug) || slug.length < 3 || slug.length > 60 || RESERVED.has(slug)) throw new AdminError(400, 'Sous-domaine invalide ou réservé.');
         if (password.length < 8) throw new AdminError(400, 'Mot de passe temporaire trop court (min. 8).');
 
-        const created = await db.auth.admin.createUser({ email, password, email_confirm: true });
+        const created = await db.auth.admin.createUser({ email, password, email_confirm: true, app_metadata: { haven_skip_auto_tenant: true }, user_metadata: { haven_skip_auto_tenant: true } });
         if (created.error) throw new AdminError(400, created.error.message);
         const ownerId = created.data.user.id;
-
-        const active = status === 'Actif' || status === 'Essai';
-        const tenantIns = await db.from('tenants').insert({
-          name, company, email, city, plan, status, subscription: status, renewal, active,
-        }).select('id').single();
-        if (tenantIns.error) throw new AdminError(400, tenantIns.error.message);
-        const tenantId = tenantIns.data.id as string;
-
-        const memberIns = await db.from('tenant_members').insert({ tenant_id: tenantId, user_id: ownerId, role: 'owner' });
-        if (memberIns.error) throw new AdminError(400, memberIns.error.message);
-        const siteIns = await db.from('sites').insert({ tenant_id: tenantId, slug, enabled: true });
-        if (siteIns.error) throw new AdminError(400, siteIns.error.message);
-
-        await audit('Compte agent créé', email, tenantId);
-        return Response.json({ ok: true, id: tenantId });
+        let tenantId: string | null = null;
+        try {
+          const active = status === 'Actif' || status === 'Essai';
+          const tenantIns = await db.from('tenants').insert({
+            name, company, email, city, plan, status, subscription: status, renewal, active, website: { slug, enabled: true },
+          }).select('id').single();
+          if (tenantIns.error) throw new AdminError(400, tenantIns.error.message);
+          tenantId = tenantIns.data.id as string;
+          const memberIns = await db.from('tenant_members').insert({ tenant_id: tenantId, user_id: ownerId, role: 'owner' });
+          if (memberIns.error) throw new AdminError(400, memberIns.error.message);
+          const siteIns = await db.from('sites').insert({ tenant_id: tenantId, slug, enabled: true });
+          if (siteIns.error) throw new AdminError(400, siteIns.error.message);
+          await audit('Compte agent créé', email, tenantId);
+          return Response.json({ ok: true, id: tenantId });
+        } catch (error) {
+          if (tenantId) await db.from('tenants').delete().eq('id', tenantId);
+          await db.auth.admin.deleteUser(ownerId);
+          throw error;
+        }
       }
       case 'agent.update': {
         assertRole(isSuper(role));
@@ -79,19 +83,41 @@ export async function POST(request: Request) {
         const name = str(p.name), company = str(p.company), email = str(p.email).toLowerCase(), city = str(p.city), slug = str(p.slug).toLowerCase();
         if (!id || !name || !company || !email || !city) throw new AdminError(400, 'Champs obligatoires manquants.');
         if (!SLUG.test(slug) || slug.length < 3 || slug.length > 60 || RESERVED.has(slug)) throw new AdminError(400, 'Sous-domaine invalide ou réservé.');
-        const upd = await db.from('tenants').update({ name, company, email, city }).eq('id', id);
-        if (upd.error) throw new AdminError(400, upd.error.message);
-        const site = await db.from('sites').upsert({ tenant_id: id, slug }, { onConflict: 'tenant_id' });
+        const current = await db.from('tenants').select('name,company,email,city,website').eq('id', id).maybeSingle();
+        if (current.error || !current.data) throw new AdminError(404, 'Agent introuvable.');
+        const oldSite = await db.from('sites').select('slug').eq('tenant_id', id).maybeSingle();
+        if (oldSite.error || !oldSite.data) throw new AdminError(404, 'Site introuvable.');
+        const owner = await ownerOf(id);
+        if (!owner) throw new AdminError(404, 'Aucun propriétaire pour cet espace.');
+        const oldUser = await db.auth.admin.getUserById(owner);
+        if (oldUser.error || !oldUser.data.user?.email) throw new AdminError(404, 'Compte de connexion introuvable.');
+        const oldEmail = oldUser.data.user.email;
+        const website = (current.data.website && typeof current.data.website === 'object' ? current.data.website : {}) as Record<string, unknown>;
+        const site = await db.from('sites').update({ slug }).eq('tenant_id', id);
         if (site.error) throw new AdminError(400, site.error.message);
+        const upd = await db.from('tenants').update({ name, company, email, city, website: { ...website, slug } }).eq('id', id);
+        if (upd.error) {
+          await db.from('sites').update({ slug: oldSite.data.slug }).eq('tenant_id', id);
+          throw new AdminError(400, upd.error.message);
+        }
+        if (email !== oldEmail) {
+          const auth = await db.auth.admin.updateUserById(owner, { email, email_confirm: true });
+          if (auth.error) {
+            await db.from('tenants').update(current.data).eq('id', id);
+            await db.from('sites').update({ slug: oldSite.data.slug }).eq('tenant_id', id);
+            throw new AdminError(400, auth.error.message);
+          }
+        }
         await audit('Agent modifié', email, id);
         return Response.json({ ok: true });
       }
       case 'agent.toggle': {
         assertRole(isSuper(role));
         const id = str(p.id);
-        const cur = await db.from('tenants').select('status,email').eq('id', id).maybeSingle();
+        const cur = await db.from('tenants').select('status,email,subscription').eq('id', id).maybeSingle();
         if (cur.error || !cur.data) throw new AdminError(404, 'Agent introuvable.');
         const next = cur.data.status === 'Suspendu' ? 'Actif' : 'Suspendu';
+        if (next === 'Actif' && cur.data.subscription === 'Annulé') throw new AdminError(409, "Réactivez d'abord l'abonnement de cet agent.");
         const upd = await db.from('tenants').update({ status: next, active: next !== 'Suspendu' }).eq('id', id);
         if (upd.error) throw new AdminError(400, upd.error.message);
         await audit('Accès agent ' + next.toLowerCase(), cur.data.email ?? id, id);
@@ -118,26 +144,37 @@ export async function POST(request: Request) {
         if (!name || !email || !dbRole) throw new AdminError(400, 'Champs obligatoires manquants.');
         if (password.length < 8) throw new AdminError(400, 'Mot de passe trop court (min. 8).');
         if (dbRole === 'superadmin') throw new AdminError(400, "Il ne peut y avoir qu'un seul super administrateur.");
-        const created = await db.auth.admin.createUser({ email, password, email_confirm: true });
+        const created = await db.auth.admin.createUser({ email, password, email_confirm: true, app_metadata: { haven_skip_auto_tenant: true }, user_metadata: { haven_skip_auto_tenant: true } });
         if (created.error) throw new AdminError(400, created.error.message);
         const ins = await db.from('platform_members').insert({ user_id: created.data.user.id, role: dbRole, name, status });
-        if (ins.error) throw new AdminError(400, ins.error.message);
+        if (ins.error) { await db.auth.admin.deleteUser(created.data.user.id); throw new AdminError(400, ins.error.message); }
         await audit('Compte administrateur créé', email);
         return Response.json({ ok: true });
       }
       case 'user.update': {
         assertRole(isSuper(role));
-        const id = str(p.id), name = str(p.name), status = str(p.status) || 'Actif';
+        const id = str(p.id), name = str(p.name), email = str(p.email).toLowerCase(), status = str(p.status) || 'Actif';
         const dbRole = LABEL_TO_ROLE[str(p.role)];
-        if (!id || !name || !dbRole) throw new AdminError(400, 'Champs obligatoires manquants.');
+        if (!id || !name || !email || !dbRole) throw new AdminError(400, 'Champs obligatoires manquants.');
         if (id === caller.userId && (dbRole !== 'superadmin' || status !== 'Actif')) {
           throw new AdminError(400, 'Vous ne pouvez pas retirer vos propres droits de super administrateur.');
         }
         if (dbRole === 'superadmin' && id !== caller.userId) {
           throw new AdminError(400, "Il ne peut y avoir qu'un seul super administrateur.");
         }
+        const oldUser = await db.auth.admin.getUserById(id);
+        if (oldUser.error || !oldUser.data.user?.email) throw new AdminError(404, 'Compte administrateur introuvable.');
+        const oldMember = await db.from('platform_members').select('name,role,status').eq('user_id', id).maybeSingle();
+        if (oldMember.error || !oldMember.data) throw new AdminError(404, 'Compte administrateur introuvable.');
         const upd = await db.from('platform_members').update({ name, role: dbRole, status }).eq('user_id', id);
         if (upd.error) throw new AdminError(400, upd.error.message);
+        if (email !== oldUser.data.user.email) {
+          const auth = await db.auth.admin.updateUserById(id, { email, email_confirm: true });
+          if (auth.error) {
+            await db.from('platform_members').update(oldMember.data).eq('user_id', id);
+            throw new AdminError(400, auth.error.message);
+          }
+        }
         await audit('Compte administrateur modifié', id);
         return Response.json({ ok: true });
       }
@@ -159,7 +196,9 @@ export async function POST(request: Request) {
         const cur = await db.from('tenants').select('status,email').eq('id', id).maybeSingle();
         if (!cur.data) throw new AdminError(404, 'Agent introuvable.');
         const patch: Record<string, unknown> = { plan, subscription, renewal };
-        if (['Actif', 'Essai'].includes(cur.data.status) && ['Actif', 'Essai'].includes(subscription)) patch.status = subscription;
+        if (subscription === 'Annulé') { patch.status = 'Résilié'; patch.active = false; }
+        else if (cur.data.status === 'Résilié') { patch.status = subscription === 'Essai' ? 'Essai' : 'Actif'; patch.active = true; }
+        else if (cur.data.status !== 'Suspendu') { patch.status = subscription === 'Essai' ? 'Essai' : 'Actif'; patch.active = true; }
         const upd = await db.from('tenants').update(patch).eq('id', id);
         if (upd.error) throw new AdminError(400, upd.error.message);
         await audit('Abonnement modifié', cur.data.email ?? id, id);
@@ -172,8 +211,9 @@ export async function POST(request: Request) {
         const name = str(p.name);
         const price = Number(p.price), description = str(p.description);
         if (!name || !Number.isFinite(price) || price < 0) throw new AdminError(400, 'Tarif invalide.');
-        const upd = await db.from('plans').update({ price, description }).eq('name', name);
+        const upd = await db.from('plans').update({ price, description }).eq('name', name).select('name');
         if (upd.error) throw new AdminError(400, upd.error.message);
+        if (!upd.data?.length) throw new AdminError(404, 'Offre introuvable.');
         await audit('Tarif modifié', name);
         return Response.json({ ok: true });
       }
@@ -193,8 +233,9 @@ export async function POST(request: Request) {
         assertRole(canFinance(role));
         const id = str(p.id), status = str(p.status);
         if (!id || !status) throw new AdminError(400, 'Statut manquant.');
-        const upd = await db.from('invoices').update({ status }).eq('id', id);
+        const upd = await db.from('invoices').update({ status }).eq('id', id).select('id');
         if (upd.error) throw new AdminError(400, upd.error.message);
+        if (!upd.data?.length) throw new AdminError(404, 'Facture introuvable.');
         await audit('Statut facture modifié', id);
         return Response.json({ ok: true });
       }
@@ -205,8 +246,9 @@ export async function POST(request: Request) {
         const id = str(p.id), siteStatus = str(p.siteStatus);
         if (!id) throw new AdminError(400, 'Agent manquant.');
         const suspended = siteStatus === 'Suspendu';
-        const upd = await db.from('sites').update({ suspended }).eq('tenant_id', id);
+        const upd = await db.from('sites').update({ suspended }).eq('tenant_id', id).select('tenant_id');
         if (upd.error) throw new AdminError(400, upd.error.message);
+        if (!upd.data?.length) throw new AdminError(404, 'Site introuvable.');
         await audit('Visibilité du site modifiée', id, id);
         return Response.json({ ok: true });
       }
@@ -214,8 +256,16 @@ export async function POST(request: Request) {
         assertRole(canTech(role));
         const id = str(p.id), hostname = str(p.hostname);
         if (!id || !hostname) throw new AdminError(400, 'Domaine manquant.');
-        const upd = await db.from('domains').update({ verified: false, is_primary: false }).eq('tenant_id', id).eq('hostname', hostname);
+        const { data: tenant, error: readError } = await db.from('tenants').select('website').eq('id', id).maybeSingle();
+        if (readError || !tenant) throw new AdminError(404, 'Agent introuvable.');
+        const website = (tenant.website ?? {}) as { domains?: { id: string; name: string; status: string; verifiedAt?: string | null }[]; primaryDomainId?: string };
+        const domains = Array.isArray(website.domains) ? website.domains : [];
+        const domain = domains.find(d => d.id === hostname || d.name === hostname);
+        if (!domain) throw new AdminError(404, 'Domaine introuvable.');
+        const next = { ...website, domains: domains.map(d => d === domain ? { ...d, status: 'disconnected', verifiedAt: null } : d), primaryDomainId: website.primaryDomainId === domain.id ? 'haven' : website.primaryDomainId };
+        const upd = await db.from('tenants').update({ website: next }).eq('id', id);
         if (upd.error) throw new AdminError(400, upd.error.message);
+        await db.from('domains').update({ verified: false, is_primary: false }).eq('tenant_id', id).eq('hostname', domain.name);
         await audit('Domaine déconnecté', hostname, id);
         return Response.json({ ok: true });
       }
@@ -225,8 +275,9 @@ export async function POST(request: Request) {
         assertRole(canTech(role));
         const name = str(p.name), status = str(p.status), notes = str(p.notes);
         if (!name) throw new AdminError(400, 'Intégration manquante.');
-        const upd = await db.from('integrations').update({ status, notes }).eq('name', name);
+        const upd = await db.from('integrations').update({ status, notes }).eq('name', name).select('name');
         if (upd.error) throw new AdminError(400, upd.error.message);
+        if (!upd.data?.length) throw new AdminError(404, 'Intégration introuvable.');
         await audit('Intégration configurée', name);
         return Response.json({ ok: true });
       }
@@ -246,8 +297,9 @@ export async function POST(request: Request) {
         assertRole(canSupport(role));
         const id = str(p.id), subject = str(p.subject), priority = str(p.priority), status = str(p.status), notes = str(p.notes);
         if (!id) throw new AdminError(400, 'Ticket manquant.');
-        const upd = await db.from('support_tickets').update({ subject, priority, status, notes }).eq('id', id);
+        const upd = await db.from('support_tickets').update({ subject, priority, status, notes }).eq('id', id).select('id');
         if (upd.error) throw new AdminError(400, upd.error.message);
+        if (!upd.data?.length) throw new AdminError(404, 'Ticket introuvable.');
         await audit('Ticket modifié', id);
         return Response.json({ ok: true });
       }
@@ -259,8 +311,9 @@ export async function POST(request: Request) {
         const trial_days = Number(p.trialDays);
         if (!name || !support_email) throw new AdminError(400, 'Champs obligatoires manquants.');
         if (!Number.isInteger(trial_days) || trial_days < 1 || trial_days > 90) throw new AdminError(400, "Durée d'essai invalide (1–90).");
-        const upd = await db.from('platform_settings').update({ name, support_email, trial_days, notes }).eq('id', true);
+        const upd = await db.from('platform_settings').update({ name, support_email, trial_days, notes }).eq('id', true).select('id');
         if (upd.error) throw new AdminError(400, upd.error.message);
+        if (!upd.data?.length) throw new AdminError(404, 'Configuration introuvable.');
         await audit('Configuration modifiée', name);
         return Response.json({ ok: true });
       }
@@ -290,7 +343,10 @@ export async function POST(request: Request) {
         const tpl = await db.from('templates').insert({ id, name, description });
         if (tpl.error) throw new AdminError(400, tpl.error.message);
         const ver = await db.from('template_versions').insert({ template_id: id, version: 1, renderer: layout, minimum_plan: minimum, section_order: order, status: 'draft' });
-        if (ver.error) throw new AdminError(400, ver.error.message);
+        if (ver.error) {
+          await db.from('templates').delete().eq('id', id);
+          throw new AdminError(400, ver.error.message);
+        }
         await audit('Modèle créé', id);
         return Response.json({ ok: true, id });
       }
@@ -313,8 +369,9 @@ export async function POST(request: Request) {
         const template_id = str(p.template_id), version = Number(p.version);
         if (!template_id || !Number.isInteger(version)) throw new AdminError(400, 'Version manquante.');
         const status = type === 'template.publish' ? 'published' : 'archived';
-        const upd = await db.from('template_versions').update({ status }).eq('template_id', template_id).eq('version', version);
+        const upd = await db.from('template_versions').update({ status }).eq('template_id', template_id).eq('version', version).select('template_id');
         if (upd.error) throw new AdminError(400, upd.error.message);
+        if (!upd.data?.length) throw new AdminError(404, 'Version introuvable.');
         await audit('Modèle · ' + (status === 'published' ? 'Publié' : 'Archivé'), template_id + ' v' + version);
         return Response.json({ ok: true });
       }
@@ -322,12 +379,28 @@ export async function POST(request: Request) {
         assertRole(isSuper(role));
         const template_id = str(p.template_id);
         if (!template_id || !SLUG.test(template_id)) throw new AdminError(400, 'Identifiant de modèle invalide.');
+        const versions = await db.from('template_versions').select('version,design').eq('template_id', template_id);
+        if (versions.error) throw new AdminError(400, versions.error.message);
         const result = await db.rpc('haven_delete_template', { model: template_id, actor_id: caller.userId });
         if (result.error) {
           const blocked = result.error.code === '23503';
           throw new AdminError(blocked ? 409 : 400, result.error.message);
         }
-        return Response.json({ ok: true });
+        const packagePaths: string[] = [];
+        const assetPaths: string[] = [];
+        for (const version of versions.data ?? []) {
+          const prefix = `${template_id}/v${version.version}/`;
+          const archivePath = (version.design as { archivePath?: unknown } | null)?.archivePath;
+          if (typeof archivePath === 'string' && archivePath.startsWith(prefix)) {
+            packagePaths.push(archivePath);
+            assetPaths.push(...['hero.mp4', 'hero-poster.png', 'architecture.svg'].map(name => prefix + name));
+          }
+        }
+        const [packages, assets] = await Promise.all([
+          packagePaths.length ? db.storage.from('haven-template-packages').remove(packagePaths) : Promise.resolve({ error: null }),
+          assetPaths.length ? db.storage.from('haven-template-assets').remove(assetPaths) : Promise.resolve({ error: null }),
+        ]);
+        return Response.json({ ok: true, warning: packages.error || assets.error ? 'Modèle supprimé ; le nettoyage de certains fichiers stockés reste à vérifier.' : undefined });
       }
 
       default:
