@@ -101,11 +101,12 @@ export async function updateLead(_prev: LeadState, formData: FormData): Promise<
   if (!user) return { error: 'Session expirée, reconnecte-toi.' };
 
   // RLS scopes the update to the user's tenant.
-  const { error } = await supabase.from('leads').update({ ...parsed.fields }).eq('id', id);
+  const { data: updated, error } = await supabase.from('leads').update({ ...parsed.fields }).eq('id', id).select('id').maybeSingle();
   if (error) {
     if (error.code === '23505') return { error: 'Un lead avec cet email existe déjà.' };
     return { error: error.message };
   }
+  if (!updated) return { error: 'Lead introuvable ou accès refusé.' };
 
   revalidatePath('/leads');
   redirect('/leads');
@@ -170,14 +171,16 @@ async function patchDetails(
   } = await supabase.auth.getUser();
   if (!user) return 'Session expirée, reconnecte-toi.';
 
-  const { data } = await supabase.from('leads').select('details').eq('id', id).maybeSingle();
+  const { data, error: readError } = await supabase.from('leads').select('details').eq('id', id).maybeSingle();
+  if (readError) return readError.message;
+  if (!data) return 'Lead introuvable ou accès refusé.';
   const current = ((data as { details?: LeadDetails } | null)?.details ?? {}) as LeadDetails;
   const next = mutate({ ...current });
   const entries = Array.isArray(next.history) ? next.history : [];
   next.history = [...entries, { text: history, at: new Date().toISOString() }];
 
-  const { error } = await supabase.from('leads').update({ details: next }).eq('id', id);
-  return error ? error.message : null;
+  const { data: updated, error } = await supabase.from('leads').update({ details: next }).eq('id', id).select('id').maybeSingle();
+  return error ? error.message : updated ? null : 'Lead introuvable ou accès refusé.';
 }
 
 /** "Modifier" popup on the lead detail page. Like updateLead, but it revalidates
@@ -196,11 +199,12 @@ export async function updateLeadInline(_prev: LeadState, formData: FormData): Pr
   } = await supabase.auth.getUser();
   if (!user) return { error: 'Session expirée, reconnecte-toi.' };
 
-  const { error } = await supabase.from('leads').update({ ...parsed.fields }).eq('id', id);
+  const { data: updated, error } = await supabase.from('leads').update({ ...parsed.fields }).eq('id', id).select('id').maybeSingle();
   if (error) {
     if (error.code === '23505') return { error: 'Un lead avec cet email existe déjà.' };
     return { error: error.message };
   }
+  if (!updated) return { error: 'Lead introuvable ou accès refusé.' };
 
   revalidatePath('/leads');
   revalidatePath(`/leads/${id}`);
@@ -303,7 +307,12 @@ export async function addLeadMessage(_prev: LeadState, formData: FormData): Prom
 export async function setLeadFavorites(_prev: LeadState, formData: FormData): Promise<LeadState> {
   const id = String(formData.get('id') ?? '');
   if (!id) return { error: 'Identifiant manquant.' };
-  const favorites = formData.getAll('favorite').map((v) => String(v));
+  const favorites = [...new Set(formData.getAll('favorite').map((v) => String(v)))];
+  if (favorites.length) {
+    const supabase = await createClient();
+    const { data, error: lookupError } = await supabase.from('properties').select('id').in('id', favorites);
+    if (lookupError || data?.length !== favorites.length) return { error: 'Un bien favori est introuvable dans cet espace.' };
+  }
 
   const error = await patchDetails(id, 'Propriétés favorites mises à jour', (d) => ({ ...d, favorites }));
   if (error) return { error };

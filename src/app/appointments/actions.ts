@@ -74,8 +74,9 @@ export async function updateAppointment(_prev: AppointmentState, formData: FormD
   if (!user) return { error: 'Session expirée, reconnecte-toi.' };
 
   // RLS scopes the update to the user's tenant.
-  const { error } = await supabase.from('appointments').update({ ...parsed.fields }).eq('id', id);
+  const { data: updated, error } = await supabase.from('appointments').update({ ...parsed.fields }).eq('id', id).select('id').maybeSingle();
   if (error) return { error: error.message };
+  if (!updated) return { error: 'Rendez-vous introuvable ou accès refusé.' };
 
   revalidatePath('/appointments');
   redirect('/appointments');
@@ -91,6 +92,7 @@ export async function setAppointmentDone(formData: FormData): Promise<void> {
   const supabase = await createClient();
   await supabase.from('appointments').update({ done }).eq('id', id);
   revalidatePath('/appointments');
+  revalidatePath(`/appointments/${id}/edit`);
 }
 
 export async function deleteAppointment(formData: FormData): Promise<void> {
@@ -100,4 +102,5 @@ export async function deleteAppointment(formData: FormData): Promise<void> {
   const supabase = await createClient();
   await supabase.from('appointments').delete().eq('id', id);
   revalidatePath('/appointments');
+  redirect('/appointments');
 }

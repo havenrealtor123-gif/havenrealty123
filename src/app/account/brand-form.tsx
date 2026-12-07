@@ -17,6 +17,7 @@ export function BrandForm({ values }: { values: BrandValues }) {
 
   return (
     <form action={action} className="card pad" id="brand-form">
+      <input type="hidden" name="preferencesKind" value="brand" />
       <div className="card-head">
         <h2>Identité visuelle</h2>
       </div>
@@ -32,7 +33,7 @@ export function BrandForm({ values }: { values: BrandValues }) {
         </div>
         <div className="form-field grow">
           <label htmlFor="brand-logo">Logo de l&apos;agence</label>
-          <input id="brand-logo" type="file" accept="image/jpeg,image/png,image/webp" />
+          <input id="brand-logo" name="logo" type="file" accept="image/jpeg,image/png,image/webp" />
         </div>
       </div>
 

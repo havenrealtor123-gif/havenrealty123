@@ -15,6 +15,7 @@ export async function GET(request: Request) {
     supabase.from('leads').select('id, stage'),
     supabase.from('properties').select('id, views'),
   ]);
+  if (leadsRes.error || propsRes.error) return new Response('Export indisponible.', { status: 500 });
   const leads = (leadsRes.data ?? []) as { id: string; stage: string }[];
   const properties = (propsRes.data ?? []) as { id: string; views: number }[];
 

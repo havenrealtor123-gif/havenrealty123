@@ -17,6 +17,7 @@ export function StatusActions({
   const router = useRouter();
   const [pending, start] = useTransition();
   const [copied, setCopied] = useState(false);
+  const [error, setError] = useState('');
 
   const copy = async () => {
     try {
@@ -31,7 +32,12 @@ export function StatusActions({
 
   const toggle = () => {
     start(async () => {
-      await setSiteEnabled(!enabled);
+      const result = await setSiteEnabled(!enabled);
+      if (!result.ok) {
+        setError(result.error || 'Modification impossible.');
+        return;
+      }
+      setError('');
       router.refresh();
     });
   };
@@ -46,6 +52,7 @@ export function StatusActions({
           <Ico name={enabled ? 'x' : 'check'} /> {enabled ? 'Désactiver le site' : 'Activer le site'}
         </button>
       ) : null}
+      {error ? <span className="small" role="alert" style={{ color: '#c0262d' }}>{error}</span> : null}
     </>
   );
 }

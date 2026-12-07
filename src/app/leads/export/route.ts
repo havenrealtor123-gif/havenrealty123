@@ -39,7 +39,8 @@ export async function GET(request: Request) {
   if (assignee === 'me') query = query.eq('assigned_to', user.id);
   else if (assignee === 'none') query = query.is('assigned_to', null);
   else if (assignee !== '') query = query.eq('assigned_to', assignee);
-  const { data } = await query;
+  const { data, error } = await query;
+  if (error) return new Response('Export indisponible.', { status: 500 });
   const leads = (data ?? []) as Row[];
 
   const csv = buildCsv(

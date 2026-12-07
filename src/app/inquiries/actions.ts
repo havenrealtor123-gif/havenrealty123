@@ -71,8 +71,9 @@ export async function updateInquiry(_prev: InquiryState, formData: FormData): Pr
   if (!user) return { error: 'Session expirée, reconnecte-toi.' };
 
   // RLS scopes the update to the user's tenant.
-  const { error } = await supabase.from('inquiries').update({ ...parsed.fields }).eq('id', id);
+  const { data: updated, error } = await supabase.from('inquiries').update({ ...parsed.fields }).eq('id', id).select('id').maybeSingle();
   if (error) return { error: error.message };
+  if (!updated) return { error: 'Demande introuvable ou accès refusé.' };
 
   revalidatePath('/inquiries');
   redirect('/inquiries');

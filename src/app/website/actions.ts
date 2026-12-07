@@ -100,7 +100,7 @@ export async function saveWebsiteIdentity(formData: FormData): Promise<void> {
   const ctx = await load();
   if (!ctx) redirect('/auth/login');
   const model = await resolveTemplate(ctx.supabase, formData.get('template'), ctx.config);
-  await save(
+  const result = await save(
     ctx,
     {
       layout: model.layout,
@@ -121,6 +121,7 @@ export async function saveWebsiteIdentity(formData: FormData): Promise<void> {
     },
     ctx.config,
   );
+  redirect(result.ok ? '/website?ok=identity' : '/website?err=save');
 }
 
 /** Save the theme (colours + font) from the "Personnalisation" tab. */
@@ -130,7 +131,7 @@ export async function saveTheme(formData: FormData): Promise<void> {
   const background = text(formData, 'background');
   const foreground = text(formData, 'foreground');
   const font = text(formData, 'font');
-  await save(
+  const result = await save(
     ctx,
     {
       background: isHexColor(background) ? background : '',
@@ -139,7 +140,7 @@ export async function saveTheme(formData: FormData): Promise<void> {
     },
     ctx.config,
   );
-  redirect('/website?tab=perso&ok=theme');
+  redirect(result.ok ? '/website?tab=perso&ok=theme' : '/website?tab=perso&err=save');
 }
 
 /** Save the ordered list of visible home sections (posted as JSON). */
@@ -152,8 +153,8 @@ export async function saveSections(formData: FormData): Promise<void> {
   } catch {
     parsed = [];
   }
-  await save(ctx, { sections: sanitizeSections(parsed) }, ctx.config);
-  redirect('/website?tab=perso&ok=sections');
+  const result = await save(ctx, { sections: sanitizeSections(parsed) }, ctx.config);
+  redirect(result.ok ? '/website?tab=perso&ok=sections' : '/website?tab=perso&err=save');
 }
 
 // Storefront media the agent can upload. Stored in the private haven-media
@@ -186,17 +187,20 @@ export async function uploadSiteMedia(formData: FormData): Promise<void> {
   if (f.size > spec.max) redirect('/website?tab=perso&err=taille');
   if (!spec.kinds.includes(f.type)) redirect('/website?tab=perso&err=format');
 
-  const path = `${ctx.tenantId}/site/${spec.field}.${extFor(f.type)}`;
+  const path = `${ctx.tenantId}/site/${spec.field}-${crypto.randomUUID()}.${extFor(f.type)}`;
   const admin = createAdminClient();
   const bytes = new Uint8Array(await f.arrayBuffer());
   const { error } = await admin.storage.from(BUCKET).upload(path, bytes, { contentType: f.type, upsert: true });
   if (error) redirect('/website?tab=perso&err=upload');
 
+  const result = await save(ctx, { [spec.field]: path }, ctx.config);
+  if (!result.ok) {
+    await admin.storage.from(BUCKET).remove([path]);
+    redirect('/website?tab=perso&err=save');
+  }
   // Remove a previous object stored under a different extension for this field.
   const prev = ctx.config[spec.field];
   if (prev && prev !== path) await admin.storage.from(BUCKET).remove([prev]);
-
-  await save(ctx, { [spec.field]: path }, ctx.config);
   redirect('/website?tab=perso&ok=media');
 }
 
@@ -208,11 +212,9 @@ export async function removeSiteMedia(formData: FormData): Promise<void> {
   const spec = SITE_MEDIA[String(formData.get('kind') ?? '')];
   if (!spec) redirect('/website?tab=perso&err=type');
   const prev = ctx.config[spec.field];
-  if (prev) {
-    const admin = createAdminClient();
-    await admin.storage.from(BUCKET).remove([prev]);
-  }
-  await save(ctx, { [spec.field]: '' }, ctx.config);
+  const result = await save(ctx, { [spec.field]: '' }, ctx.config);
+  if (!result.ok) redirect('/website?tab=perso&err=save');
+  if (prev) await createAdminClient().storage.from(BUCKET).remove([prev]);
   redirect('/website?tab=perso&ok=media');
 }
 

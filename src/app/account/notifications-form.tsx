@@ -26,8 +26,7 @@ export function NotificationsForm({ values }: { values: NotifValues }) {
 
   return (
     <form action={action}>
-      <input type="hidden" name="accent" value={values.accent} />
-      <input type="hidden" name="theme" value={values.theme} />
+      <input type="hidden" name="preferencesKind" value="notifications" />
       {Object.entries(LABELS).map(([key, label]) => (
         <div className="list-row" key={key}>
           <span className="grow">{label}</span>

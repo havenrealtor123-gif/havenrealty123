@@ -25,6 +25,7 @@ function parseTask(formData: FormData): { fields: TaskFields } | { error: string
   if (!title) return { error: 'Le titre est requis.' };
   if (dueRaw !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(dueRaw)) return { error: 'Échéance invalide.' };
   if (!PRIORITIES.includes(priority)) return { error: 'Priorité invalide.' };
+  if (statusRaw && !STATUSES.includes(statusRaw)) return { error: 'Statut invalide.' };
 
   // Status maps to `done` boolean: "Terminé" → true, everything else → false.
   const done = statusRaw === 'Terminé';
@@ -82,8 +83,9 @@ export async function updateTask(_prev: TaskState, formData: FormData): Promise<
   if (!user) return { error: 'Session expirée, reconnecte-toi.' };
 
   // RLS scopes the update to the user's tenant.
-  const { error } = await supabase.from('tasks').update({ ...parsed.fields }).eq('id', id);
+  const { data: updated, error } = await supabase.from('tasks').update({ ...parsed.fields }).eq('id', id).select('id').maybeSingle();
   if (error) return { error: error.message };
+  if (!updated) return { error: 'Tâche introuvable ou accès refusé.' };
 
   revalidatePath('/tasks');
   redirect('/tasks');

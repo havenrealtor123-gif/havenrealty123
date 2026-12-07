@@ -336,6 +336,9 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
       {header}
       <Tabs tab={tab} />
 
+      {okFlag === 'identity' ? <p className="notice" role="status">Identité du site enregistrée.</p> : null}
+      {errFlag === 'save' ? <p className="notice" role="alert">Enregistrement impossible. Vérifiez vos droits et réessayez.</p> : null}
+
       {/* Site status */}
       <div className="card pad v2-site-status">
         <div className="inline" style={{ flexWrap: 'wrap' }}>

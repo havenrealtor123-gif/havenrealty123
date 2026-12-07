@@ -46,7 +46,8 @@ export async function GET(request: Request) {
   if (safeQ) query = query.or(`address.ilike.%${safeQ}%,city.ilike.%${safeQ}%`);
   if (status && STATUSES.includes(status)) query = query.eq('status', status);
   if (published === 'true' || published === 'false') query = query.eq('published', published === 'true');
-  const { data } = await query;
+  const { data, error } = await query;
+  if (error) return new Response('Export indisponible.', { status: 500 });
   const properties = (data ?? []) as Row[];
 
   const csv = buildCsv(

@@ -125,8 +125,9 @@ export async function updateProperty(_prev: PropertyState, formData: FormData): 
   const canPublish = parsed.fields.status === 'Actif' || parsed.fields.status === 'Sous contrat';
   const patch: Record<string, unknown> = { ...parsed.fields, published: wantPublished && canPublish };
 
-  const { error } = await supabase.from('properties').update(patch).eq('id', id);
+  const { data: updated, error } = await supabase.from('properties').update(patch).eq('id', id).select('id').maybeSingle();
   if (error) return { error: error.message };
+  if (!updated) return { error: 'Bien introuvable ou accès refusé.' };
 
   await pushHistory(supabase, id, 'Fiche mise à jour');
   revalidatePath('/properties');

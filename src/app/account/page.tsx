@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
+import { createAdminClient } from '../../lib/supabase/admin';
 import { AppShell } from '../../components/app-shell';
 import { getShellData } from '../../lib/ui/shell-data';
 import { PageHead, Card, Avatar } from '../../lib/ui/primitives';
@@ -14,16 +15,11 @@ import { JurisdictionForm, type JurisdictionValues } from './jurisdiction-form';
 import { ProfileForm, type ProfileValues } from './profile-form';
 import { BrandForm, type BrandValues } from './brand-form';
 import { NotificationsForm, type NotifValues } from './notifications-form';
+import { selectWorkspace } from './workspace-actions';
 
 export const metadata: Metadata = { title: 'Paramètres — Haven' };
 
 const ROLE_LABEL: Record<string, string> = { owner: 'Propriétaire', editor: 'Éditeur', viewer: 'Lecteur' };
-
-function planLabel(plan: string) {
-  if (plan === 'Professional' || plan === 'professional') return 'Premium';
-  if (plan === 'Enterprise' || plan === 'enterprise') return 'Enterprise';
-  return 'Starter';
-}
 
 export default async function AccountPage() {
   const shell = await getShellData();
@@ -39,20 +35,30 @@ export default async function AccountPage() {
     .maybeSingle();
 
   const profile = profileData ?? {};
+  const media = createAdminClient().storage.from('haven-media');
+  const imageUrl = async (path: string) => {
+    if (!path) return '';
+    if (path.startsWith('https://')) return path;
+    const signed = await media.createSignedUrl(path, 3600);
+    return signed.data?.signedUrl ?? '';
+  };
+  const { data: ownerMembership } = await supabase.from('tenant_members').select('tenants(name,company,city)').eq('role', 'owner').limit(1).maybeSingle();
+  const ownerTenant = ownerMembership?.tenants as unknown as { name?: string; company?: string; city?: string } | null;
 
   const profileValues: ProfileValues = {
-    display_name: profile.display_name || shell.displayName,
+    display_name: ownerTenant?.name || profile.display_name || shell.displayName,
     email: user.email ?? '',
     phone: profile.phone || '',
-    company_name: profile.company_name || shell.company,
-    city: profile.city || '',
+    company_name: ownerTenant?.company || profile.company_name || shell.company,
+    city: ownerTenant?.city || profile.city || '',
     license: profile.license || '',
+    photo_url: await imageUrl(profile.photo_url || ''),
   };
 
   const brandValues: BrandValues = {
     accent: profile.accent || '#3568e8',
     theme: profile.theme || 'light',
-    logo_url: profile.logo_url || '',
+    logo_url: await imageUrl(profile.logo_url || ''),
   };
 
   const notifValues: NotifValues = {
@@ -78,11 +84,15 @@ export default async function AccountPage() {
     ...((profileData ?? {}) as Partial<JurisdictionValues>),
   };
 
-  const { data: memberships } = await supabase.from('tenant_members').select('tenant_id, role, tenants(name, plan)');
-  type Membership = { tenant_id: string; role: string; tenants: { name: string; plan: string } | null };
-  const tenants = (memberships ?? []) as unknown as Membership[];
+  const { data: activeWorkspace } = await supabase.rpc('haven_active_workspace');
+  const { data: memberships } = await createAdminClient().from('tenant_members')
+    .select('tenant_id, role, tenants(name, plan, active)')
+    .eq('user_id', user.id);
+  type Membership = { tenant_id: string; role: string; tenants: { name: string; plan: string; active: boolean } | null };
+  const tenants = ((memberships ?? []) as unknown as Membership[]).filter((m) => m.tenants?.active);
 
-  const owned = tenants.find((m) => m.role === 'owner');
+  const activeMembership = tenants.find((m) => m.tenant_id === activeWorkspace);
+  const owned = activeMembership?.role === 'owner' ? activeMembership : null;
   type Member = { user_id: string; email: string; role: string };
   let members: Member[] = [];
   if (owned) {
@@ -90,7 +100,8 @@ export default async function AccountPage() {
     members = (memberData ?? []) as Member[];
   }
 
-  const currentPlan = owned?.tenants?.plan || 'Starter';
+  const currentPlan = activeMembership?.tenants?.plan || 'Standard';
+  const { data: planData } = await supabase.from('plans').select('price').eq('name', currentPlan).maybeSingle();
 
   return (
     <AppShell active="settings" displayName={shell.displayName} company={shell.company} pendingTasks={shell.pendingTasks}>
@@ -119,18 +130,16 @@ export default async function AccountPage() {
 
           <Card title="Abonnement">
             <div className="notice">
-              <Ico name="shield" sm /> Plan {planLabel(currentPlan)} · Démonstration
+              <Ico name="shield" sm /> Plan {currentPlan}
             </div>
             <div style={{ fontSize: 27, fontWeight: 720, margin: '12px 0' }}>
-              {currentPlan === 'Enterprise' ? '$99' : currentPlan === 'Professional' ? '$59' : '$29'}{' '}
-              <span className="small muted">/ mois · tarif fictif</span>
+              {planData ? `$${Number(planData.price).toFixed(2)}` : '—'}{' '}
+              <span className="small muted">/ mois · tarif configuré par Haven Admin</span>
             </div>
             <p className="small muted" style={{ marginBottom: 13 }}>
-              La facturation n&apos;est pas connectée.
+              La facturation est suivie manuellement dans Haven Admin.
             </p>
-            <button type="button" className="btn ghost block">
-              <Ico name="settings" sm /> Gérer mon abonnement
-            </button>
+            <p className="small muted">Contactez l’administrateur Haven pour changer d’offre.</p>
           </Card>
 
           <Card title="Sécurité du compte">
@@ -141,7 +150,7 @@ export default async function AccountPage() {
               <div className="grow">
                 <strong>Mot de passe</strong>
                 <p className="small muted" style={{ margin: 0 }}>
-                  Identifiant local configuré
+                  Compte Supabase sécurisé
                 </p>
               </div>
             </div>
@@ -149,7 +158,7 @@ export default async function AccountPage() {
               <ChangePasswordForm />
             </div>
             <p className="small muted" style={{ margin: '10px 0' }}>
-              Session locale de démonstration, sans authentification serveur.
+              Votre session est gérée par Supabase Auth.
             </p>
             <form action={signout}>
               <button type="submit" className="btn danger block">
@@ -171,6 +180,14 @@ export default async function AccountPage() {
                       {m.tenants?.plan ? ` · plan ${m.tenants.plan}` : ''}
                     </div>
                   </div>
+                  {m.tenant_id === activeWorkspace ? (
+                    <span className="small muted">Espace actif</span>
+                  ) : (
+                    <form action={selectWorkspace}>
+                      <input type="hidden" name="tenantId" value={m.tenant_id} />
+                      <button className="btn ghost" type="submit">Ouvrir</button>
+                    </form>
+                  )}
                   <Link className="btn ghost" href={`/vitrine/${m.tenant_id}`}>
                     <Ico name="external" sm />
                     Vitrine

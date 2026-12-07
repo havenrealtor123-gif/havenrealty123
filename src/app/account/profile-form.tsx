@@ -14,6 +14,7 @@ export type ProfileValues = {
   company_name: string;
   city: string;
   license: string;
+  photo_url: string;
 };
 
 export function ProfileForm({ values }: { values: ProfileValues }) {
@@ -29,10 +30,10 @@ export function ProfileForm({ values }: { values: ProfileValues }) {
       </div>
 
       <div className="profile-top" style={{ marginBottom: 18 }}>
-        <Avatar name={values.display_name || values.email} big />
+        <Avatar name={values.display_name || values.email} photo={values.photo_url} big />
         <div className="form-field grow">
           <label htmlFor="profile-photo">Photo de profil</label>
-          <input id="profile-photo" type="file" accept="image/jpeg,image/png,image/webp" />
+          <input id="profile-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" />
         </div>
       </div>
 
