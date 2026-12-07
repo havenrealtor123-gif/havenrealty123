@@ -71,5 +71,5 @@ export function mediaURL(value: string) {
 
 export function previewURL(tenant: string, token: string, view = 'home') {
   const [route, post] = view.split(':');
-  return '/public-preview.html?' + new URLSearchParams({ tenant, studio: token, view: route, ...(post === undefined ? {} : { post }) });
+  return '/studio-preview?' + new URLSearchParams({ tenant, studio: token, view: route, ...(post === undefined ? {} : { post }) });
 }
