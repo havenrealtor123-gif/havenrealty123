@@ -12,6 +12,42 @@ export const DEFAULT_LAYOUT: Layout = 'prestige';
 export const isLayout = (value: unknown): value is Layout =>
   typeof value === 'string' && (LAYOUTS as readonly string[]).includes(value);
 
+// Fonts the agent may apply to the storefront (mirror the prototype set).
+export const FONTS = ['Georgia', 'Arial', 'Trebuchet MS', 'Times New Roman', 'Verdana'] as const;
+export type Font = (typeof FONTS)[number];
+export const isFont = (value: unknown): value is Font =>
+  typeof value === 'string' && (FONTS as readonly string[]).includes(value);
+
+// Configurable sections of the public home page (hero/services/contact are fixed).
+export const HOME_SECTIONS: { key: string; label: string }[] = [
+  { key: 'about', label: 'Présentation de l’agent' },
+  { key: 'figures', label: 'Chiffres clés' },
+  { key: 'listings', label: 'Biens en vedette' },
+  { key: 'areas', label: 'Quartiers' },
+  { key: 'process', label: 'Comment ça marche' },
+  { key: 'reviews', label: 'Engagements / avis' },
+  { key: 'journal', label: 'Journal (blog)' },
+];
+export const SECTION_KEYS = HOME_SECTIONS.map((s) => s.key);
+export const DEFAULT_SECTIONS = [...SECTION_KEYS];
+
+export const isHexColor = (value: unknown): value is string =>
+  typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+
+/** Keep only known section keys, de-duplicated, preserving order. */
+export function sanitizeSections(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const x of raw) {
+    if (typeof x === 'string' && SECTION_KEYS.includes(x) && !seen.has(x)) {
+      seen.add(x);
+      out.push(x);
+    }
+  }
+  return out;
+}
+
 export const RESERVED_SLUGS = new Set([
   'www', 'admin', 'api', 'app', 'crm', 'mail', 'support', 'login', 'assets',
   'static', 'status', 'help', 'dashboard', 'haven', 'ftp', 'blog', 'cdn',
@@ -36,6 +72,13 @@ export type WebsiteConfig = {
   seoDescription: string;
   layout: Layout; // chosen storefront renderer (website model)
   templateId: string; // id of the admin template behind that renderer
+  background: string; // '' or #RRGGBB
+  foreground: string; // '' or #RRGGBB
+  font: string; // '' (model default) or one of FONTS
+  logo: string; // '' or a haven-media storage path
+  heroImage: string; // '' or a haven-media storage path
+  heroVideo: string; // '' or a haven-media storage path
+  sections: string[]; // ordered, visible home sections (empty = default)
   enabled: boolean;
   contact: boolean;
   visits: boolean;
@@ -58,6 +101,13 @@ export const DEFAULT_WEBSITE: WebsiteConfig = {
   seoDescription: '',
   layout: DEFAULT_LAYOUT,
   templateId: DEFAULT_LAYOUT,
+  background: '',
+  foreground: '',
+  font: '',
+  logo: '',
+  heroImage: '',
+  heroVideo: '',
+  sections: [],
   enabled: true,
   contact: true,
   visits: true,
@@ -113,6 +163,13 @@ export function mergeWebsite(raw: unknown): WebsiteConfig {
     seoDescription: str(r.seoDescription, DEFAULT_WEBSITE.seoDescription),
     layout: isLayout(r.layout) ? r.layout : DEFAULT_WEBSITE.layout,
     templateId: str(r.templateId, DEFAULT_WEBSITE.templateId),
+    background: isHexColor(r.background) ? r.background : '',
+    foreground: isHexColor(r.foreground) ? r.foreground : '',
+    font: isFont(r.font) ? r.font : '',
+    logo: str(r.logo),
+    heroImage: str(r.heroImage),
+    heroVideo: str(r.heroVideo),
+    sections: sanitizeSections(r.sections),
     enabled: bool(r.enabled, DEFAULT_WEBSITE.enabled),
     contact: bool(r.contact, DEFAULT_WEBSITE.contact),
     visits: bool(r.visits, DEFAULT_WEBSITE.visits),

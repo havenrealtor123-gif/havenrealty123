@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
+import { createAdminClient } from '../../lib/supabase/admin';
 import { AppShell } from '../../components/app-shell';
 import { getShellData } from '../../lib/ui/shell-data';
 import { PageHead, Card, Badge, Avatar, Empty } from '../../lib/ui/primitives';
@@ -13,12 +14,21 @@ import {
   mergeWebsite,
   effectiveSlug,
   primaryDomain,
+  FONTS,
+  HOME_SECTIONS,
   type WebsiteConfig,
 } from './constants';
-import { saveWebsiteIdentity, togglePublishWebsite } from './actions';
+import {
+  saveWebsiteIdentity,
+  togglePublishWebsite,
+  saveTheme,
+  uploadSiteMedia,
+  removeSiteMedia,
+} from './actions';
 import { StatusActions } from './status-actions';
 import { DomainsPanel } from './domains-panel';
 import { StudioMount } from './studio-mount';
+import { SectionEditor } from './section-editor';
 
 export const metadata: Metadata = { title: 'Mon site web — Haven' };
 
@@ -50,6 +60,7 @@ function Tabs({ tab }: { tab: string }) {
   return (
     <nav className="v3-site-tabs" aria-label="Sections du site web">
       {item('/website', tab === 'overview', 'settings', 'Vue d’ensemble')}
+      {item('/website?tab=perso', tab === 'perso', 'edit', 'Personnalisation')}
       {item('/website?tab=domains', tab === 'domains', 'globe', 'Domaines')}
       {item('/website?tab=studio', tab === 'studio', 'settings', 'Studio')}
     </nav>
@@ -60,12 +71,12 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
   const shell = await getShellData();
   if (!shell) redirect('/auth/login');
 
-  const { tab: tabParam } = await searchParams;
-  const tab = (Array.isArray(tabParam) ? tabParam[0] : tabParam) === 'domains'
-    ? 'domains'
-    : (Array.isArray(tabParam) ? tabParam[0] : tabParam) === 'studio'
-      ? 'studio'
-      : 'overview';
+  const { tab: tabParam, ok: okParam, err: errParam } = await searchParams;
+  const rawTab = Array.isArray(tabParam) ? tabParam[0] : tabParam;
+  const tab =
+    rawTab === 'domains' ? 'domains' : rawTab === 'studio' ? 'studio' : rawTab === 'perso' ? 'perso' : 'overview';
+  const okFlag = Array.isArray(okParam) ? okParam[0] : okParam;
+  const errFlag = Array.isArray(errParam) ? errParam[0] : errParam;
 
   const supabase = await createClient();
   const { currency } = await getAgentLocale();
@@ -112,6 +123,157 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
         {header}
         <Tabs tab={tab} />
         <StudioMount tenant={tenantId} plan={plan} config={config} agentName={shell.displayName} />
+      </AppShell>
+    );
+  }
+
+  // --- Personnalisation tab -------------------------------------------------
+  if (tab === 'perso') {
+    const admin = createAdminClient();
+    const sign = async (p: string) =>
+      p ? (await admin.storage.from('haven-media').createSignedUrl(p, 3600)).data?.signedUrl ?? '' : '';
+    const [logoUrl, heroImageUrl, heroVideoUrl] = await Promise.all([
+      sign(config.logo),
+      sign(config.heroImage),
+      sign(config.heroVideo),
+    ]);
+
+    const NOTICE: Record<string, string> = {
+      theme: 'Thème enregistré.',
+      sections: 'Sections mises à jour.',
+      media: 'Média mis à jour.',
+      droits: 'Vous n’avez pas les droits d’édition sur ce site.',
+      type: 'Type de média inconnu.',
+      fichier: 'Sélectionnez un fichier.',
+      taille: 'Fichier trop volumineux.',
+      format: 'Format non pris en charge.',
+      upload: 'Téléversement impossible. Réessayez.',
+    };
+    const notice = okFlag ? { tone: 'green' as const, text: NOTICE[okFlag] ?? 'Enregistré.' } : errFlag ? { tone: 'red' as const, text: NOTICE[errFlag] ?? 'Une erreur est survenue.' } : null;
+
+    const mediaCard = (
+      kind: string,
+      title: string,
+      desc: string,
+      accept: string,
+      current: string,
+      url: string,
+      isVideo = false,
+    ) => (
+      <Card title={title}>
+        <p className="small muted" style={{ marginBottom: 12 }}>
+          {desc}
+        </p>
+        {url ? (
+          <div style={{ marginBottom: 12 }}>
+            {isVideo ? (
+              <video src={url} muted loop playsInline style={{ width: '100%', maxHeight: 180, objectFit: 'cover', borderRadius: 8 }} />
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={url} alt="" style={{ width: '100%', maxHeight: 180, objectFit: 'cover', borderRadius: 8 }} />
+            )}
+          </div>
+        ) : (
+          <p className="tiny muted" style={{ marginBottom: 12 }}>
+            Aucun média — le modèle utilise son visuel par défaut.
+          </p>
+        )}
+        <form action={uploadSiteMedia} className="inline" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <input type="hidden" name="kind" value={kind} />
+          <input type="file" name="file" accept={accept} required disabled={!canEdit} />
+          <button className="btn primary v2-small" type="submit" disabled={!canEdit}>
+            <Ico name="plus" sm /> Téléverser
+          </button>
+        </form>
+        {current ? (
+          <form action={removeSiteMedia} style={{ marginTop: 8 }}>
+            <input type="hidden" name="kind" value={kind} />
+            <button className="btn ghost v2-small" type="submit" disabled={!canEdit}>
+              <Ico name="trash" sm /> Retirer
+            </button>
+          </form>
+        ) : null}
+      </Card>
+    );
+
+    return (
+      <AppShell active="website" displayName={shell.displayName} company={shell.company} pendingTasks={shell.pendingTasks}>
+        {header}
+        <Tabs tab={tab} />
+        {notice ? (
+          <div className="card pad" style={{ marginBottom: 14 }}>
+            <Badge tone={notice.tone}>{notice.text}</Badge>
+          </div>
+        ) : null}
+
+        <div className="grid two">
+          <div className="stack">
+            <form className="card pad" action={saveTheme}>
+              <div className="card-head">
+                <h2>Thème</h2>
+                <Badge tone="purple">Couleurs et police</Badge>
+              </div>
+              <p className="small muted" style={{ marginBottom: 12 }}>
+                Laissez un champ vide pour conserver les valeurs du modèle choisi.
+              </p>
+              <div className="form-grid">
+                <div className="form-field">
+                  <label htmlFor="f-bg">Couleur de fond (#RRGGBB)</label>
+                  <input id="f-bg" name="background" type="text" maxLength={7} placeholder="#ffffff" defaultValue={config.background} />
+                </div>
+                <div className="form-field">
+                  <label htmlFor="f-fg">Couleur du texte (#RRGGBB)</label>
+                  <input id="f-fg" name="foreground" type="text" maxLength={7} placeholder="#202832" defaultValue={config.foreground} />
+                </div>
+                <div className="form-field full">
+                  <label htmlFor="f-font">Police</label>
+                  <select id="f-font" name="font" defaultValue={config.font} disabled={!canEdit}>
+                    <option value="">Police du modèle</option>
+                    {FONTS.map((f) => (
+                      <option key={f} value={f}>
+                        {f}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="modal-actions">
+                <button className="btn primary" type="submit" disabled={!canEdit}>
+                  <Ico name="check" /> Enregistrer le thème
+                </button>
+              </div>
+            </form>
+
+            <Card title="Sections de l’accueil">
+              <p className="small muted" style={{ marginBottom: 12 }}>
+                Choisissez les sections affichées sur la page d’accueil et leur ordre. L’en-tête, les services et le
+                formulaire de contact restent toujours présents.
+              </p>
+              <SectionEditor all={HOME_SECTIONS} current={config.sections} canEdit={canEdit} />
+            </Card>
+          </div>
+
+          <div className="stack" style={{ alignContent: 'start' }}>
+            {mediaCard('logo', 'Logo', 'Affiché dans l’en-tête et le pied de page du site public (PNG, JPG, WebP ou AVIF, ≤ 2 Mo).', 'image/png,image/jpeg,image/webp,image/avif', config.logo, logoUrl)}
+            {mediaCard(
+              'hero-image',
+              'Image du hero',
+              'Grande image d’accueil. Utilisée si aucune vidéo n’est définie (≤ 8 Mo).',
+              'image/png,image/jpeg,image/webp,image/avif',
+              config.heroImage,
+              heroImageUrl,
+            )}
+            {mediaCard(
+              'hero-video',
+              'Vidéo du hero',
+              'Vidéo d’accueil en fond (MP4 ou WebM, ≤ 40 Mo). Prioritaire sur l’image.',
+              'video/mp4,video/webm',
+              config.heroVideo,
+              heroVideoUrl,
+              true,
+            )}
+          </div>
+        </div>
       </AppShell>
     );
   }

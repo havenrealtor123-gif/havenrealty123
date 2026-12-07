@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { createClient } from '../../../lib/supabase/server';
@@ -23,6 +24,13 @@ type SiteMeta = {
   bio: string;
   accent: string;
   layout: string;
+  background: string;
+  foreground: string;
+  font: string;
+  logo: string;
+  heroImage: string;
+  heroVideo: string;
+  sections: string[];
   seoTitle: string;
   seoDescription: string;
   contact: boolean;
@@ -306,19 +314,30 @@ function PropertyCard({ p, tenant, thumb, contact }: { p: Property; tenant: stri
 // ---------------------------------------------------------------------------
 // Chrome
 // ---------------------------------------------------------------------------
-function Header({ tenant, title, meta }: { tenant: string; title: string; meta: SiteMeta }) {
+function Brand({ home, title, logo }: { home: string; title: string; logo: string }) {
+  return (
+    <a className="hw-brand" href={home}>
+      {logo ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={logo} alt="" />
+      ) : (
+        <span dangerouslySetInnerHTML={{ __html: brandSvg }} />
+      )}
+      <span>
+        {title}
+        <small>REAL ESTATE</small>
+      </span>
+    </a>
+  );
+}
+
+function Header({ tenant, title, meta, logo }: { tenant: string; title: string; meta: SiteMeta; logo: string }) {
   const home = `/vitrine/${tenant}`;
   const props = `${home}?view=properties`;
   return (
     <header className="hw-header">
       <div className="hw-top hw-wrap">
-        <a className="hw-brand" href={home}>
-          <span dangerouslySetInnerHTML={{ __html: brandSvg }} />
-          <span>
-            {title}
-            <small>REAL ESTATE</small>
-          </span>
-        </a>
+        <Brand home={home} title={title} logo={logo} />
         <MenuToggle />
         <nav className="hw-nav" aria-label="Navigation principale">
           <a href={home}>Accueil</a>
@@ -365,7 +384,7 @@ function Header({ tenant, title, meta }: { tenant: string; title: string; meta: 
   );
 }
 
-function Footer({ meta, tenant, city }: { meta: SiteMeta; tenant: string; city: string }) {
+function Footer({ meta, tenant, city, logo }: { meta: SiteMeta; tenant: string; city: string; logo: string }) {
   const home = `/vitrine/${tenant}`;
   const props = `${home}?view=properties`;
   return (
@@ -388,13 +407,7 @@ function Footer({ meta, tenant, city }: { meta: SiteMeta; tenant: string; city: 
       <footer className="hw-footer hw-wrap">
         <div className="hw-footer-grid">
           <div>
-            <a className="hw-brand" href={home}>
-              <span dangerouslySetInnerHTML={{ __html: brandSvg }} />
-              <span>
-                {meta.title}
-                <small>REAL ESTATE</small>
-              </span>
-            </a>
+            <Brand home={home} title={meta.title} logo={logo} />
             <p>{meta.bio || 'Un accompagnement immobilier à votre mesure.'}</p>
           </div>
           <div>
@@ -758,8 +771,14 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
   }
 
   const layout = LAYOUTS.has(meta.layout) ? meta.layout : 'prestige';
-  const accent = /^#[0-9a-f]{6}$/i.test(meta.accent) && meta.accent.toLowerCase() !== '#3568e8' ? meta.accent : '';
-  const appStyle = (accent ? { ['--hw-gold' as string]: accent } : {}) as React.CSSProperties;
+  const hex = (v: string) => /^#[0-9a-f]{6}$/i.test(v);
+  const accent = hex(meta.accent) && meta.accent.toLowerCase() !== '#3568e8' ? meta.accent : '';
+  const styleVars: Record<string, string> = {};
+  if (accent) styleVars['--hw-gold'] = accent;
+  if (hex(meta.background)) styleVars['--haven-background'] = meta.background;
+  if (hex(meta.foreground)) styleVars['--haven-foreground'] = meta.foreground;
+  if (meta.font) styleVars['--haven-font'] = meta.font;
+  const appStyle = styleVars as React.CSSProperties;
   const title = meta.title.trim() || tenantName;
   const home = `/vitrine/${tenant}`;
 
@@ -770,6 +789,8 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
   const preselect = allProps.find((p) => p.id === bien)?.id ?? '';
 
   const admin = createAdminClient();
+  const sign = async (p: string) => (p ? (await admin.storage.from(BUCKET).createSignedUrl(p, 3600)).data?.signedUrl ?? '' : '');
+  const [logoUrl, heroImageUrl, heroVideoUrl] = await Promise.all([sign(meta.logo), sign(meta.heroImage), sign(meta.heroVideo)]);
   let body: React.ReactNode;
 
   if (view === 'detail') {
@@ -1142,12 +1163,35 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     const heroH1 = customTagline ? meta.tagline : copy ? copy[0] : DEFAULT_H1;
     const heroSub = copy ? copy[1] : DEFAULT_SUB;
 
+    const SECTION_RENDER: Record<string, React.ReactNode> = {
+      about: <AboutBlock meta={meta} title={title} heroCity={heroCity} home={home} />,
+      figures: <Milestones total={allProps.length} cityCount={cities.length} />,
+      listings: <Featured featured={featured} thumbs={thumbs} tenant={tenant} contact={meta.contact} home={home} />,
+      areas: <Neighborhoods cities={cities} allProps={allProps} home={home} />,
+      process: <Work />,
+      reviews: <Reviews />,
+      journal: <Blog home={home} />,
+    };
+    const DEFAULT_ORDER = ['about', 'figures', 'listings', 'areas', 'process', 'reviews', 'journal'];
+    const sectionOrder = (meta.sections && meta.sections.length ? meta.sections : DEFAULT_ORDER).filter(
+      (k) => k in SECTION_RENDER,
+    );
+
     body = (
       <>
         <section className="hw-hero">
-          <video autoPlay muted loop playsInline poster="/assets/website/hero-poster.png" preload="metadata">
-            <source src="/assets/website/hero.mp4" type="video/mp4" />
-          </video>
+          {heroVideoUrl ? (
+            <video autoPlay muted loop playsInline poster={heroImageUrl || '/assets/website/hero-poster.png'}>
+              <source src={heroVideoUrl} />
+            </video>
+          ) : heroImageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img className="haven-hero-image" src={heroImageUrl} alt="" />
+          ) : (
+            <video autoPlay muted loop playsInline poster="/assets/website/hero-poster.png" preload="metadata">
+              <source src="/assets/website/hero.mp4" type="video/mp4" />
+            </video>
+          )}
           <div className="hw-hero-shade" />
           <div className="hw-hero-content">
             <span className="hw-hero-agent">
@@ -1181,13 +1225,9 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
           <ServicesGrid />
         </section>
 
-        <AboutBlock meta={meta} title={title} heroCity={heroCity} home={home} />
-        <Milestones total={allProps.length} cityCount={cities.length} />
-        <Featured featured={featured} thumbs={thumbs} tenant={tenant} contact={meta.contact} home={home} />
-        <Neighborhoods cities={cities} allProps={allProps} home={home} />
-        <Work />
-        <Reviews />
-        <Blog home={home} />
+        {sectionOrder.map((k) => (
+          <Fragment key={k}>{SECTION_RENDER[k]}</Fragment>
+        ))}
 
         {meta.contact ? (
           <ContactSection
@@ -1212,9 +1252,9 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
       </style>
       <script dangerouslySetInnerHTML={{ __html: "document.body.classList.add('hw-site')" }} />
       <div id="app" data-haven-layout={layout} style={appStyle}>
-        <Header tenant={tenant} title={title} meta={meta} />
+        <Header tenant={tenant} title={title} meta={meta} logo={logoUrl} />
         <main id="hw-main">{body}</main>
-        <Footer meta={meta} tenant={tenant} city={heroCity} />
+        <Footer meta={meta} tenant={tenant} city={heroCity} logo={logoUrl} />
       </div>
     </>
   );

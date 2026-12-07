@@ -3,11 +3,15 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
+import { createAdminClient } from '../../lib/supabase/admin';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+  isFont,
+  isHexColor,
   isLayout,
   mergeWebsite,
   normalizedDomain,
+  sanitizeSections,
   slugIssue,
   uid,
   validDomain,
@@ -22,6 +26,7 @@ async function load(): Promise<{
   supabase: SupabaseClient;
   tenantId: string;
   name: string;
+  role: string;
   config: WebsiteConfig;
 } | null> {
   const supabase = await createClient();
@@ -37,9 +42,12 @@ async function load(): Promise<{
     supabase,
     tenantId: chosen.tenant_id,
     name: row?.name ?? '',
+    role: chosen.role,
     config: mergeWebsite(row?.website),
   };
 }
+
+const canEdit = (role: string) => role === 'owner' || role === 'editor';
 
 /** Persist a patched website config and refresh the affected pages. */
 async function save(
@@ -111,6 +119,99 @@ export async function saveWebsiteIdentity(formData: FormData): Promise<void> {
     },
     ctx.config,
   );
+}
+
+/** Save the theme (colours + font) from the "Personnalisation" tab. */
+export async function saveTheme(formData: FormData): Promise<void> {
+  const ctx = await load();
+  if (!ctx) redirect('/auth/login');
+  const background = text(formData, 'background');
+  const foreground = text(formData, 'foreground');
+  const font = text(formData, 'font');
+  await save(
+    ctx,
+    {
+      background: isHexColor(background) ? background : '',
+      foreground: isHexColor(foreground) ? foreground : '',
+      font: isFont(font) ? font : '',
+    },
+    ctx.config,
+  );
+  redirect('/website?tab=perso&ok=theme');
+}
+
+/** Save the ordered list of visible home sections (posted as JSON). */
+export async function saveSections(formData: FormData): Promise<void> {
+  const ctx = await load();
+  if (!ctx) redirect('/auth/login');
+  let parsed: unknown = [];
+  try {
+    parsed = JSON.parse(String(formData.get('sections') ?? '[]'));
+  } catch {
+    parsed = [];
+  }
+  await save(ctx, { sections: sanitizeSections(parsed) }, ctx.config);
+  redirect('/website?tab=perso&ok=sections');
+}
+
+// Storefront media the agent can upload. Stored in the private haven-media
+// bucket under "<tenant>/site/<kind>.<ext>"; the vitrine signs them for the
+// public. Uploads use the service-role client (Storage RLS can't see auth.uid),
+// so the caller's edit rights are enforced here, in the app.
+const SITE_MEDIA: Record<
+  string,
+  { field: 'logo' | 'heroImage' | 'heroVideo'; kinds: string[]; max: number; label: string }
+> = {
+  logo: { field: 'logo', kinds: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'], max: 2 * 1024 * 1024, label: 'logo' },
+  'hero-image': { field: 'heroImage', kinds: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'], max: 8 * 1024 * 1024, label: 'image' },
+  'hero-video': { field: 'heroVideo', kinds: ['video/mp4', 'video/webm'], max: 40 * 1024 * 1024, label: 'vidéo' },
+};
+const BUCKET = 'haven-media';
+const extFor = (mime: string) => ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/avif': 'avif', 'video/mp4': 'mp4', 'video/webm': 'webm' })[mime] ?? 'bin';
+
+/** Upload a storefront logo or hero media (image/video). */
+export async function uploadSiteMedia(formData: FormData): Promise<void> {
+  const ctx = await load();
+  if (!ctx) redirect('/auth/login');
+  if (!canEdit(ctx.role)) redirect('/website?tab=perso&err=droits');
+
+  const spec = SITE_MEDIA[String(formData.get('kind') ?? '')];
+  if (!spec) redirect('/website?tab=perso&err=type');
+
+  const file = formData.get('file');
+  if (!(file instanceof File) || file.size === 0) redirect('/website?tab=perso&err=fichier');
+  const f = file as File;
+  if (f.size > spec.max) redirect('/website?tab=perso&err=taille');
+  if (!spec.kinds.includes(f.type)) redirect('/website?tab=perso&err=format');
+
+  const path = `${ctx.tenantId}/site/${spec.field}.${extFor(f.type)}`;
+  const admin = createAdminClient();
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  const { error } = await admin.storage.from(BUCKET).upload(path, bytes, { contentType: f.type, upsert: true });
+  if (error) redirect('/website?tab=perso&err=upload');
+
+  // Remove a previous object stored under a different extension for this field.
+  const prev = ctx.config[spec.field];
+  if (prev && prev !== path) await admin.storage.from(BUCKET).remove([prev]);
+
+  await save(ctx, { [spec.field]: path }, ctx.config);
+  redirect('/website?tab=perso&ok=media');
+}
+
+/** Remove a previously uploaded storefront media. */
+export async function removeSiteMedia(formData: FormData): Promise<void> {
+  const ctx = await load();
+  if (!ctx) redirect('/auth/login');
+  if (!canEdit(ctx.role)) redirect('/website?tab=perso&err=droits');
+  const spec = SITE_MEDIA[String(formData.get('kind') ?? '')];
+  if (!spec) redirect('/website?tab=perso&err=type');
+  const prev = ctx.config[spec.field];
+  if (prev) {
+    const admin = createAdminClient();
+    await admin.storage.from(BUCKET).remove([prev]);
+  }
+  await save(ctx, { [spec.field]: '' }, ctx.config);
+  redirect('/website?tab=perso&ok=media');
 }
 
 /** Enable / disable the public storefront. */
