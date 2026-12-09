@@ -54,6 +54,7 @@ export function Surface({ page }: { page: string }) {
   return <>
     <link rel="stylesheet" href="/assets/css/style.css" precedence="haven-base" />
     {admin && <link rel="stylesheet" href="/admin/admin.css" precedence="haven-admin" />}
+    {admin && <link rel="stylesheet" href="/admin/profile.css" precedence="haven-admin-profile" />}
     {website && <link rel="stylesheet" href="/assets/website/site.css" precedence="haven-website" />}
     {website && <link rel="stylesheet" href="/assets/website/templates.css" precedence="haven-templates" />}
     {(admin || page === 'website') && <link rel="stylesheet" href="/assets/css/studio.css" precedence="haven-studio" />}

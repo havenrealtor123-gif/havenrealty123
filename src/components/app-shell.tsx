@@ -17,6 +17,7 @@ export type ShellPage =
   | 'ai-assistant'
   | 'website'
   | 'settings'
+  | 'profile'
   | 'inquiries';
 
 type NavItem = { key: ShellPage; href: string; label: string; icon: string };
@@ -100,13 +101,14 @@ export function AppShell({
     </Link>
   );
 
-  const currentLabel = ALL.find((n) => n.key === active)?.label ?? '';
+  const currentLabel = active === 'profile' ? 'Mon profil' : ALL.find((n) => n.key === active)?.label ?? '';
   const firstName = displayName.split(' ')[0] || displayName;
 
   return (
     <>
       {/* eslint-disable-next-line @next/next/no-head-element */}
       <link rel="stylesheet" href="/assets/css/style.css" precedence="haven-base" />
+      <link rel="stylesheet" href="/assets/css/agent-profile.css" precedence="haven-profile" />
       <div className="shell">
         <div className="overlay" onClick={closeMenu} />
         <aside className="sidebar">
@@ -174,7 +176,7 @@ export function AppShell({
                 <Ico name="bell" />
                 <span className="dot" />
               </button>
-              <Link className="inline" href="/account" title="Profil agent">
+              <Link className="inline top-profile-link" href="/profile" title="Voir mon profil" aria-label={`Voir le profil de ${displayName}`}>
                 <Avatar name={displayName} />
                 <span className="top-profile-name small strong">{firstName}</span>
               </Link>

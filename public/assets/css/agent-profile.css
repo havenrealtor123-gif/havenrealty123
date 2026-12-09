@@ -1,0 +1,43 @@
+.top-profile-link{border-radius:24px;padding:4px 8px 4px 4px;transition:background .2s,color .2s}
+.top-profile-link:hover{background:var(--primary-soft);color:var(--primary)}
+.agent-profile-page{max-width:1180px;margin:0 auto}
+.agent-profile-heading{display:flex;justify-content:space-between;align-items:center;gap:20px;margin:4px 0 23px}
+.agent-profile-heading h1{font-size:30px;margin:6px 0}
+.agent-profile-eyebrow{font-size:10px;font-weight:800;letter-spacing:1.6px;color:var(--primary)}
+.agent-profile-hero{overflow:hidden;margin-bottom:20px}
+.agent-profile-cover{height:142px;padding:28px 34px;background:radial-gradient(circle at 85% -30%,#91afff88,transparent 35%),linear-gradient(115deg,#112957,#2956b9 62%,#537eee);color:#fff;display:flex;align-items:flex-start;justify-content:flex-end;font-size:11px;font-weight:800;letter-spacing:2px}
+.agent-profile-cover b{color:#9fc2ff}
+.agent-profile-hero-body{display:flex;align-items:flex-end;gap:22px;padding:0 30px 28px}
+.agent-profile-portrait{width:112px;height:112px;padding:5px;border-radius:26px;background:var(--panel);box-shadow:0 8px 25px #0e2d6230;margin-top:-50px;flex-shrink:0}
+.agent-profile-portrait .avatar.big{width:100%;height:100%;border-radius:21px;font-size:36px}
+.agent-profile-identity{flex:1;min-width:0;padding-top:20px}
+.agent-profile-status{display:inline-flex;align-items:center;gap:7px;color:var(--green);font-size:11px;font-weight:700;background:var(--green-soft);padding:5px 9px;border-radius:99px;margin-bottom:9px}
+.agent-profile-status span{width:6px;height:6px;border-radius:50%;background:currentColor}
+.agent-profile-identity h2{font-size:27px;line-height:1.2;overflow-wrap:anywhere}
+.agent-profile-identity>p{margin-top:5px;color:var(--muted)}
+.agent-profile-place{display:flex;align-items:center;gap:5px}
+.agent-profile-contact{display:flex;gap:8px;flex-wrap:wrap}
+.agent-profile-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(270px,1fr);gap:20px;align-items:start}
+.agent-profile-panel{padding:25px}
+.agent-profile-panel-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:21px}
+.agent-profile-panel h2{font-size:18px;margin-top:5px}
+.agent-profile-panel-head>.ico{color:var(--primary)}
+.agent-profile-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px}
+.agent-profile-detail{display:flex;align-items:flex-start;gap:12px;padding:17px 0;border-top:1px solid var(--line);min-width:0}
+.agent-profile-detail-icon{width:35px;height:35px;border-radius:10px;display:grid;place-items:center;flex-shrink:0;color:var(--primary);background:var(--primary-soft)}
+.agent-profile-detail>div{display:grid;gap:5px;min-width:0}
+.agent-profile-detail strong{font-size:13px;font-weight:650;overflow-wrap:anywhere}
+.agent-profile-detail strong a:hover{color:var(--primary)}
+.agent-profile-empty{color:var(--muted);font-weight:450}
+.agent-profile-side{display:grid;gap:20px}
+.agent-profile-copy{margin:11px 0 20px;font-size:13px}
+.agent-profile-progress{height:7px;background:var(--line);border-radius:9px;overflow:hidden;margin-bottom:8px}
+.agent-profile-progress span{display:block;height:100%;background:linear-gradient(90deg,#3568e8,#8faaff);border-radius:9px}
+.agent-profile-text-link{display:inline-flex;align-items:center;gap:7px;color:var(--primary);font-weight:700;font-size:13px;margin-top:20px}
+.agent-profile-text-link:hover{text-decoration:underline}
+.agent-profile-shortcuts>a{display:flex;justify-content:space-between;align-items:center;padding:15px 0;border-top:1px solid var(--line);font-size:13px;font-weight:650}
+.agent-profile-shortcuts>a:first-of-type{margin-top:13px}
+.agent-profile-shortcuts>a span{display:flex;align-items:center;gap:10px}
+.agent-profile-shortcuts>a:hover{color:var(--primary)}
+@media(max-width:850px){.agent-profile-grid{grid-template-columns:1fr}.agent-profile-hero-body{align-items:flex-start;flex-wrap:wrap}.agent-profile-contact{width:100%}}
+@media(max-width:560px){.agent-profile-heading{align-items:flex-start;flex-direction:column}.agent-profile-cover{height:115px}.agent-profile-hero-body{padding:0 18px 22px;gap:12px}.agent-profile-portrait{width:86px;height:86px;margin-top:-34px}.agent-profile-identity{padding-top:10px}.agent-profile-identity h2{font-size:22px}.agent-profile-details{grid-template-columns:1fr}.agent-profile-panel{padding:19px}.agent-profile-contact .btn{flex:1}}
