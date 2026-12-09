@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { PublishedSiteContent } from '../../../components/published-site-content';
 import { createClient } from '../../../lib/supabase/server';
 import { createAdminClient } from '../../../lib/supabase/admin';
 import { submitContact } from './actions';
@@ -336,15 +337,17 @@ function Brand({ home, title, logo }: { home: string; title: string; logo: strin
   );
 }
 
-function Header({ tenant, title, meta, logo }: { tenant: string; title: string; meta: SiteMeta; logo: string }) {
+function Header({ tenant, title, meta, logo, navigation }: { tenant: string; title: string; meta: SiteMeta; logo: string; navigation?: { view: string; label: string }[] }) {
   const home = `/vitrine/${tenant}`;
   const props = `${home}?view=properties`;
+  const menu = Array.isArray(navigation) ? navigation.filter((item) => typeof item?.label === 'string' && typeof item?.view === 'string' && item.label.trim() && /^[a-z]+$/.test(item.view)) : [];
   return (
     <header className="hw-header">
       <div className="hw-top hw-wrap">
         <Brand home={home} title={title} logo={logo} />
         <MenuToggle />
         <nav className="hw-nav" aria-label="Navigation principale">
+          {menu.length ? menu.map((item, index) => <a key={`${item.view}-${index}`} href={item.view === 'home' ? home : `${home}?view=${encodeURIComponent(item.view)}`}>{item.label}</a>) : <>
           <a href={home}>Accueil</a>
           <details>
             <summary>
@@ -372,6 +375,7 @@ function Header({ tenant, title, meta, logo }: { tenant: string; title: string; 
             </div>
           </details>
           {meta.contact ? <a href={`${home}?view=contact`}>Contact</a> : null}
+          </>}
         </nav>
         <div className="hw-header-actions">
           <a className="hw-fav-link" href={`${home}?view=favorites`} aria-label="Mes favoris">
@@ -781,7 +785,8 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
   }
 
   const layout = LAYOUTS.has(meta.layout) ? meta.layout : 'prestige';
-  const { data: siteVersion } = await admin.from('sites').select('template_id,template_version').eq('tenant_id', tenant).maybeSingle();
+  const { data: siteVersion } = await admin.from('sites').select('template_id,template_version,published').eq('tenant_id', tenant).maybeSingle();
+  const publishedStudio = siteVersion?.published as { navigation?: { view: string; label: string }[]; content?: Record<string, string> } | null;
   const templateId = siteVersion?.template_id ?? layout;
   const versionQuery = admin.from('template_versions').select('design').eq('template_id', templateId);
   const { data: templateVersion } = siteVersion?.template_version
@@ -1190,7 +1195,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     const copy = HERO_COPY[layout];
     const customTagline = meta.tagline && meta.tagline !== PLACEHOLDER_TAGLINE;
     const heroH1 = customTagline ? meta.tagline : copy ? copy[0] : DEFAULT_H1;
-    const heroSub = copy ? copy[1] : DEFAULT_SUB;
+    const heroSub = publishedStudio?.content?.['home:hero:subtitle'] ?? (copy ? copy[1] : DEFAULT_SUB);
 
     const SECTION_RENDER: Record<string, React.ReactNode> = {
       about: <AboutBlock meta={meta} title={title} heroCity={heroCity} home={home} />,
@@ -1281,10 +1286,11 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
       </style>
       <script dangerouslySetInnerHTML={{ __html: "document.body.classList.add('hw-site')" }} />
       <div id="app" data-haven-layout={layout} data-haven-hero-align={design?.heroAlign} style={appStyle}>
-        <Header tenant={tenant} title={title} meta={meta} logo={logoUrl} />
+        <Header tenant={tenant} title={title} meta={meta} logo={logoUrl} navigation={publishedStudio?.navigation} />
         {design?.customCss && <style>{design.customCss}</style>}
         <main id="hw-main">{pageCopy && (pageCopy.title || pageCopy.intro) && <section className="hw-section hw-wrap"><h1>{pageCopy.title}</h1><p>{pageCopy.intro}</p></section>}{body}</main>
         <Footer meta={meta} tenant={tenant} city={heroCity} logo={logoUrl} />
+        {publishedStudio?.content && <PublishedSiteContent content={publishedStudio.content} view={view} />}
       </div>
     </>
   );

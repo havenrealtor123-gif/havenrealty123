@@ -33,6 +33,9 @@ export async function GET() {
       ctx.userDb.from('site_revisions').select('id,content,created_at,template_id,template_version').eq('tenant_id', ctx.tenantId).order('id', { ascending: false }).limit(20),
     ]);
     for (const result of [models, versions, site, revisions]) if (result.error) throw result.error;
+    const storedDrafts = [site.data?.draft, site.data?.published] as Record<string, unknown>[];
+    const mediaPaths = [...new Set([ctx.website, ...storedDrafts.filter(Boolean)].flatMap((record) => [record.logo, record.heroImage, record.heroVideo]).filter((value): value is string => typeof value === 'string' && value.startsWith(`${ctx.tenantId}/site/`)))];
+    const signedMedia = Object.fromEntries(await Promise.all(mediaPaths.map(async (path) => [path, (await ctx.admin.storage.from('haven-media').createSignedUrl(path, 3600)).data?.signedUrl ?? ''])));
     return Response.json({
       models: (models.data ?? []).map((model) => ({ ...model, versions: (versions.data ?? []).filter((v) => v.template_id === model.id).map((v) => ({ number: v.version, layout: v.renderer, minimum: v.minimum_plan, order: v.section_order, design: v.design, status: 'Publié', date: v.created_at })) })).filter((model) => model.versions.length),
       draft: site.data?.draft && Object.keys(site.data.draft).length ? site.data.draft : null,
@@ -40,6 +43,7 @@ export async function GET() {
       history: (revisions.data ?? []).map((r) => ({ id: String(r.id), date: r.created_at, site: r.content })),
       website: ctx.website,
       plan: ctx.plan,
+      signedMedia,
     });
   } catch (error) { return failure(error); }
 }

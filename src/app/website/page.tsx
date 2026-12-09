@@ -122,7 +122,7 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
       <AppShell active="website" displayName={shell.displayName} company={shell.company} pendingTasks={shell.pendingTasks}>
         {header}
         <Tabs tab={tab} />
-        <StudioMount tenant={tenantId} plan={plan} config={config} agentName={shell.displayName} />
+        <StudioMount tenant={tenantId} plan={plan} config={config} agentName={shell.displayName} canEdit={canEdit} />
       </AppShell>
     );
   }

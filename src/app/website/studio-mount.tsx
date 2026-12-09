@@ -14,11 +14,13 @@ export function StudioMount({
   plan,
   config,
   agentName,
+  canEdit,
 }: {
   tenant: string;
   plan: string;
   config: WebsiteConfig;
   agentName: string;
+  canEdit: boolean;
 }) {
   const context: AgentContext = {
     tenant,
@@ -46,7 +48,7 @@ export function StudioMount({
   return (
     <>
       <link rel="stylesheet" href="/assets/css/studio.css" precedence="haven-studio" />
-      <StudioPanel context={context} />
+      <StudioPanel context={context} canEdit={canEdit} />
     </>
   );
 }
