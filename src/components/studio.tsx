@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { available, eligible, type Model } from '../core/catalog';
-import { createDraft, editorialViews, fonts, mediaURL, previewURL, views, type AgentContext, type EditorialView, type Entry, type SiteConfig, type View } from '../core/demo';
+import { createDraft, defaultNavigation, editorialViews, fonts, mediaURL, previewURL, views, type AgentContext, type EditorialView, type Entry, type NavItem, type SiteConfig, type View } from '../core/demo';
 import { previewKey } from '../core/public-site';
 
 const settings = {
@@ -11,6 +11,7 @@ const settings = {
   autoTask: 'Tâche à chaque demande', showPhone: 'Afficher le téléphone', showEmail: 'Afficher l’adresse email',
 } as const;
 const devices = { Bureau: 1280, Tablette: 768, Mobile: 390 };
+const pageLabels: Record<string, string> = { home: 'Accueil', properties: 'Propriétés', featured: 'Biens en vedette', about: 'À propos', services: 'Services', neighborhoods: 'Quartiers', projects: 'Projets', testimonials: 'Témoignages', blog: 'Blog', faq: 'FAQ', contact: 'Contact', favorites: 'Favoris', privacy: 'Confidentialité' };
 const identity = { title: 'Nom du site', tagline: 'Titre du hero', bio: 'Présentation', logo: 'URL du logo', heroImage: 'Image du hero', heroVideo: 'Vidéo du hero', seoTitle: 'Titre SEO', seoDescription: 'Description SEO' } as const;
 
 export function StudioPanel({ context, canEdit = true }: { context: AgentContext; canEdit?: boolean }) {
@@ -25,6 +26,7 @@ export function StudioPanel({ context, canEdit = true }: { context: AgentContext
   const [device, setDevice] = useState<keyof typeof devices>('Bureau');
   const [view, setView] = useState<EditorialView>('home');
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [directEdit, setDirectEdit] = useState(false);
   const [message, setMessage] = useState('');
   const [url, setURL] = useState('');
   const [previewModel, setPreviewModel] = useState<SiteConfig | null>(null);
@@ -40,7 +42,8 @@ export function StudioPanel({ context, canEdit = true }: { context: AgentContext
       setSignedMedia(data.signedMedia ?? {});
       const next = { draft: data.draft ?? undefined, published: data.published ?? undefined, history: data.history ?? [] };
       setStored(next);
-      setDraft(next.draft ?? next.published ?? createDraft(context));
+      const loaded = next.draft ?? next.published ?? createDraft(context);
+      setDraft({ ...loaded, navigation: loaded.navigation?.length ? loaded.navigation : structuredClone(defaultNavigation) });
       setDirty(false);
     }).catch(error => setMessage(error instanceof Error ? error.message : 'Chargement impossible.')).finally(() => setLoading(false));
   }, [context.tenant]);
@@ -49,11 +52,18 @@ export function StudioPanel({ context, canEdit = true }: { context: AgentContext
     setDraft(old => ({ ...old, [name]: value }));
     setDirty(true);
   };
+  const updateNavigation = (items: NavItem[]) => set('navigation', items);
 
   useEffect(() => {
     const receive = (event: MessageEvent) => {
-      if (event.origin === location.origin && event.source === frame.current?.contentWindow && event.data?.type === 'haven-content')
-        setEntries(event.data.entries);
+      if (event.origin !== location.origin || event.source !== frame.current?.contentWindow) return;
+      if (event.data?.type === 'haven-content') setEntries(event.data.entries);
+      if (event.data?.type === 'haven-inline-edit' && typeof event.data.key === 'string' && typeof event.data.value === 'string') {
+        setPreviewModel(null);
+        setDraft(old => ({ ...old, content: { ...old.content, [event.data.key]: event.data.value.slice(0, 2048) } }));
+        setDirty(true);
+        setTab('Pages et médias');
+      }
     };
     window.addEventListener('message', receive);
     return () => { window.removeEventListener('message', receive); sessionStorage.removeItem(previewKey(token)); };
@@ -70,10 +80,10 @@ export function StudioPanel({ context, canEdit = true }: { context: AgentContext
   useEffect(() => {
     try {
       const current = previewModel ?? draft;
-      sessionStorage.setItem(previewKey(token), JSON.stringify({ tenant: context.tenant, site: { ...current, logo: signedMedia[current.logo] || current.logo, heroImage: signedMedia[current.heroImage] || current.heroImage, heroVideo: signedMedia[current.heroVideo] || current.heroVideo } }));
+      sessionStorage.setItem(previewKey(token), JSON.stringify({ tenant: context.tenant, site: { ...current, inlineEdit: directEdit && canEdit, logo: signedMedia[current.logo] || current.logo, heroImage: signedMedia[current.heroImage] || current.heroImage, heroVideo: signedMedia[current.heroVideo] || current.heroVideo } }));
       setURL(previewURL(context.tenant, token, view) + '&r=' + crypto.randomUUID());
     } catch { setMessage('L’aperçu dépasse l’espace de stockage disponible.'); }
-  }, [draft, previewModel, signedMedia, context.tenant, token, view]);
+  }, [draft, previewModel, directEdit, canEdit, signedMedia, context.tenant, token, view]);
 
   async function persist(publish: boolean) {
     if (!canEdit) { setMessage('Vous ne disposez pas des droits pour modifier ce site.'); return; }
@@ -131,7 +141,7 @@ export function StudioPanel({ context, canEdit = true }: { context: AgentContext
       <label><span>Police</span><select value={draft.font} onChange={event => set('font', event.target.value)} disabled={!canEdit}><option value="">Police du modèle</option>{fonts.map(font => <option key={font}>{font}</option>)}</select></label>
     </div></div>}
     {tab === 'Pages et médias' && <div className="haven-fields haven-content">
-      <label>Page à modifier<select value={view} onChange={event => setView(event.target.value as EditorialView)}>{editorialViews.map(item => <option key={item}>{item}</option>)}</select></label>
+      <label>Page à modifier<select value={view} onChange={event => setView(event.target.value as EditorialView)}>{editorialViews.map(item => <option key={item} value={item}>{pageLabels[item] ?? item.replace('article:', 'Article ')}</option>)}</select></label>
       {entries.map(entry => <label key={entry.key}>{entry.label}
         <textarea rows={2} placeholder={entry.value} maxLength={2048} value={draft.content[entry.key] ?? ''} disabled={!canEdit} onChange={event => {
           const content = { ...draft.content };
@@ -139,15 +149,15 @@ export function StudioPanel({ context, canEdit = true }: { context: AgentContext
           set('content', content);
         }} /></label>)}
     </div>}
-    {tab === 'Navigation' && <div className="haven-fields">
-      {draft.navigation.map((item, index) => <div key={index} className="haven-nav-row">
-        <select aria-label="Page du lien" value={item.view} disabled={!canEdit} onChange={event => set('navigation', draft.navigation.map((link, i) => i === index ? { ...link, view: event.target.value as View } : link))}>{views.map(page => <option key={page}>{page}</option>)}</select>
-        <input aria-label="Libellé du lien" maxLength={60} value={item.label} disabled={!canEdit} onChange={event => set('navigation', draft.navigation.map((link, i) => i === index ? { ...link, label: event.target.value } : link))} />
-        <button className="btn" aria-label="Monter le lien" disabled={index === 0 || !canEdit} onClick={() => { const items = [...draft.navigation]; [items[index - 1], items[index]] = [items[index], items[index - 1]]; set('navigation', items); }}>↑</button>
-        <button className="btn" disabled={!canEdit} onClick={() => set('navigation', draft.navigation.filter((_, i) => i !== index))}>Retirer</button>
-      </div>)}
-      <button className="btn" disabled={draft.navigation.length >= 15 || !canEdit} onClick={() => set('navigation', [...draft.navigation, { view: 'home', label: 'Accueil' }])}>Ajouter un lien</button>
-      <button className="btn" disabled={!canEdit} onClick={() => set('navigation', [])}>Rétablir le menu d’origine</button>
+    {tab === 'Navigation' && <div className="haven-menu-editor"><div className="haven-section-intro"><span>MENU DU SITE</span><h3>Navigation principale</h3><p>Modifiez les liens visibles, leur ordre et les sous-menus existants.</p></div>
+      {draft.navigation.map((item, index) => <div key={index} className="haven-menu-item"><div className="haven-nav-row">
+        <input aria-label={`Libellé du menu ${index + 1}`} maxLength={60} value={item.label} disabled={!canEdit} onChange={event => updateNavigation(draft.navigation.map((link, i) => i === index ? { ...link, label: event.target.value } : link))} />
+        <select aria-label={`Destination de ${item.label}`} value={item.view} disabled={!canEdit} onChange={event => updateNavigation(draft.navigation.map((link, i) => i === index ? { ...link, view: event.target.value as View, href: undefined } : link))}>{views.map(page => <option key={page} value={page}>{pageLabels[page] ?? page}</option>)}</select>
+        <button className="btn" aria-label={`Monter ${item.label}`} disabled={index === 0 || !canEdit} onClick={() => { const items = [...draft.navigation]; [items[index - 1], items[index]] = [items[index], items[index - 1]]; updateNavigation(items); }}>↑</button>
+        <button className="btn" disabled={!canEdit} onClick={() => updateNavigation(draft.navigation.filter((_, i) => i !== index))}>Retirer</button>
+      </div>{item.children?.map((child, childIndex) => <div className="haven-nav-row haven-nav-child" key={childIndex}><input aria-label={`Sous-lien ${childIndex + 1} de ${item.label}`} maxLength={60} value={child.label} disabled={!canEdit} onChange={event => updateNavigation(draft.navigation.map((link, i) => i === index ? { ...link, children: link.children?.map((entry, j) => j === childIndex ? { ...entry, label: event.target.value } : entry) } : link))} /><select aria-label={`Destination de ${child.label}`} value={child.href ? `${child.view}|${child.href}` : child.view} disabled={!canEdit} onChange={event => { const [nextView, href] = event.target.value.split('|'); updateNavigation(draft.navigation.map((link, i) => i === index ? { ...link, children: link.children?.map((entry, j) => j === childIndex ? { ...entry, view: nextView as View, href } : entry) } : link)); }}>{views.map(page => <option key={page} value={page}>{pageLabels[page] ?? page}</option>)}<option value="properties|transaction=Vente">Propriétés · Acheter</option><option value="properties|transaction=Location">Propriétés · Louer</option><option value="properties|layout=list">Propriétés · Vue liste</option></select><button className="btn" disabled={!canEdit} onClick={() => updateNavigation(draft.navigation.map((link, i) => i === index ? { ...link, children: link.children?.filter((_, j) => j !== childIndex) } : link))}>Retirer</button></div>)}{item.children && <button className="btn ghost" disabled={!canEdit} onClick={() => updateNavigation(draft.navigation.map((link, i) => i === index ? { ...link, children: [...(link.children ?? []), { view: 'home', label: 'Nouveau lien' }] } : link))}>+ Sous-lien</button>}</div>)}
+      <div className="haven-actions"><button className="btn" disabled={draft.navigation.length >= 15 || !canEdit} onClick={() => updateNavigation([...draft.navigation, { view: 'home', label: 'Nouveau lien' }])}>Ajouter un lien</button>
+      <button className="btn" disabled={!canEdit} onClick={() => updateNavigation(structuredClone(defaultNavigation))}>Rétablir le menu d’origine</button></div>
     </div>}
     {tab === 'Paramètres' && <div className="haven-fields">
       {Object.entries(settings).map(([key, label]) => {
@@ -164,6 +174,7 @@ export function StudioPanel({ context, canEdit = true }: { context: AgentContext
     </div></div><div className="haven-preview">
       <div className="haven-preview-heading"><div><span className="haven-studio-kicker">APERÇU EN DIRECT</span><h3>{previewModel ? 'Modèle en prévisualisation' : 'Votre site'}</h3></div><span>{device}</span></div>
       <div className="haven-actions">{Object.keys(devices).map(item => <button key={item} className="btn" aria-pressed={device === item} onClick={() => setDevice(item as keyof typeof devices)}>{item}</button>)}
+        <button className="btn" aria-pressed={directEdit} disabled={!canEdit} onClick={() => setDirectEdit(!directEdit)}>{directEdit ? 'Terminer la modification' : 'Modifier les textes ici'}</button>
         {previewModel && <button className="btn" onClick={() => setPreviewModel(null)}>Revenir au brouillon</button>}</div>
       <div className="haven-preview-scroll" ref={viewport}>
         {url && <div style={{ height: Math.min(1, width / devices[device]) * 680 }}>

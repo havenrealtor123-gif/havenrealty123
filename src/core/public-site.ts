@@ -1,4 +1,4 @@
-import { getStudio, mediaURL, fonts, views, type Entry, type SiteConfig } from './demo';
+import { getStudio, mediaURL, fonts, views, type Entry, type SiteConfig, type NavItem } from './demo';
 import { sections } from './catalog';
 export { mediaURL } from './demo';
 
@@ -126,11 +126,20 @@ export function applyPresentation(site: SiteConfig, context: { tenant: string; r
   if (site.navigation.length) {
     const nav = root.querySelector('.hw-nav');
     if (nav) {
-      nav.replaceChildren(...site.navigation.filter(item => views.includes(item.view)).map(item => {
+      const createLink = (item: NavItem) => {
         const a = document.createElement('a');
-        a.href = context.link(item.view); a.textContent = item.label;
+        a.href = context.link(item.view) + (item.href && /^(transaction=(Vente|Location)|layout=list)$/.test(item.href) ? '&' + item.href : ''); a.textContent = item.label;
         if (item.view === context.route) a.setAttribute('aria-current', 'page');
         return a;
+      };
+      nav.replaceChildren(...site.navigation.filter(item => views.includes(item.view)).map(item => {
+        if (!item.children?.length) return createLink(item);
+        const group = document.createElement('details');
+        const summary = document.createElement('summary'); summary.textContent = item.label;
+        const inner = document.createElement('div');
+        inner.replaceChildren(...item.children.filter(child => views.includes(child.view)).map(createLink));
+        group.append(summary, inner);
+        return group;
       }));
     }
   }
@@ -152,6 +161,7 @@ export function applyPresentation(site: SiteConfig, context: { tenant: string; r
     return Object.hasOwn(site.content, key) ? site.content[key] : undefined;
   };
   const omit = '.hw-hero-content h1, .hw-brand, .hw-nav, .hw-property, .hw-gallery, .hw-detail, .hw-facts, #hw-results, .hw-neighborhood-grid, .hw-demo-bar, .haven-hero-search';
+  const inlineNodes: { node: Node; key: string }[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const parent = node.parentElement;
@@ -162,6 +172,19 @@ export function applyPresentation(site: SiteConfig, context: { tenant: string; r
     if (isHeroSubtitle) entries.push({ key, kind: 'text', value, label: 'Sous-titre du hero' });
     const replacement = isHeroSubtitle ? site.content[key] : declare('text', value, sectionName(parent));
     if (replacement !== undefined) node.textContent = node.textContent!.replace(value, () => replacement);
+    if (context.preview && (site as SiteConfig & { inlineEdit?: boolean }).inlineEdit && !parent.closest('a,button,summary,label')) inlineNodes.push({ node, key: isHeroSubtitle ? key : entries[entries.length - 1].key });
+  }
+  for (const { node, key } of inlineNodes) {
+    if (!node.parentNode) continue;
+    const span = document.createElement('span');
+    span.textContent = node.textContent;
+    span.contentEditable = 'plaintext-only';
+    span.setAttribute('role', 'textbox');
+    span.setAttribute('aria-label', 'Modifier ce texte');
+    span.className = 'haven-inline-text';
+    span.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); span.blur(); } });
+    span.addEventListener('blur', () => { const next = span.textContent?.trim() ?? ''; if (next !== node.textContent?.trim()) parent.postMessage({ type: 'haven-inline-edit', key, value: next }, location.origin); });
+    node.parentNode.replaceChild(span, node);
   }
   for (const image of root.querySelectorAll<HTMLImageElement>('img')) {
     if (image.closest(omit + ', .hw-hero, .hw-demo-photo')) continue;

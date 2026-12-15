@@ -6,6 +6,26 @@ export const views = ['home', 'properties', 'featured', 'about', 'services', 'ne
 export type View = typeof views[number];
 export const editorialViews = [...views, 'article:0', 'article:1', 'article:2'] as const;
 export type EditorialView = typeof editorialViews[number];
+export type NavItem = { view: View; label: string; href?: string; children?: NavItem[] };
+export const defaultNavigation: NavItem[] = [
+  { view: 'home', label: 'Accueil' },
+  { view: 'properties', label: 'Propriétés', children: [
+    { view: 'properties', label: 'Toutes les propriétés' },
+    { view: 'properties', label: 'Acheter', href: 'transaction=Vente' },
+    { view: 'properties', label: 'Louer', href: 'transaction=Location' },
+    { view: 'properties', label: 'Vue liste', href: 'layout=list' },
+    { view: 'featured', label: 'Biens en vedette' },
+  ] },
+  { view: 'services', label: 'Services' },
+  { view: 'about', label: 'À propos' },
+  { view: 'neighborhoods', label: 'Découvrir', children: [
+    { view: 'neighborhoods', label: 'Quartiers' },
+    { view: 'testimonials', label: 'Témoignages' },
+    { view: 'blog', label: 'Blog' },
+    { view: 'faq', label: 'FAQ' },
+  ] },
+  { view: 'contact', label: 'Contact' },
+];
 export interface SiteConfig {
   model: string;
   version: Version;
@@ -21,7 +41,7 @@ export interface SiteConfig {
   heroVideo: string;
   seoTitle: string;
   seoDescription: string;
-  navigation: { view: View; label: string }[];
+  navigation: NavItem[];
   content: Record<string, string>;
   settings: Partial<Record<'enabled' | 'contact' | 'visits' | 'sellers' | 'autoTask' | 'showPhone' | 'showEmail', boolean>>;
 }
@@ -55,7 +75,7 @@ export function createDraft(ctx: AgentContext): SiteConfig {
     model: initialModel.id, version: initialModel.versions[0], title: source('title'), tagline: source('tagline'),
     bio: source('bio'), logo: source('logo') || String(ctx.profile.logo ?? ''), accent: source('accent'), background: source('background'), foreground: source('foreground'),
     font: source('font'), heroImage: source('heroImage'), heroVideo: source('heroVideo'), seoTitle: source('seoTitle'), seoDescription: source('seoDescription'),
-    content: {}, navigation: [], settings: {},
+    content: {}, navigation: structuredClone(defaultNavigation), settings: {},
   };
 }
 

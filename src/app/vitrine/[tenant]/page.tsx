@@ -337,7 +337,7 @@ function Brand({ home, title, logo }: { home: string; title: string; logo: strin
   );
 }
 
-function Header({ tenant, title, meta, logo, navigation }: { tenant: string; title: string; meta: SiteMeta; logo: string; navigation?: { view: string; label: string }[] }) {
+function Header({ tenant, title, meta, logo, navigation }: { tenant: string; title: string; meta: SiteMeta; logo: string; navigation?: { view: string; label: string; href?: string; children?: { view: string; label: string; href?: string }[] }[] }) {
   const home = `/vitrine/${tenant}`;
   const props = `${home}?view=properties`;
   const menu = Array.isArray(navigation) ? navigation.filter((item) => typeof item?.label === 'string' && typeof item?.view === 'string' && item.label.trim() && /^[a-z]+$/.test(item.view)) : [];
@@ -347,7 +347,7 @@ function Header({ tenant, title, meta, logo, navigation }: { tenant: string; tit
         <Brand home={home} title={title} logo={logo} />
         <MenuToggle />
         <nav className="hw-nav" aria-label="Navigation principale">
-          {menu.length ? menu.map((item, index) => <a key={`${item.view}-${index}`} href={item.view === 'home' ? home : `${home}?view=${encodeURIComponent(item.view)}`}>{item.label}</a>) : <>
+          {menu.length ? menu.map((item, index) => item.children?.length ? <details key={`${item.view}-${index}`}><summary>{item.label} <span>⌄</span></summary><div>{item.children.filter(child => typeof child.label === 'string' && typeof child.view === 'string' && /^[a-z]+$/.test(child.view)).map((child, childIndex) => <a key={childIndex} href={`${home}?view=${encodeURIComponent(child.view)}${child.href && /^(transaction=(Vente|Location)|layout=list)$/.test(child.href) ? '&' + child.href : ''}`}>{child.label}</a>)}</div></details> : <a key={`${item.view}-${index}`} href={item.view === 'home' ? home : `${home}?view=${encodeURIComponent(item.view)}`}>{item.label}</a>) : <>
           <a href={home}>Accueil</a>
           <details>
             <summary>
@@ -786,7 +786,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
 
   const layout = LAYOUTS.has(meta.layout) ? meta.layout : 'prestige';
   const { data: siteVersion } = await admin.from('sites').select('template_id,template_version,published').eq('tenant_id', tenant).maybeSingle();
-  const publishedStudio = siteVersion?.published as { navigation?: { view: string; label: string }[]; content?: Record<string, string> } | null;
+  const publishedStudio = siteVersion?.published as { navigation?: { view: string; label: string; href?: string; children?: { view: string; label: string; href?: string }[] }[]; content?: Record<string, string> } | null;
   const templateId = siteVersion?.template_id ?? layout;
   const versionQuery = admin.from('template_versions').select('design').eq('template_id', templateId);
   const { data: templateVersion } = siteVersion?.template_version
