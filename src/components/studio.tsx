@@ -11,6 +11,15 @@ const settings = {
   enabled: 'Site visible', contact: 'Contacts et newsletter', visits: 'Demandes de visite', sellers: 'Estimations',
   autoTask: 'Tâche à chaque demande', showPhone: 'Afficher le téléphone', showEmail: 'Afficher l’adresse email',
 } as const;
+const studioSections: Record<string, string> = {
+  'Modèles': 'Testez un modèle dans l’aperçu, puis choisissez celui à conserver.',
+  'Identité et SEO': 'Présentez votre agence et préparez son affichage dans les moteurs de recherche.',
+  'Couleurs': 'Choisissez les couleurs des bandeaux, des cartes et des boutons.',
+  'Pages et médias': 'Sélectionnez une page pour modifier ses textes et ses images.',
+  'Navigation': 'Organisez les liens et les sous-menus de votre vitrine.',
+  'Paramètres': 'Choisissez les coordonnées visibles et les demandes que les visiteurs peuvent envoyer.',
+  'Historique': 'Restaurez une publication dans le brouillon pour la vérifier avant de la remettre en ligne.',
+};
 const devices = { Bureau: 1280, Tablette: 768, Mobile: 390 };
 const pageLabels: Record<string, string> = { home: 'Accueil', properties: 'Propriétés', featured: 'Biens en vedette', about: 'À propos', services: 'Services', neighborhoods: 'Quartiers', projects: 'Projets', testimonials: 'Témoignages', blog: 'Blog', faq: 'FAQ', contact: 'Contact', favorites: 'Favoris', privacy: 'Confidentialité' };
 const identity = { title: 'Nom du site', tagline: 'Titre du hero', bio: 'Présentation', logo: 'URL du logo', heroImage: 'Image du hero', heroVideo: 'Vidéo du hero', seoTitle: 'Titre SEO', seoDescription: 'Description SEO' } as const;
@@ -27,6 +36,8 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
   const [device, setDevice] = useState<keyof typeof devices>('Bureau');
   const [view, setView] = useState<EditorialView>('home');
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [fieldSearch, setFieldSearch] = useState('');
+  const [catalogReady, setCatalogReady] = useState(false);
   const [directEdit, setDirectEdit] = useState(false);
   const [message, setMessage] = useState('');
   const [url, setURL] = useState('');
@@ -40,6 +51,7 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Catalogue indisponible.');
       setModels(data.models);
+      setCatalogReady(true);
       setSignedMedia(data.signedMedia ?? {});
       const next = { draft: data.draft ?? undefined, published: data.published ?? undefined, history: data.history ?? [] };
       setStored(next);
@@ -82,7 +94,7 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
     try {
       const current = previewModel ?? draft;
       sessionStorage.setItem(previewKey(token), JSON.stringify({ tenant: context.tenant, site: { ...current, inlineEdit: directEdit && canEdit, logo: signedMedia[current.logo] || current.logo, heroImage: signedMedia[current.heroImage] || current.heroImage, heroVideo: signedMedia[current.heroVideo] || current.heroVideo } }));
-      setURL((livePreview ? `/vitrine/${context.tenant}?view=${encodeURIComponent(view.split(':')[0])}&studio=${token}&model=${encodeURIComponent(current.model)}&version=${current.version.number}` : previewURL(context.tenant, token, view)) + '&r=' + crypto.randomUUID());
+      setURL((livePreview ? `/vitrine/${context.tenant}?view=${encodeURIComponent(view.split(':')[0])}&post=&studio=${token}&model=${encodeURIComponent(current.model)}&version=${current.version.number}` : previewURL(context.tenant, token, view)) + '&r=' + crypto.randomUUID());
     } catch { setMessage('L’aperçu dépasse l’espace de stockage disponible.'); }
   }, [draft, previewModel, directEdit, canEdit, livePreview, signedMedia, context.tenant, token, view]);
 
@@ -102,23 +114,23 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
       const refreshed = await fetch('/api/website/studio').then(r => r.json());
       setStored({ draft: refreshed.draft ?? undefined, published: refreshed.published ?? undefined, history: refreshed.history ?? [] });
       setDirty(false);
-      setMessage(publish ? 'Site publié sur votre vitrine.' : 'Brouillon enregistré dans Supabase.');
+      setMessage(publish ? 'Site publié sur votre vitrine.' : 'Brouillon enregistré.');
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Enregistrement impossible.'); }
     finally { setSaving(false); }
   }
 
   return <section className="haven-studio">
-    <div className="haven-studio-head"><div><span className="haven-studio-kicker">ATELIER DE CRÉATION</span><h2>Studio du site</h2><p>Personnalisez votre vitrine, vérifiez l’aperçu puis publiez.</p></div>
+    <div className="haven-studio-head"><div><h2>Studio du site</h2><p>Personnalisez votre vitrine, vérifiez l’aperçu puis publiez.</p></div>
       <span className={'haven-studio-state ' + (dirty ? 'is-dirty' : '')}>{dirty ? 'Modifications non enregistrées' : stored.published ? 'Version publiée' : 'Brouillon prêt'}</span>
-      <button className="btn" disabled={saving || loading || !canEdit} onClick={() => void persist(false)}>Enregistrer le brouillon</button>
-      <button className="btn primary" disabled={saving || loading || !canEdit} onClick={() => void persist(true)}>{saving ? 'En cours…' : 'Publier le site'}</button>
+      <button className="btn" disabled={saving || loading || !catalogReady || !canEdit || Boolean(previewModel)} onClick={() => void persist(false)}>Enregistrer le brouillon</button>
+      <button className="btn primary" disabled={saving || loading || !catalogReady || !canEdit || Boolean(previewModel)} onClick={() => void persist(true)}>{saving ? 'En cours…' : 'Publier le site'}</button>
     </div>
     {message && <p className="haven-studio-message" role="status">{message}</p>}
     {!canEdit && <p className="haven-studio-message">Accès en lecture seule : demandez le rôle éditeur ou propriétaire pour personnaliser le site.</p>}
     <div className="haven-studio-workspace"><div className="haven-studio-editor">
-    <nav aria-label="Étapes du Studio" className="haven-studio-tabs">{['Modèles', 'Identité et SEO', 'Couleurs', 'Pages et médias', 'Navigation', 'Paramètres', 'Historique'].map((item, index) =>
-      <button className={item === tab ? 'active' : ''} aria-current={item === tab ? 'step' : undefined} key={item} onClick={() => setTab(item)}><span>{String(index + 1).padStart(2, '0')}</span>{item}</button>)}</nav>
-    <div className="haven-studio-editor-body">
+    <nav aria-label="Étapes du Studio" className="haven-studio-tabs">{Object.keys(studioSections).map((item) =>
+      <button className={item === tab ? 'active' : ''} aria-current={item === tab ? 'step' : undefined} key={item} onClick={() => setTab(item)}>{item}</button>)}</nav>
+    <div className="haven-studio-editor-body"><header className="studio-panel-title"><h3>{tab}</h3><p>{studioSections[tab]}</p></header>
     {tab === 'Modèles' && <div className="haven-catalog">{models.flatMap(model => {
       const version = available(model);
       if (!version) return [];
@@ -131,7 +143,7 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
             onClick={() => { setPreviewModel(null); setDraft(variant); setDirty(true); }}>Choisir {model.name}</button></div>
         {!allowed && <p id={`model-plan-${model.id}`} className="small muted">Réservé à l’offre {version.minimum}. Votre offre actuelle est {context.plan}.</p>}</div></article>;
     })}</div>}
-    {tab === 'Identité et SEO' && <div className="haven-section-stack"><div className="haven-section-intro"><span>01 / IDENTITÉ</span><h3>Votre signature digitale</h3><p>Choisissez les mots, les couleurs et les médias qui représentent votre agence.</p></div><div className="haven-studio-tip">Pour importer un logo, une image ou une vidéo depuis votre ordinateur, utilisez <Link href="/website?tab=perso">Personnalisation et médias →</Link></div><div className="haven-fields">
+    {tab === 'Identité et SEO' && <div className="haven-section-stack"><div className="haven-studio-tip">Pour importer un logo, une image ou une vidéo depuis votre ordinateur, utilisez <Link href="/website?tab=perso">Personnalisation et médias →</Link></div><div className="haven-fields">
       {Object.entries(identity).map(([field, label]) => {
         const name = field as keyof typeof identity;
         const isMedia = ['logo', 'heroImage', 'heroVideo'].includes(name);
@@ -142,15 +154,16 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
     </div></div>}
     {tab === 'Couleurs' && <SitePalettePicker value={{ primary: draft.primary || '', secondary: draft.secondary || '', accent: draft.accent || '' }} disabled={!canEdit} onChange={colors => { setPreviewModel(null); setDraft(old => ({ ...old, ...colors, background: '', foreground: '' })); setDirty(true); }} />}
     {tab === 'Pages et médias' && <div className="haven-fields haven-content">
-      <label>Page à modifier<select value={view} onChange={event => setView(event.target.value as EditorialView)}>{editorialViews.map(item => <option key={item} value={item}>{pageLabels[item] ?? item.replace('article:', 'Article ')}</option>)}</select></label>
-      {entries.map(entry => <label key={entry.key}>{entry.label}
+      <label>Page à modifier<select value={view} onChange={event => setView(event.target.value as EditorialView)}>{editorialViews.map(item => <option key={item} value={item}>{pageLabels[item] ?? ('Article ' + (Number(item.split(':')[1]) + 1))}</option>)}</select></label>
+      <label>Rechercher un texte ou un média<input type="search" value={fieldSearch} onChange={event => setFieldSearch(event.target.value)} /></label>
+      {entries.filter(entry => entry.label.toLocaleLowerCase('fr').includes(fieldSearch.trim().toLocaleLowerCase('fr'))).map(entry => <label key={entry.key}>{entry.label}
         <textarea rows={2} placeholder={entry.value} maxLength={2048} value={draft.content[entry.key] ?? ''} disabled={!canEdit} onChange={event => {
           const content = { ...draft.content };
           if (event.target.value) content[entry.key] = event.target.value; else delete content[entry.key];
           set('content', content);
         }} /></label>)}
     </div>}
-    {tab === 'Navigation' && <div className="haven-menu-editor"><div className="haven-section-intro"><span>MENU DU SITE</span><h3>Navigation principale</h3><p>Modifiez les liens visibles, leur ordre et les sous-menus existants.</p></div>
+    {tab === 'Navigation' && <div className="haven-menu-editor">
       {draft.navigation.map((item, index) => <div key={index} className="haven-menu-item"><div className="haven-nav-row">
         <input aria-label={`Libellé du menu ${index + 1}`} maxLength={60} value={item.label} disabled={!canEdit} onChange={event => updateNavigation(draft.navigation.map((link, i) => i === index ? { ...link, label: event.target.value } : link))} />
         <select aria-label={`Destination de ${item.label}`} value={item.view} disabled={!canEdit} onChange={event => updateNavigation(draft.navigation.map((link, i) => i === index ? { ...link, view: event.target.value as View, href: undefined } : link))}>{views.map(page => <option key={page} value={page}>{pageLabels[page] ?? page}</option>)}</select>
@@ -170,7 +183,7 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
         }}><option value="">Hériter du CRM</option><option value="true">Oui</option><option value="false">Non</option></select></label>;
       })}
     </div>}
-    {tab === 'Historique' && <ul>{stored.history.map(({ id, date, site }) => <li key={id}>{site.model} v{site.version.number} · {new Date(date).toLocaleString('fr-FR')}
+    {tab === 'Historique' && <ul>{!stored.history.length && <li>Aucune publication enregistrée pour le moment.</li>}{stored.history.map(({ id, date, site }) => <li key={id}>{site.model} v{site.version.number} · {new Date(date).toLocaleString('fr-FR')}
       <button className="btn" disabled={!canEdit} onClick={() => { setDraft(site); setPreviewModel(null); setDirty(true); setMessage('Version restaurée dans le brouillon. Publiez pour la remettre en ligne.'); }}>Restaurer dans le brouillon</button></li>)}</ul>}
     </div></div><div className="haven-preview">
       <div className="haven-preview-heading"><div><span className="haven-studio-kicker">APERÇU EN DIRECT</span><h3>{previewModel ? 'Modèle en prévisualisation' : 'Votre site'}</h3></div><span>{device}</span></div>

@@ -1,0 +1,42 @@
+﻿#content:has(.v3-site-tabs) {
+  --studio-ink: #193d42;
+  --studio-tint: color-mix(in srgb, #318a80 10%, var(--panel));
+  max-width: 1540px;
+}
+#content:has(.v3-site-tabs) > .page-head {
+  align-items: center;
+  padding: clamp(20px,3vw,38px);
+  border-radius: 18px;
+  background: linear-gradient(110deg,#163d41,#265358);
+  color: #fff;
+  margin-bottom: 12px;
+}
+#content:has(.v3-site-tabs) > .page-head p { color: #d3e2e0; }
+#content .v3-site-tabs {
+  display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px;
+  padding: 5px; background: var(--panel); border: 1px solid var(--line); border-radius: 13px;
+  margin-bottom: 24px;
+}
+#content .v3-site-tabs a { display:flex; align-items:center; justify-content:center; gap:7px; padding:12px 6px; border:0; border-radius:9px; color:var(--muted); }
+#content .v3-site-tabs a.active { background:var(--studio-tint); color:var(--text); font-weight:700; }
+#content:has(.v3-site-tabs) .card { border-radius:15px; }
+#content:has(.v3-site-tabs) .card.pad { padding:clamp(16px,2vw,26px); }
+#content:has(.v3-site-tabs) .card-head { padding-bottom:14px; border-bottom:1px solid var(--line); }
+#content .haven-studio-head { background:var(--panel); color:var(--text); border:1px solid var(--line); box-shadow:var(--shadow); }
+#content .haven-studio-head p { color:var(--muted); }
+#content .haven-studio-head .btn { background:var(--panel2); color:var(--text); border-color:var(--line); }
+#content .haven-studio-head .btn.primary { background:#20544f; color:white; }
+#content .haven-studio-state { background:var(--studio-tint); }
+#content .haven-studio-tabs { flex-wrap:wrap; gap:4px; background:var(--panel2); }
+#content .haven-studio-tabs button { font-size:12px; }
+#content .haven-studio-tabs button.active { background:var(--panel); color:var(--text); box-shadow:var(--shadow); }
+#content .studio-panel-title { margin-bottom:20px; }
+#content .studio-panel-title h3 { font-size:20px; }
+#content .studio-panel-title p { margin-top:5px; color:var(--muted); font-size:13px; }
+#content .haven-fields { align-items:end; }
+#content .haven-model-body .haven-actions { align-self:end; }
+#content .haven-studio-editor-body { min-height:260px; }
+@media(max-width:640px) {
+  #content .v3-site-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #content:has(.v3-site-tabs) > .page-head { align-items:start; }
+}

@@ -28,14 +28,6 @@ import {
   verifyDomain,
 } from './actions';
 
-function copyText(value: string) {
-  try {
-    void navigator.clipboard.writeText(value);
-  } catch {
-    /* clipboard unavailable */
-  }
-}
-
 export function DomainsPanel({
   config,
   company,
@@ -57,6 +49,14 @@ export function DomainsPanel({
   const [slug, setSlug] = useState(config.slug || currentSlug);
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [toast, setToast] = useState('');
+  async function copyText(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setToast('Copié dans le presse-papiers.');
+    } catch {
+      setToast('Copie impossible. Sélectionnez et copiez la valeur affichée.');
+    }
+  }
 
   const [addOpen, setAddOpen] = useState(false);
   const [addName, setAddName] = useState('');
@@ -68,7 +68,6 @@ export function DomainsPanel({
   const [dnsError, setDnsError] = useState('');
 
   const [subOpen, setSubOpen] = useState(false);
-  const [selectedPlan, setSelectedPlan] = useState(plan === 'Premium' ? 'Professional' : plan === 'Team' ? 'Team' : 'Starter');
 
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, okMsg: string) =>
     start(async () => {
@@ -448,7 +447,7 @@ export function DomainsPanel({
               ))}
             </div>
             <button type="button" className="btn block" onClick={() => setSubOpen(true)}>
-              <Ico name="settings" /> Gérer mon abonnement
+              <Ico name="settings" /> Consulter les offres
             </button>
           </section>
 
@@ -534,41 +533,11 @@ export function DomainsPanel({
 
       {/* Subscription modal */}
       {subOpen ? (
-        <ModalShell onClose={() => setSubOpen(false)} title="Gérer mon abonnement">
+        <ModalShell onClose={() => setSubOpen(false)} title="Votre abonnement">
           <div className="stack">
-            <p className="notice" style={{ marginBottom: 14 }}>
-              Sélection simulée, aucune transaction financière. Standard : sous-domaine inclus. Premium et Team : domaines
-              personnalisés et option de marque blanche. En Standard, les domaines personnalisés sont suspendus sans être
-              supprimés.
-            </p>
-            <div className="form-field">
-              <label htmlFor="sub-plan">Plan</label>
-              <select
-                id="sub-plan"
-                value={selectedPlan}
-                onChange={(e) => setSelectedPlan(e.target.value)}
-              >
-                <option value="Starter">Standard · 29 $/mois</option>
-                <option value="Professional">Premium · 59 $/mois</option>
-                <option value="Team">Team (Premium) · 99 $/mois</option>
-              </select>
-            </div>
-            <div className="modal-actions">
-              <button type="button" className="btn ghost" onClick={() => setSubOpen(false)}>
-                Annuler
-              </button>
-              <button
-                type="button"
-                className="btn primary"
-                disabled={pending}
-                onClick={() => {
-                  setSubOpen(false);
-                  setToast('Plan de démonstration modifié.');
-                }}
-              >
-                Changer de plan
-              </button>
-            </div>
+            <p>Votre offre actuelle est <strong>{plan}</strong>.</p>
+            <p className="muted">Le sous-domaine Haven est inclus. Les offres Premium et Team permettent aussi de configurer un domaine personnalisé.</p>
+            <a className="btn primary" href="/account">Voir mon abonnement dans les paramètres</a>
           </div>
         </ModalShell>
       ) : null}

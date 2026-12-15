@@ -24,9 +24,11 @@ export function StatusActions({
       const url = typeof window !== 'undefined' ? window.location.origin + vitrineHref : vitrineHref;
       await navigator.clipboard.writeText(url);
       setCopied(true);
+      setError('');
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
       setCopied(false);
+      setError('Copie impossible. Ouvrez la vitrine pour copier son adresse.');
     }
   };
 
@@ -45,7 +47,7 @@ export function StatusActions({
   return (
     <>
       <button type="button" className="btn ghost" onClick={copy}>
-        <Ico name="copy" /> {copied ? 'Lien copié' : 'Copier le lien local'}
+        <Ico name="copy" /> {copied ? 'Lien copié' : 'Copier le lien public'}
       </button>
       {canEdit ? (
         <button type="button" className="btn ghost" onClick={toggle} disabled={pending}>

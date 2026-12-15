@@ -1,3 +1,4 @@
+import './workspace.css';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -312,9 +313,9 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
           </span>
           <div className="grow">
             <h2>{publicName}</h2>
-            <p className="small muted">Aperçu local · {slug} · aucun domaine déployé</p>
+            <p className="small muted">Identifiant du site · {slug}</p>
           </div>
-          <Badge tone={config.enabled ? 'green' : 'gray'}>{config.enabled ? 'Aperçu actif' : 'Aperçu désactivé'}</Badge>
+          <Badge tone={config.enabled ? 'green' : 'gray'}>{config.enabled ? 'Site visible' : 'Site désactivé'}</Badge>
           <StatusActions enabled={config.enabled} vitrineHref={vitrineHref} canEdit={canEdit} />
         </div>
         <p className="small muted" style={{ marginTop: 12, overflowWrap: 'anywhere' }}>
@@ -522,7 +523,7 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
               Envoyez une demande fictive depuis l’aperçu public. Le CRM crée ou retrouve un prospect par email et
               enregistre la demande liée au bien.
             </p>
-            <a className="btn primary block" href={`${vitrineHref}#contact`} target="_blank" rel="noreferrer">
+            <a className="btn primary block" href={`${vitrineHref}?view=contact`} target="_blank" rel="noreferrer">
               <Ico name="external" /> Tester un formulaire
             </a>
             <p className="tiny muted" style={{ marginTop: 12 }}>
