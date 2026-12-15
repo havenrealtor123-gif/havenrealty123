@@ -131,15 +131,32 @@ export async function saveTheme(formData: FormData): Promise<void> {
   const background = text(formData, 'background');
   const foreground = text(formData, 'foreground');
   const font = text(formData, 'font');
+  const primary = text(formData, 'primary');
+  const secondary = text(formData, 'secondary');
+  const accent = text(formData, 'accent');
   const result = await save(
     ctx,
     {
       background: isHexColor(background) ? background : '',
       foreground: isHexColor(foreground) ? foreground : '',
+      primary: isHexColor(primary) ? primary : '',
+      secondary: isHexColor(secondary) ? secondary : '',
+      accent: isHexColor(accent) ? accent : ctx.config.accent,
       font: isFont(font) ? font : '',
     },
     ctx.config,
   );
+  if (result.ok) {
+    const admin = createAdminClient();
+    const { data: site } = await admin.from('sites').select('draft,published').eq('tenant_id', ctx.tenantId).maybeSingle();
+    if (site) {
+      const colors = { primary: isHexColor(primary) ? primary : '', secondary: isHexColor(secondary) ? secondary : '', accent: isHexColor(accent) ? accent : ctx.config.accent, background: '', foreground: '', font: isFont(font) ? font : '' };
+      await admin.from('sites').update({
+        draft: site.draft ? { ...site.draft, ...colors } : site.draft,
+        published: site.published ? { ...site.published, ...colors } : site.published,
+      }).eq('tenant_id', ctx.tenantId);
+    }
+  }
   redirect(result.ok ? '/website?tab=perso&ok=theme' : '/website?tab=perso&err=save');
 }
 

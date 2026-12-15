@@ -14,14 +14,12 @@ import {
   mergeWebsite,
   effectiveSlug,
   primaryDomain,
-  FONTS,
   HOME_SECTIONS,
   type WebsiteConfig,
 } from './constants';
 import {
   saveWebsiteIdentity,
   togglePublishWebsite,
-  saveTheme,
   uploadSiteMedia,
   removeSiteMedia,
 } from './actions';
@@ -29,6 +27,7 @@ import { StatusActions } from './status-actions';
 import { DomainsPanel } from './domains-panel';
 import { StudioMount } from './studio-mount';
 import { SectionEditor } from './section-editor';
+import { ThemePaletteForm } from './theme-palette-form';
 
 export const metadata: Metadata = { title: 'Mon site web — Haven' };
 
@@ -208,41 +207,7 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
 
         <div className="grid two">
           <div className="stack">
-            <form className="card pad" action={saveTheme}>
-              <div className="card-head">
-                <h2>Thème</h2>
-                <Badge tone="purple">Couleurs et police</Badge>
-              </div>
-              <p className="small muted" style={{ marginBottom: 12 }}>
-                Laissez un champ vide pour conserver les valeurs du modèle choisi.
-              </p>
-              <div className="form-grid">
-                <div className="form-field">
-                  <label htmlFor="f-bg">Couleur de fond (#RRGGBB)</label>
-                  <input id="f-bg" name="background" type="text" maxLength={7} placeholder="#ffffff" defaultValue={config.background} />
-                </div>
-                <div className="form-field">
-                  <label htmlFor="f-fg">Couleur du texte (#RRGGBB)</label>
-                  <input id="f-fg" name="foreground" type="text" maxLength={7} placeholder="#202832" defaultValue={config.foreground} />
-                </div>
-                <div className="form-field full">
-                  <label htmlFor="f-font">Police</label>
-                  <select id="f-font" name="font" defaultValue={config.font} disabled={!canEdit}>
-                    <option value="">Police du modèle</option>
-                    {FONTS.map((f) => (
-                      <option key={f} value={f}>
-                        {f}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="modal-actions">
-                <button className="btn primary" type="submit" disabled={!canEdit}>
-                  <Ico name="check" /> Enregistrer le thème
-                </button>
-              </div>
-            </form>
+            <ThemePaletteForm config={config} canEdit={canEdit} />
 
             <Card title="Sections de l’accueil">
               <p className="small muted" style={{ marginBottom: 12 }}>

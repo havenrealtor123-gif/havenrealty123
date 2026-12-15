@@ -30,6 +30,8 @@ export function StudioMount({
       tagline: config.tagline,
       bio: config.bio,
       accent: config.accent,
+      primary: config.primary,
+      secondary: config.secondary,
       layout: config.layout,
       templateId: config.templateId,
       logo: config.logo,
@@ -48,6 +50,7 @@ export function StudioMount({
   return (
     <>
       <link rel="stylesheet" href="/assets/css/studio.css" precedence="haven-studio" />
+      <link rel="stylesheet" href="/assets/css/site-palette.css" precedence="haven-palette" />
       <StudioPanel context={context} canEdit={canEdit} livePreview />
     </>
   );

@@ -68,6 +68,8 @@ export type WebsiteConfig = {
   tagline: string;
   bio: string;
   accent: string;
+  primary: string;
+  secondary: string;
   seoTitle: string;
   seoDescription: string;
   layout: Layout; // chosen storefront renderer (website model)
@@ -97,6 +99,8 @@ export const DEFAULT_WEBSITE: WebsiteConfig = {
   tagline: 'Votre projet immobilier commence ici.',
   bio: '',
   accent: '#3568e8',
+  primary: '',
+  secondary: '',
   seoTitle: '',
   seoDescription: '',
   layout: DEFAULT_LAYOUT,
@@ -159,6 +163,8 @@ export function mergeWebsite(raw: unknown): WebsiteConfig {
     tagline: str(r.tagline, DEFAULT_WEBSITE.tagline),
     bio: str(r.bio, DEFAULT_WEBSITE.bio),
     accent: str(r.accent, DEFAULT_WEBSITE.accent),
+    primary: isHexColor(r.primary) ? r.primary : '',
+    secondary: isHexColor(r.secondary) ? r.secondary : '',
     seoTitle: str(r.seoTitle, DEFAULT_WEBSITE.seoTitle),
     seoDescription: str(r.seoDescription, DEFAULT_WEBSITE.seoDescription),
     layout: isLayout(r.layout) ? r.layout : DEFAULT_WEBSITE.layout,

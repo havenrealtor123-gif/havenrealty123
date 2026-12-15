@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { SitePalettePicker } from './site-palette-picker';
 import { available, eligible, type Model } from '../core/catalog';
 import { createDraft, defaultNavigation, editorialViews, fonts, mediaURL, previewURL, views, type AgentContext, type EditorialView, type Entry, type NavItem, type SiteConfig, type View } from '../core/demo';
 import { previewKey } from '../core/public-site';
@@ -43,7 +44,7 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
       const next = { draft: data.draft ?? undefined, published: data.published ?? undefined, history: data.history ?? [] };
       setStored(next);
       const loaded = next.draft ?? next.published ?? createDraft(context);
-      setDraft({ ...loaded, navigation: loaded.navigation?.length ? loaded.navigation : structuredClone(defaultNavigation) });
+      setDraft({ ...loaded, primary: loaded.primary || '', secondary: loaded.secondary || '', navigation: loaded.navigation?.length ? loaded.navigation : structuredClone(defaultNavigation) });
       setDirty(false);
     }).catch(error => setMessage(error instanceof Error ? error.message : 'Chargement impossible.')).finally(() => setLoading(false));
   }, [context.tenant]);
@@ -87,6 +88,7 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
 
   async function persist(publish: boolean) {
     if (!canEdit) { setMessage('Vous ne disposez pas des droits pour modifier ce site.'); return; }
+    if (['primary', 'secondary', 'accent'].some(key => { const value = draft[key as keyof SiteConfig]; return typeof value === 'string' && value !== '' && !/^#[0-9a-f]{6}$/i.test(value); })) { setTab('Couleurs'); setMessage('Vérifiez les codes couleur avant d’enregistrer.'); return; }
     const invalidMedia = (['logo', 'heroImage', 'heroVideo'] as const).find(key => draft[key] && !/^https:\/\//i.test(draft[key]) && !draft[key].startsWith(`${context.tenant}/site/`));
     if (invalidMedia) { setTab('Identité et SEO'); setMessage('Utilisez une URL HTTPS ou un média importé dans le CRM.'); return; }
     setSaving(true);
@@ -114,7 +116,7 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
     {message && <p className="haven-studio-message" role="status">{message}</p>}
     {!canEdit && <p className="haven-studio-message">Accès en lecture seule : demandez le rôle éditeur ou propriétaire pour personnaliser le site.</p>}
     <div className="haven-studio-workspace"><div className="haven-studio-editor">
-    <nav aria-label="Étapes du Studio" className="haven-studio-tabs">{['Modèles', 'Identité et SEO', 'Pages et médias', 'Navigation', 'Paramètres', 'Historique'].map((item, index) =>
+    <nav aria-label="Étapes du Studio" className="haven-studio-tabs">{['Modèles', 'Identité et SEO', 'Couleurs', 'Pages et médias', 'Navigation', 'Paramètres', 'Historique'].map((item, index) =>
       <button className={item === tab ? 'active' : ''} aria-current={item === tab ? 'step' : undefined} key={item} onClick={() => setTab(item)}><span>{String(index + 1).padStart(2, '0')}</span>{item}</button>)}</nav>
     <div className="haven-studio-editor-body">
     {tab === 'Modèles' && <div className="haven-catalog">{models.flatMap(model => {
@@ -136,10 +138,9 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
         return <label key={name} className={name === 'bio' || name === 'seoDescription' ? 'haven-field-wide' : ''}><span>{label}</span>{name === 'bio' || name === 'seoDescription' ? <textarea rows={3} maxLength={name === 'bio' ? 2000 : 200} value={draft[name]} onChange={event => set(name, event.target.value)} disabled={!canEdit} /> : <input maxLength={isMedia ? 2048 : name === 'tagline' ? 180 : 90} value={draft[name]} onChange={event => set(name, event.target.value)} disabled={!canEdit} placeholder={isMedia ? 'https://exemple.com/image.jpg' : undefined} />}
           {isMedia && draft[name] && !mediaURL(draft[name]) && <small>Entrez une URL HTTP ou HTTPS valide.</small>}</label>;
       })}
-      {([['accent', 'Accent'], ['background', 'Fond'], ['foreground', 'Texte']] as const).map(([field, label]) =>
-        <label key={field}><span>{label}</span><div className="haven-color-control"><input type="color" aria-label={`Choisir ${label.toLowerCase()}`} value={/^#[0-9a-f]{6}$/i.test(draft[field]) ? draft[field] : '#ffffff'} onChange={event => set(field, event.target.value)} disabled={!canEdit} /><input value={draft[field]} maxLength={7} onChange={event => set(field, event.target.value)} disabled={!canEdit} placeholder="Couleur du modèle" /></div></label>)}
       <label><span>Police</span><select value={draft.font} onChange={event => set('font', event.target.value)} disabled={!canEdit}><option value="">Police du modèle</option>{fonts.map(font => <option key={font}>{font}</option>)}</select></label>
     </div></div>}
+    {tab === 'Couleurs' && <SitePalettePicker value={{ primary: draft.primary || '', secondary: draft.secondary || '', accent: draft.accent || '' }} disabled={!canEdit} onChange={colors => { setPreviewModel(null); setDraft(old => ({ ...old, ...colors, background: '', foreground: '' })); setDirty(true); }} />}
     {tab === 'Pages et médias' && <div className="haven-fields haven-content">
       <label>Page à modifier<select value={view} onChange={event => setView(event.target.value as EditorialView)}>{editorialViews.map(item => <option key={item} value={item}>{pageLabels[item] ?? item.replace('article:', 'Article ')}</option>)}</select></label>
       {entries.map(entry => <label key={entry.key}>{entry.label}

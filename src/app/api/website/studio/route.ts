@@ -87,6 +87,7 @@ export async function POST(request: Request) {
       const settings = body.draft.settings && typeof body.draft.settings === 'object' && !Array.isArray(body.draft.settings) ? body.draft.settings as Record<string, unknown> : {};
       const next = {
         ...ctx.website, title: field('title', 90), tagline: field('tagline', 180), bio: field('bio', 2000), accent: field('accent', 7),
+        primary: field('primary', 7), secondary: field('secondary', 7),
         seoTitle: field('seoTitle', 80), seoDescription: field('seoDescription', 200), background: field('background', 7),
         foreground: field('foreground', 7), font: field('font', 40), logo: media('logo'), heroImage: media('heroImage'),
         heroVideo: media('heroVideo'), sections: template.section_order?.length ? template.section_order : ctx.website.sections,

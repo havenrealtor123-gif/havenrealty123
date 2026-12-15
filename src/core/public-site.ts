@@ -1,5 +1,6 @@
 import { getStudio, mediaURL, fonts, views, type Entry, type SiteConfig, type NavItem } from './demo';
 import { sections } from './catalog';
+import { paletteText } from './palette';
 export { mediaURL } from './demo';
 
 export const previewKey = (token: string) => 'haven-studio-preview:' + token;
@@ -77,6 +78,10 @@ export function applyPresentation(site: SiteConfig, context: { tenant: string; r
     if (/^#[0-9a-f]{6}$/i.test(color)) root.style.setProperty(key, color);
     else if (!design) root.style.removeProperty(key);
   }
+  if (/^#[0-9a-f]{6}$/i.test(site.primary) || /^#[0-9a-f]{6}$/i.test(site.secondary)) root.dataset.havenCustomPalette = 'true';
+  for (const [key, color] of [['--haven-primary', site.primary], ['--haven-secondary', site.secondary]]) if (/^#[0-9a-f]{6}$/i.test(color)) root.style.setProperty(key, color);
+  if (/^#[0-9a-f]{6}$/i.test(site.primary)) root.style.setProperty('--haven-primary-contrast', paletteText(site.primary));
+  if (/^#[0-9a-f]{6}$/i.test(site.accent)) root.style.setProperty('--haven-accent-contrast', paletteText(site.accent));
   if (fonts.some(font => font === site.font)) root.style.setProperty('--haven-font', site.font);
   else if (!design) root.style.removeProperty('--haven-font');
 

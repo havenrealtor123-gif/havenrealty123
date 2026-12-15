@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { PublishedSiteContent } from '../../../components/published-site-content';
 import { StudioLivePreview } from '../../../components/studio-live-preview';
+import { paletteText } from '../../../core/palette';
 import { createClient } from '../../../lib/supabase/server';
 import { createAdminClient } from '../../../lib/supabase/admin';
 import { submitContact } from './actions';
@@ -787,6 +788,8 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
 
   let layout = LAYOUTS.has(meta.layout) ? meta.layout : 'prestige';
   const { data: siteVersion } = await admin.from('sites').select('template_id,template_version,published').eq('tenant_id', tenant).maybeSingle();
+  const { data: tenantColors } = await admin.from('tenants').select('website').eq('id', tenant).maybeSingle();
+  const palette = (tenantColors?.website ?? {}) as { primary?: string; secondary?: string; accent?: string };
   const publishedStudio = siteVersion?.published as { navigation?: { view: string; label: string; href?: string; children?: { view: string; label: string; href?: string }[] }[]; content?: Record<string, string> } | null;
   let previewModel = '';
   let previewVersion = 0;
@@ -817,6 +820,10 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
   if (design?.font) styleVars['--haven-font'] = design.font;
   if (design?.radius !== undefined) styleVars['--haven-radius'] = `${design.radius}px`;
   if (accent) styleVars['--hw-gold'] = accent;
+  if (hex(palette.primary ?? '')) styleVars['--haven-primary'] = palette.primary!;
+  if (hex(palette.secondary ?? '')) styleVars['--haven-secondary'] = palette.secondary!;
+  if (hex(palette.primary ?? '')) styleVars['--haven-primary-contrast'] = paletteText(palette.primary!);
+  if (hex(palette.accent ?? '')) styleVars['--haven-accent-contrast'] = paletteText(palette.accent!);
   if (hex(meta.background)) styleVars['--haven-background'] = meta.background;
   if (hex(meta.foreground)) styleVars['--haven-foreground'] = meta.foreground;
   if (meta.font) styleVars['--haven-font'] = meta.font;
@@ -1294,11 +1301,12 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     <>
       <link rel="stylesheet" href="/assets/website/site.css" precedence="haven-site" />
       <link rel="stylesheet" href="/assets/website/templates.css" precedence="haven-site" />
+      <link rel="stylesheet" href="/assets/website/palette.css" precedence="haven-palette" />
       <style href="haven-vitrine-fields" precedence="haven-site">
         {'.hw-site .hw-field{border:1px solid var(--hw-line);background:#fff;color:#202832;padding:11px 10px;font:inherit;font-size:14px;width:100%;border-radius:0}'}
       </style>
       <script dangerouslySetInnerHTML={{ __html: "document.body.classList.add('hw-site')" }} />
-      <div id="app" data-haven-layout={layout} data-haven-hero-align={design?.heroAlign} style={appStyle}>
+      <div id="app" data-haven-layout={layout} data-haven-hero-align={design?.heroAlign} data-haven-custom-palette={hex(palette.primary ?? '') || hex(palette.secondary ?? '') ? 'true' : undefined} style={appStyle}>
         <Header tenant={tenant} title={title} meta={meta} logo={logoUrl} navigation={publishedStudio?.navigation} />
         {design?.customCss && <style>{design.customCss}</style>}
         <main id="hw-main">{pageCopy && (pageCopy.title || pageCopy.intro) && <section className="hw-section hw-wrap"><h1>{pageCopy.title}</h1><p>{pageCopy.intro}</p></section>}{body}</main>
