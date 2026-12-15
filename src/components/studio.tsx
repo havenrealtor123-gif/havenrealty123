@@ -14,7 +14,7 @@ const devices = { Bureau: 1280, Tablette: 768, Mobile: 390 };
 const pageLabels: Record<string, string> = { home: 'Accueil', properties: 'Propriétés', featured: 'Biens en vedette', about: 'À propos', services: 'Services', neighborhoods: 'Quartiers', projects: 'Projets', testimonials: 'Témoignages', blog: 'Blog', faq: 'FAQ', contact: 'Contact', favorites: 'Favoris', privacy: 'Confidentialité' };
 const identity = { title: 'Nom du site', tagline: 'Titre du hero', bio: 'Présentation', logo: 'URL du logo', heroImage: 'Image du hero', heroVideo: 'Vidéo du hero', seoTitle: 'Titre SEO', seoDescription: 'Description SEO' } as const;
 
-export function StudioPanel({ context, canEdit = true }: { context: AgentContext; canEdit?: boolean }) {
+export function StudioPanel({ context, canEdit = true, livePreview = false }: { context: AgentContext; canEdit?: boolean; livePreview?: boolean }) {
   const [stored, setStored] = useState<{ draft?: SiteConfig; published?: SiteConfig; history: { id: string; date: string; site: SiteConfig }[] }>({ history: [] });
   const [models, setModels] = useState<Model[]>([]);
   const [signedMedia, setSignedMedia] = useState<Record<string, string>>({});
@@ -81,9 +81,9 @@ export function StudioPanel({ context, canEdit = true }: { context: AgentContext
     try {
       const current = previewModel ?? draft;
       sessionStorage.setItem(previewKey(token), JSON.stringify({ tenant: context.tenant, site: { ...current, inlineEdit: directEdit && canEdit, logo: signedMedia[current.logo] || current.logo, heroImage: signedMedia[current.heroImage] || current.heroImage, heroVideo: signedMedia[current.heroVideo] || current.heroVideo } }));
-      setURL(previewURL(context.tenant, token, view) + '&r=' + crypto.randomUUID());
+      setURL((livePreview ? `/vitrine/${context.tenant}?view=${encodeURIComponent(view.split(':')[0])}&studio=${token}&model=${encodeURIComponent(current.model)}&version=${current.version.number}` : previewURL(context.tenant, token, view)) + '&r=' + crypto.randomUUID());
     } catch { setMessage('L’aperçu dépasse l’espace de stockage disponible.'); }
-  }, [draft, previewModel, directEdit, canEdit, signedMedia, context.tenant, token, view]);
+  }, [draft, previewModel, directEdit, canEdit, livePreview, signedMedia, context.tenant, token, view]);
 
   async function persist(publish: boolean) {
     if (!canEdit) { setMessage('Vous ne disposez pas des droits pour modifier ce site.'); return; }

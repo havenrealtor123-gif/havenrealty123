@@ -52,7 +52,7 @@ function search(formAction: string, tenant: string) {
   return form;
 }
 
-export function applyPresentation(site: SiteConfig, context: { tenant: string; route: string; preview: boolean; link: (view: string) => string }) {
+export function applyPresentation(site: SiteConfig, context: { tenant: string; route: string; preview: boolean; live?: boolean; link: (view: string) => string }) {
   const root = document.querySelector<HTMLElement>('#app');
   const main = root?.querySelector('#hw-main');
   if (!root || !main) return;
@@ -81,21 +81,27 @@ export function applyPresentation(site: SiteConfig, context: { tenant: string; r
   else if (!design) root.style.removeProperty('--haven-font');
 
   if (context.route === 'home') {
-    const blocks = new Map(sections.map((key, index) => [key, main.children.item(index + 1)]));
-    for (const [section, element] of blocks) element?.setAttribute('data-haven-section', section);
-    for (const key of new Set([...site.version.order, ...sections])) {
-      const block = blocks.get(key);
-      if (block) main.append(block);
+    if (!context.live) {
+      const blocks = new Map(sections.map((key, index) => [key, main.children.item(index + 1)]));
+      for (const [section, element] of blocks) element?.setAttribute('data-haven-section', section);
+      for (const key of new Set([...site.version.order, ...sections])) {
+        const block = blocks.get(key);
+        if (block) main.append(block);
+      }
     }
     const hero = main.querySelector('.hw-hero');
     const copy = heroCopy[site.version.layout];
+    if (hero && site.tagline) {
+      const heading = hero.querySelector('.hw-hero-content h1');
+      if (heading) heading.textContent = site.tagline;
+    }
     if (hero && copy) {
       const heading = hero.querySelector('.hw-hero-content h1');
       const description = hero.querySelector('.hw-hero-content p');
       if (heading?.textContent === 'L’immobilier à la hauteur de vos aspirations.') heading.textContent = copy[0];
       if (description) description.textContent = copy[1];
     }
-    if (hero && site.version.layout === 'modern') hero.querySelector('.hw-hero-content')?.append(search(context.link('properties'), context.tenant));
+    if (hero && site.version.layout === 'modern' && !hero.querySelector('.haven-hero-search')) hero.querySelector('.hw-hero-content')?.append(search(context.link('properties'), context.tenant));
     const image = mediaURL(site.heroImage || design?.heroPosterUrl || '');
     const video = mediaURL(site.heroVideo || design?.heroVideoUrl || '');
     const media = hero?.querySelector<HTMLVideoElement>('video');
@@ -110,11 +116,14 @@ export function applyPresentation(site: SiteConfig, context: { tenant: string; r
         hero.querySelector('.hw-video-control')?.remove();
       }
       hero.querySelector('.hw-hero-caption')?.remove();
+    } else if (hero && image && !video) {
+      const existing = hero.querySelector<HTMLImageElement>('.haven-hero-image');
+      if (existing) existing.src = image;
     }
   }
 
   const pageCopy = design?.pages?.[context.route];
-  if (pageCopy && (pageCopy.title || pageCopy.intro)) {
+  if (!context.live && pageCopy && (pageCopy.title || pageCopy.intro)) {
     const section = document.createElement('section');
     section.className = 'hw-section hw-wrap';
     const title = document.createElement('h1'); title.textContent = pageCopy.title;

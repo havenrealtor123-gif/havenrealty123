@@ -2,6 +2,7 @@ import { Fragment } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { PublishedSiteContent } from '../../../components/published-site-content';
+import { StudioLivePreview } from '../../../components/studio-live-preview';
 import { createClient } from '../../../lib/supabase/server';
 import { createAdminClient } from '../../../lib/supabase/admin';
 import { submitContact } from './actions';
@@ -784,14 +785,26 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     );
   }
 
-  const layout = LAYOUTS.has(meta.layout) ? meta.layout : 'prestige';
+  let layout = LAYOUTS.has(meta.layout) ? meta.layout : 'prestige';
   const { data: siteVersion } = await admin.from('sites').select('template_id,template_version,published').eq('tenant_id', tenant).maybeSingle();
   const publishedStudio = siteVersion?.published as { navigation?: { view: string; label: string; href?: string; children?: { view: string; label: string; href?: string }[] }[]; content?: Record<string, string> } | null;
-  const templateId = siteVersion?.template_id ?? layout;
-  const versionQuery = admin.from('template_versions').select('design').eq('template_id', templateId);
-  const { data: templateVersion } = siteVersion?.template_version
+  let previewModel = '';
+  let previewVersion = 0;
+  if (typeof sp.studio === 'string' && typeof sp.model === 'string' && /^[-a-z0-9_]{1,80}$/i.test(sp.model) && typeof sp.version === 'string' && /^\d{1,5}$/.test(sp.version)) {
+    const { data: auth } = await supabase.auth.getUser();
+    if (auth.user) {
+      const { data: membership } = await supabase.from('tenant_members').select('tenant_id').eq('tenant_id', tenant).eq('user_id', auth.user.id).maybeSingle();
+      if (membership) { previewModel = sp.model; previewVersion = Number(sp.version); }
+    }
+  }
+  const templateId = previewModel || siteVersion?.template_id || layout;
+  const versionQuery = admin.from('template_versions').select('design,renderer').eq('template_id', templateId);
+  const { data: templateVersion } = previewVersion
+    ? await versionQuery.eq('version', previewVersion).eq('status', 'published').maybeSingle()
+    : siteVersion?.template_version
     ? await versionQuery.eq('version', siteVersion.template_version).maybeSingle()
     : await versionQuery.eq('status', 'published').order('version', { ascending: false }).limit(1).maybeSingle();
+  if (previewVersion && templateVersion?.renderer && LAYOUTS.has(templateVersion.renderer)) layout = templateVersion.renderer;
   const design = templateVersion?.design as import('../../../lib/templates/package').TemplateDesign | undefined;
   const pageCopy = design?.pages?.[view];
   const hex = (v: string) => /^#[0-9a-f]{6}$/i.test(v);
@@ -1291,6 +1304,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
         <main id="hw-main">{pageCopy && (pageCopy.title || pageCopy.intro) && <section className="hw-section hw-wrap"><h1>{pageCopy.title}</h1><p>{pageCopy.intro}</p></section>}{body}</main>
         <Footer meta={meta} tenant={tenant} city={heroCity} logo={logoUrl} />
         {publishedStudio?.content && <PublishedSiteContent content={publishedStudio.content} view={view} />}
+        {typeof sp.studio === 'string' && <StudioLivePreview tenant={tenant} token={sp.studio} view={view} />}
       </div>
     </>
   );

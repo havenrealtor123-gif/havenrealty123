@@ -48,7 +48,7 @@ export function StudioMount({
   return (
     <>
       <link rel="stylesheet" href="/assets/css/studio.css" precedence="haven-studio" />
-      <StudioPanel context={context} canEdit={canEdit} />
+      <StudioPanel context={context} canEdit={canEdit} livePreview />
     </>
   );
 }
