@@ -160,6 +160,7 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
       url: string,
       isVideo = false,
     ) => (
+      <div id={kind === 'logo' ? 'logo' : undefined}>
       <Card title={title}>
         <p className="small muted" style={{ marginBottom: 12 }}>
           {desc}
@@ -194,6 +195,7 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
           </form>
         ) : null}
       </Card>
+      </div>
     );
 
     return (

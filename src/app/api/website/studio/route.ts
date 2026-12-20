@@ -2,6 +2,7 @@ import { createClient } from '../../../../lib/supabase/server';
 import { createAdminClient } from '../../../../lib/supabase/admin';
 import { mergeWebsite, isLayout } from '../../../website/constants';
 import { plans } from '../../../../core/catalog';
+import { mediaURL } from '../../../../core/demo';
 
 export const dynamic = 'force-dynamic';
 
@@ -81,8 +82,9 @@ export async function POST(request: Request) {
         const value = field(key, 2048);
         if (!value) return '';
         if (value.startsWith(`${ctx.tenantId}/site/`)) return value;
+        if (mediaURL(value)) return value;
         try { const url = new URL(value); if (url.protocol === 'https:' && !url.username && !url.password) return url.href; } catch { /* Invalid URL. */ }
-        throw new Error('URL de média invalide. Utilisez HTTPS ou un média importé dans le CRM.');
+        throw new Error('URL de média invalide. Utilisez HTTPS, un visuel du modèle ou un média importé dans le CRM.');
       };
       const settings = body.draft.settings && typeof body.draft.settings === 'object' && !Array.isArray(body.draft.settings) ? body.draft.settings as Record<string, unknown> : {};
       const next = {

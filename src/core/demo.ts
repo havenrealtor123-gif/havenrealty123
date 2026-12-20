@@ -49,7 +49,7 @@ export interface SiteConfig {
 }
 export interface Revision { id: string; date: string; site: SiteConfig }
 export interface Studio { draft?: SiteConfig; published?: SiteConfig; history: Revision[] }
-export interface Entry { key: string; kind: 'text' | 'image' | 'video'; value: string; label: string }
+export interface Entry { key: string; kind: 'text' | 'image' | 'video'; value: string; label: string; section?: string }
 export interface AgentContext {
   tenant: string;
   plan: Plan;

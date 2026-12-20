@@ -85,6 +85,25 @@ export function applyPresentation(site: SiteConfig, context: { tenant: string; r
   if (fonts.some(font => font === site.font)) root.style.setProperty('--haven-font', site.font);
   else if (!design) root.style.removeProperty('--haven-font');
 
+  const brand = root.querySelector<HTMLElement>('.hw-brand');
+  if (brand) {
+    const title = brand.querySelector<HTMLElement>(':scope > span:last-child');
+    const titleNode = title?.firstChild;
+    if (titleNode?.nodeType === Node.TEXT_NODE && site.title) titleNode.textContent = site.title;
+    const logo = mediaURL(site.logo);
+    const currentLogo = brand.querySelector<HTMLImageElement>(':scope > img');
+    if (logo) {
+      if (currentLogo) currentLogo.src = logo;
+      else if (title) {
+        const image = document.createElement('img');
+        image.alt = '';
+        image.src = logo;
+        brand.insertBefore(image, title);
+        brand.querySelector(':scope > span:first-child')?.remove();
+      }
+    }
+  }
+
   if (context.route === 'home') {
     if (!context.live) {
       const blocks = new Map(sections.map((key, index) => [key, main.children.item(index + 1)]));
@@ -174,15 +193,36 @@ export function applyEditorialContent(root: HTMLElement, content: Record<string,
     const section = element.closest('[data-haven-section]')?.getAttribute('data-haven-section');
     return section ? route + '/' + section : route;
   };
-  const declare = (kind: Entry['kind'], value: string, scope: string, label = value) => {
+  const sectionLabel = (element: Element, scope: string) => {
+    if (element.closest('header')) return 'En-tête';
+    if (element.closest('footer, .hw-newsletter, .hw-cta')) return 'Pied de page';
+    const block = element.closest('section');
+    const heading = block?.querySelector('h1, h2')?.textContent?.trim();
+    if (heading) return heading;
+    const section = scope.split('/')[1];
+    return ({ services: 'Services', about: 'À propos', listings: 'Propriétés', areas: 'Quartiers', reviews: 'Témoignages', journal: 'Journal', figures: 'Chiffres clés', process: 'Processus', benefits: 'Avantages' } as Record<string, string>)[section] ?? 'Accueil';
+  };
+  const fieldLabel = (element: Element, value: string, scope: string) => {
+    const section = sectionLabel(element, scope);
+    if (element.matches('.hw-hero-agent')) return 'Nom affiché dans le hero';
+    const service = element.closest('.hw-service');
+    if (service) {
+      const serviceTitle = service.querySelector('h3')?.textContent?.trim();
+      return element.matches('h3') ? `Titre du service${serviceTitle ? ` « ${serviceTitle} »` : ''}` : `Description du service${serviceTitle ? ` « ${serviceTitle} »` : ''}`;
+    }
+    if (element.matches('h1, h2, h3')) return `Titre de section — ${section}`;
+    if (element.matches('p')) return `Description — ${section}`;
+    return `Texte — ${section}`;
+  };
+  const declare = (kind: Entry['kind'], value: string, scope: string, element: Element, label = fieldLabel(element, value, scope)) => {
     const fingerprint = scope + ':' + kind + ':' + value;
     const index = counter.get(fingerprint) ?? 0;
     counter.set(fingerprint, index + 1);
     const key = fingerprint + ':' + index;
-    entries.push({ key, kind, value, label });
+    entries.push({ key, kind, value, label, section: sectionLabel(element, scope) });
     return Object.hasOwn(content, key) ? content[key] : undefined;
   };
-  const omit = '.hw-hero-content h1, .hw-brand, .hw-nav, .hw-property, .hw-gallery, .hw-detail, .hw-facts, #hw-results, .hw-neighborhood-grid, .hw-demo-bar, .haven-hero-search';
+  const omit = '.hw-hero-content h1, .hw-hero-agent, .hw-brand, .hw-nav, .hw-property, .hw-gallery, .hw-detail, .hw-facts, #hw-results, .hw-neighborhood-grid, .hw-demo-bar, .haven-hero-search, a[href^="mailto:"], a[href^="tel:"]';
   const inlineNodes: { node: Node; key: string }[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -191,8 +231,8 @@ export function applyEditorialContent(root: HTMLElement, content: Record<string,
     if (!value || !parent || parent.closest(omit + ', svg, script, style') || !/[\p{L}]/u.test(value)) continue;
     const key = 'home:hero:subtitle';
     const isHeroSubtitle = parent.matches('.hw-hero-content p');
-    if (isHeroSubtitle) entries.push({ key, kind: 'text', value, label: 'Sous-titre du hero' });
-    const replacement = isHeroSubtitle ? content[key] : declare('text', value, sectionName(parent));
+    if (isHeroSubtitle) entries.push({ key, kind: 'text', value, label: 'Sous-titre du hero', section: 'Accueil' });
+    const replacement = isHeroSubtitle ? content[key] : declare('text', value, sectionName(parent), parent);
     if (replacement !== undefined) node.textContent = node.textContent!.replace(value, () => replacement);
     if (inlineEdit && !parent.closest('a,button,summary,label')) inlineNodes.push({ node, key: isHeroSubtitle ? key : entries[entries.length - 1].key });
   }
@@ -218,7 +258,7 @@ export function applyEditorialContent(root: HTMLElement, content: Record<string,
   }
   for (const image of root.querySelectorAll<HTMLImageElement>('img')) {
     if (image.closest(omit + ', .hw-hero, .hw-demo-photo')) continue;
-    const replacement = declare('image', image.getAttribute('src') ?? '', sectionName(image), image.alt || 'Image éditoriale');
+    const replacement = declare('image', image.getAttribute('src') ?? '', sectionName(image), image, image.alt || 'Image éditoriale');
     const url = mediaURL(replacement ?? '');
     if (url) { image.hidden = false; image.src = url; }
   }

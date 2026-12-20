@@ -101,8 +101,8 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
   async function persist(publish: boolean) {
     if (!canEdit) { setMessage('Vous ne disposez pas des droits pour modifier ce site.'); return; }
     if (['primary', 'secondary', 'accent'].some(key => { const value = draft[key as keyof SiteConfig]; return typeof value === 'string' && value !== '' && !/^#[0-9a-f]{6}$/i.test(value); })) { setTab('Couleurs'); setMessage('Vérifiez les codes couleur avant d’enregistrer.'); return; }
-    const invalidMedia = (['logo', 'heroImage', 'heroVideo'] as const).find(key => draft[key] && !/^https:\/\//i.test(draft[key]) && !draft[key].startsWith(`${context.tenant}/site/`));
-    if (invalidMedia) { setTab('Identité et SEO'); setMessage('Utilisez une URL HTTPS ou un média importé dans le CRM.'); return; }
+    const invalidMedia = (['logo', 'heroImage', 'heroVideo'] as const).find(key => draft[key] && !mediaURL(draft[key]) && !draft[key].startsWith(`${context.tenant}/site/`));
+    if (invalidMedia) { setTab('Identité et SEO'); setMessage('Utilisez une URL HTTPS, un visuel du modèle ou un média importé dans le CRM.'); return; }
     setSaving(true);
     try {
       const response = await fetch('/api/website/studio', {
@@ -143,25 +143,30 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
             onClick={() => { setPreviewModel(null); setDraft(variant); setDirty(true); }}>Choisir {model.name}</button></div>
         {!allowed && <p id={`model-plan-${model.id}`} className="small muted">Réservé à l’offre {version.minimum}. Votre offre actuelle est {context.plan}.</p>}</div></article>;
     })}</div>}
-    {tab === 'Identité et SEO' && <div className="haven-section-stack"><div className="haven-studio-tip">Pour importer un logo, une image ou une vidéo depuis votre ordinateur, utilisez <Link href="/website?tab=perso">Personnalisation et médias →</Link></div><div className="haven-fields">
+    {tab === 'Identité et SEO' && <div className="haven-section-stack"><div className="haven-fields">
       {Object.entries(identity).map(([field, label]) => {
         const name = field as keyof typeof identity;
         const isMedia = ['logo', 'heroImage', 'heroVideo'].includes(name);
-        return <label key={name} className={name === 'bio' || name === 'seoDescription' ? 'haven-field-wide' : ''}><span>{label}</span>{name === 'bio' || name === 'seoDescription' ? <textarea rows={3} maxLength={name === 'bio' ? 2000 : 200} value={draft[name]} onChange={event => set(name, event.target.value)} disabled={!canEdit} /> : <input maxLength={isMedia ? 2048 : name === 'tagline' ? 180 : 90} value={draft[name]} onChange={event => set(name, event.target.value)} disabled={!canEdit} placeholder={isMedia ? 'https://exemple.com/image.jpg' : undefined} />}
-          {isMedia && draft[name] && !mediaURL(draft[name]) && <small>Entrez une URL HTTP ou HTTPS valide.</small>}</label>;
+        return <label key={name} className={name === 'bio' || name === 'seoDescription' ? 'haven-field-wide' : ''}><span>{label}</span>{name === 'bio' || name === 'seoDescription' ? <textarea rows={3} maxLength={name === 'bio' ? 2000 : 200} value={draft[name]} onChange={event => set(name, event.target.value)} disabled={!canEdit} /> : <input maxLength={isMedia ? 2048 : name === 'tagline' ? 180 : 90} value={draft[name]} onChange={event => set(name, event.target.value)} disabled={!canEdit} placeholder={isMedia ? 'URL HTTPS ou chemin d’un média importé' : undefined} />}
+          {isMedia && draft[name] && !mediaURL(draft[name]) && !draft[name].startsWith(`${context.tenant}/site/`) && <small>Entrez une URL HTTPS ou utilisez un média importé dans le CRM.</small>}</label>;
       })}
+      <div className="haven-studio-tip">Pour remplacer le logo depuis votre ordinateur, <Link href="/website?tab=perso#logo">ouvrir le gestionnaire de médias</Link>. Le nouveau logo sera repris après publication.</div>
       <label><span>Police</span><select value={draft.font} onChange={event => set('font', event.target.value)} disabled={!canEdit}><option value="">Police du modèle</option>{fonts.map(font => <option key={font}>{font}</option>)}</select></label>
     </div></div>}
     {tab === 'Couleurs' && <SitePalettePicker value={{ primary: draft.primary || '', secondary: draft.secondary || '', accent: draft.accent || '' }} disabled={!canEdit} onChange={colors => { setPreviewModel(null); setDraft(old => ({ ...old, ...colors, background: '', foreground: '' })); setDirty(true); }} />}
     {tab === 'Pages et médias' && <div className="haven-fields haven-content">
       <label>Page à modifier<select value={view} onChange={event => setView(event.target.value as EditorialView)}>{editorialViews.map(item => <option key={item} value={item}>{pageLabels[item] ?? ('Article ' + (Number(item.split(':')[1]) + 1))}</option>)}</select></label>
       <label>Rechercher un texte ou un média<input type="search" value={fieldSearch} onChange={event => setFieldSearch(event.target.value)} /></label>
-      {entries.filter(entry => entry.label.toLocaleLowerCase('fr').includes(fieldSearch.trim().toLocaleLowerCase('fr'))).map(entry => <label key={entry.key}>{entry.label}
-        <textarea rows={2} placeholder={entry.value} maxLength={2048} value={draft.content[entry.key] ?? ''} disabled={!canEdit} onChange={event => {
+      {Object.entries(entries.filter(entry => entry.label.toLocaleLowerCase('fr').includes(fieldSearch.trim().toLocaleLowerCase('fr'))).reduce<Record<string, Entry[]>>((groups, entry) => {
+        const section = entry.section ?? 'Autres contenus';
+        (groups[section] ??= []).push(entry);
+        return groups;
+      }, {})).map(([section, sectionEntries]) => <fieldset className="haven-field-wide" key={section}><legend>{section}</legend>{sectionEntries.map(entry => <label key={entry.key}>{entry.label}
+        <textarea rows={2} placeholder="Laisser vide pour conserver le texte actuel" maxLength={2048} value={draft.content[entry.key] ?? ''} disabled={!canEdit} onChange={event => {
           const content = { ...draft.content };
           if (event.target.value) content[entry.key] = event.target.value; else delete content[entry.key];
           set('content', content);
-        }} /></label>)}
+        }} /></label>)}</fieldset>)}
     </div>}
     {tab === 'Navigation' && <div className="haven-menu-editor">
       {draft.navigation.map((item, index) => <div key={index} className="haven-menu-item"><div className="haven-nav-row">
