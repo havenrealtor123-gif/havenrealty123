@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { submitContact } from './actions';
 
 // Visitor-side interactivity for the storefront. Visitors are anonymous, so
 // favorites live in the browser (localStorage, keyed per tenant) exactly like
@@ -184,5 +185,96 @@ export function MenuToggle() {
         <path d="M4 6h16M4 12h16M4 18h16" />
       </svg>
     </button>
+  );
+}
+
+type OverlayProperty = { id: string; address: string; city: string };
+type OverlayArticle = { k: string; t: string; body: string[] };
+
+/**
+ * Shared contact/article overlays for every public storefront theme.  The
+ * server-rendered links keep working without JavaScript; once hydrated, links
+ * marked with data-contact-trigger or data-article-trigger open an accessible
+ * popup instead of navigating away from the visitor's current page.
+ */
+export function StorefrontOverlays({
+  tenant,
+  properties,
+  contact,
+  visits,
+  sellers,
+  bio,
+  articles,
+}: {
+  tenant: string;
+  properties: OverlayProperty[];
+  contact: boolean;
+  visits: boolean;
+  sellers: boolean;
+  bio: string;
+  articles: OverlayArticle[];
+}) {
+  const [modal, setModal] = useState<{ type: 'contact' | 'article'; property?: string; post?: number } | null>(null);
+
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-contact-trigger], [data-article-trigger]') : null;
+      if (!target) return;
+      event.preventDefault();
+      const property = target.dataset.contactProperty || undefined;
+      if (target.hasAttribute('data-contact-trigger')) setModal({ type: 'contact', property });
+      else setModal({ type: 'article', post: Number(target.dataset.articleTrigger) || 0 });
+    };
+    document.addEventListener('click', onClick);
+    return () => document.removeEventListener('click', onClick);
+  }, []);
+
+  useEffect(() => {
+    if (!modal) return;
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setModal(null);
+    document.addEventListener('keydown', onKey);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previous;
+    };
+  }, [modal]);
+
+  if (!modal) return null;
+  const article = modal.type === 'article' ? articles[modal.post ?? 0] : null;
+  const kinds = ['Contact', ...(visits ? ['Visite'] : []), ...(sellers ? ['Vente / estimation'] : [])];
+
+  return (
+    <div className="hw-overlay" role="presentation" onClick={() => setModal(null)}>
+      <section className="hw-overlay-dialog" role="dialog" aria-modal="true" aria-label={article ? article.t : 'Contact'} onClick={(event) => event.stopPropagation()}>
+        <button type="button" className="hw-overlay-close" aria-label="Fermer" onClick={() => setModal(null)}>×</button>
+        {article ? (
+          <>
+            <span className="hw-eyebrow">{article.k}</span>
+            <h2>{article.t}</h2>
+            {article.body.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+            {contact ? <button type="button" className="hw-btn gold" onClick={() => setModal({ type: 'contact', property: undefined })}>Parler à un agent <span aria-hidden="true">↗</span></button> : null}
+          </>
+        ) : (
+          <>
+            <span className="hw-eyebrow">CONTACT</span>
+            <h2>Parlons de votre projet</h2>
+            {bio ? <p>{bio}</p> : null}
+            <form action={submitContact} className="hw-overlay-form">
+              <input type="hidden" name="tenant" value={tenant} />
+              <input type="hidden" name="property" value={modal.property ?? ''} />
+              <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hw-trap" />
+              <label>Nom<input name="name" required autoComplete="name" /></label>
+              <label>E-mail<input name="email" type="email" required autoComplete="email" /></label>
+              <label>Téléphone (facultatif)<input name="phone" autoComplete="tel" /></label>
+              <label>Motif<select name="kind" defaultValue={modal.property && visits ? 'Visite' : 'Contact'}>{kinds.map((kind) => <option key={kind}>{kind}</option>)}</select></label>
+              <label>Message<textarea name="message" required rows={4} maxLength={2000} defaultValue={modal.property ? 'Je souhaite en savoir plus sur ce bien.' : ''} /></label>
+              <button type="submit" className="hw-btn gold">Envoyer ma demande <span aria-hidden="true">↗</span></button>
+            </form>
+          </>
+        )}
+      </section>
+    </div>
   );
 }

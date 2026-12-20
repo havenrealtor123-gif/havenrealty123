@@ -7,7 +7,7 @@ import { paletteText } from '../../../core/palette';
 import { createClient } from '../../../lib/supabase/server';
 import { createAdminClient } from '../../../lib/supabase/admin';
 import { submitContact } from './actions';
-import { FavoriteButton, FavCount, FavoritesGrid, Gallery, MenuToggle } from './storefront-client';
+import { FavoriteButton, FavCount, FavoritesGrid, Gallery, MenuToggle, StorefrontOverlays } from './storefront-client';
 
 /**
  * Public storefront. The tenant's published listings and site identity are
@@ -377,7 +377,7 @@ function Header({ tenant, title, meta, logo, navigation }: { tenant: string; tit
               <a href={`${home}?view=faq`}>FAQ</a>
             </div>
           </details>
-          {meta.contact ? <a href={`${home}?view=contact`}>Contact</a> : null}
+          {meta.contact ? <a href={`${home}?view=contact`} data-contact-trigger>Contact</a> : null}
           </>}
         </nav>
         <div className="hw-header-actions">
@@ -411,7 +411,7 @@ function Footer({ meta, tenant, city, logo }: { meta: SiteMeta; tenant: string; 
               commençait ici ?
             </h2>
           </div>
-          <a className="hw-btn gold" href={meta.contact ? `${home}?view=contact` : props}>
+          <a className="hw-btn gold" href={meta.contact ? `${home}?view=contact` : props} data-contact-trigger={meta.contact ? '' : undefined}>
             {meta.contact ? 'Contactez-moi' : 'Découvrir les biens'} <span aria-hidden="true">↗</span>
           </a>
         </div>
@@ -427,11 +427,10 @@ function Footer({ meta, tenant, city, logo }: { meta: SiteMeta; tenant: string; 
             <a href={props}>Les propriétés</a>
             <a href={`${home}?view=services`}>Nos services</a>
             <a href={`${home}?view=about`}>Votre agent</a>
-            <a href={`${home}?view=blog`}>Le journal</a>
           </div>
           <div>
             <h4>Informations</h4>
-            {meta.contact ? <a href={`${home}?view=contact`}>Contact</a> : null}
+            {meta.contact ? <a href={`${home}?view=contact`} data-contact-trigger>Contact</a> : null}
             <a href={`${home}?view=faq`}>Questions fréquentes</a>
             <a href={`${home}?view=favorites`}>Mes favoris</a>
           </div>
@@ -485,7 +484,7 @@ function AboutBlock({ meta, title, heroCity, home, agentPhotoUrl }: { meta: Site
             Voir les biens <span aria-hidden="true">↗</span>
           </a>
           {meta.contact ? (
-            <a className="hw-btn gold" href={`${home}?view=contact`}>
+            <a className="hw-btn gold" href={`${home}?view=contact`} data-contact-trigger>
               Me contacter <span aria-hidden="true">↗</span>
             </a>
           ) : null}
@@ -664,10 +663,10 @@ function Blog({ home }: { home: string }) {
             <div>
               <span className="hw-eyebrow">{a.k}</span>
               <h3>
-                <a href={`${home}?view=article&post=${i}`}>{a.t}</a>
+                <a href={`${home}?view=article&post=${i}`} data-article-trigger={i}>{a.t}</a>
               </h3>
               <p>{a.body[0]}</p>
-              <a className="hw-text-link" href={`${home}?view=article&post=${i}`}>
+              <a className="hw-text-link" href={`${home}?view=article&post=${i}`} data-article-trigger={i}>
                 Lire l’article <Ico name="arrow" />
               </a>
             </div>
@@ -901,12 +900,12 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
                 <p>{p.address}</p>
                 <div className="hw-detail-buttons">
                   {meta.visits ? (
-                    <a className="hw-btn gold" href={`${home}?view=contact&bien=${encodeURIComponent(p.id)}`}>
+                    <a className="hw-btn gold" href={`${home}?view=contact&bien=${encodeURIComponent(p.id)}`} data-contact-trigger data-contact-property={p.id}>
                       Demander une visite <span aria-hidden="true">↗</span>
                     </a>
                   ) : null}
                   {meta.contact ? (
-                    <a className="hw-btn outline" href={`${home}?view=contact&bien=${encodeURIComponent(p.id)}`}>
+                    <a className="hw-btn outline" href={`${home}?view=contact&bien=${encodeURIComponent(p.id)}`} data-contact-trigger data-contact-property={p.id}>
                       Contacter mon agent <span aria-hidden="true">↗</span>
                     </a>
                   ) : null}
@@ -1108,7 +1107,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
                   <p>{d}</p>
                 </div>
                 {meta.contact ? (
-                  <a className="hw-service-detail-link" href={`${home}?view=contact`}>
+                  <a className="hw-service-detail-link" href={`${home}?view=contact`} data-contact-trigger>
                     Parlons-en <span aria-hidden="true">↗</span>
                   </a>
                 ) : (
@@ -1180,6 +1179,25 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
             Retour au journal <span aria-hidden="true">↗</span>
           </a>
         </section>
+      </>
+    );
+  } else if (view === 'projects') {
+    const featured = allProps.slice(0, 4);
+    const thumbs = await listThumbs(admin, tenant, featured.map((p) => p.id));
+    body = (
+      <>
+        <Banner eyebrow="PROJETS" title="Des projets de vie" desc="Découvrez les biens en cours de commercialisation." home={home} />
+        <Featured featured={featured} thumbs={thumbs} tenant={tenant} contact={meta.contact} home={home} />
+      </>
+    );
+  } else if (view === 'privacy') {
+    body = (
+      <>
+        <Banner eyebrow="CONFIDENTIALITÉ" title="Vos données" desc="Les informations transmises via ce site servent uniquement à traiter votre demande." home={home} />
+        <article className="hw-wrap hw-section hw-article">
+          <p>Vos coordonnées sont utilisées par l’agent pour répondre à votre demande immobilière. Elles ne sont pas publiées sur le site. Pour toute question relative à vos données, utilisez le formulaire de contact.</p>
+          {meta.contact ? <a className="hw-btn gold" href={`${home}?view=contact`} data-contact-trigger>Nous contacter <span aria-hidden="true">↗</span></a> : null}
+        </article>
       </>
     );
   } else if (view === 'faq') {
@@ -1267,7 +1285,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
             <p>{heroSub}</p>
             <div className="hw-actions hw-hero-actions">
               {meta.contact ? (
-                <a className="hw-btn gold" href={`${home}?view=contact`}>
+                <a className="hw-btn gold" href={`${home}?view=contact`} data-contact-trigger>
                   Contactez-moi <span aria-hidden="true">↗</span>
                 </a>
               ) : null}
@@ -1323,6 +1341,15 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
         {design?.customCss && <style>{design.customCss}</style>}
         <main id="hw-main">{pageCopy && (pageCopy.title || pageCopy.intro) && <section className="hw-section hw-wrap"><h1>{pageCopy.title}</h1><p>{pageCopy.intro}</p></section>}{body}</main>
         <Footer meta={meta} tenant={tenant} city={heroCity} logo={logoUrl} />
+        <StorefrontOverlays
+          tenant={tenant}
+          properties={allProps.map((property) => ({ id: property.id, address: property.address, city: property.city }))}
+          contact={meta.contact}
+          visits={meta.visits}
+          sellers={meta.sellers}
+          bio={meta.bio}
+          articles={ARTICLES}
+        />
         {typeof sp.studio !== 'string' && publishedStudio?.content && <PublishedSiteContent content={publishedStudio.content} view={view} />}
         {typeof sp.studio === 'string' && <StudioLivePreview tenant={tenant} token={sp.studio} view={view} />}
       </div>
