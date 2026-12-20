@@ -1381,7 +1381,10 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
       <link rel="stylesheet" href="/assets/website/templates.css" precedence="haven-site" />
       <link rel="stylesheet" href="/assets/website/palette.css" precedence="haven-palette" />
       <style href="haven-vitrine-fields" precedence="haven-site">
-        {'.hw-site .hw-field{border:1px solid var(--hw-line);background:#fff;color:#202832;padding:11px 10px;font:inherit;font-size:14px;width:100%;border-radius:0}'}
+        {'.hw-site .hw-field{border:1px solid var(--hw-line);background:#fff;color:#202832;padding:11px 10px;font:inherit;font-size:14px;width:100%;border-radius:0}' +
+          /* On mobile the service cards keep a tall min-height meant for the 4-up
+             desktop row, leaving a lot of empty space; let them fit their content. */
+          '@media(max-width:760px){.hw-site .hw-service{min-height:0}.hw-site .hw-service p{min-height:0}}'}
       </style>
       <script dangerouslySetInnerHTML={{ __html: "document.body.classList.add('hw-site')" }} />
       <div id="app" data-site-title={title} data-haven-layout={layout} data-haven-hero-align={design?.heroAlign} data-haven-custom-palette={hex(palette.primary ?? '') || hex(palette.secondary ?? '') ? 'true' : undefined} style={appStyle}>
