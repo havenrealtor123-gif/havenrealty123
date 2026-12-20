@@ -230,6 +230,29 @@ async function listPhotos(admin: ReturnType<typeof createAdminClient>, tenant: s
   return (signed ?? []).map((s) => s.signedUrl).filter((u): u is string => Boolean(u));
 }
 
+/**
+ * One representative photo per city for the "quartiers" cards: the first photo
+ * of the first listing in each city, signed. Cities with no property photo are
+ * simply absent (the card falls back to the editorial illustration).
+ */
+async function cityThumbs(
+  admin: ReturnType<typeof createAdminClient>,
+  tenant: string,
+  cities: string[],
+  allProps: Property[],
+): Promise<Map<string, string>> {
+  const reps = cities
+    .map((c) => allProps.find((p) => p.city === c))
+    .filter((p): p is Property => Boolean(p));
+  const thumbs = await listThumbs(admin, tenant, reps.map((p) => p.id));
+  const byCity = new Map<string, string>();
+  for (const p of reps) {
+    const url = thumbs.get(p.id);
+    if (url) byCity.set(p.city, url);
+  }
+  return byCity;
+}
+
 // ---------------------------------------------------------------------------
 // Shared presentational fragments
 // ---------------------------------------------------------------------------
@@ -579,7 +602,17 @@ function Featured({
   );
 }
 
-function Neighborhoods({ cities, allProps, home }: { cities: string[]; allProps: Property[]; home: string }) {
+function Neighborhoods({
+  cities,
+  allProps,
+  home,
+  images,
+}: {
+  cities: string[];
+  allProps: Property[];
+  home: string;
+  images?: Map<string, string>;
+}) {
   if (!cities.length) return null;
   return (
     <section className="hw-section hw-wrap">
@@ -589,15 +622,25 @@ function Neighborhoods({ cities, allProps, home }: { cities: string[]; allProps:
         desc="Explorez les secteurs couverts par votre agent immobilier."
       />
       <div className="hw-neighborhood-grid">
-        {cities.slice(0, 5).map((c) => (
-          <a className="hw-neighborhood" key={c} href={`${home}?view=properties&q=${encodeURIComponent(c)}`}>
-            <Editorial />
-            <div>
-              <h3>{c}</h3>
-              <span>{allProps.filter((p) => p.city === c).length} biens · Explorer ↗</span>
-            </div>
-          </a>
-        ))}
+        {cities.slice(0, 5).map((c) => {
+          const img = images?.get(c);
+          return (
+            <a className="hw-neighborhood" key={c} href={`${home}?view=properties&q=${encodeURIComponent(c)}`}>
+              {img ? (
+                <div className="hw-editorial">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={img} alt={c} />
+                </div>
+              ) : (
+                <Editorial />
+              )}
+              <div>
+                <h3>{c}</h3>
+                <span>{allProps.filter((p) => p.city === c).length} biens · Explorer ↗</span>
+              </div>
+            </a>
+          );
+        })}
       </div>
     </section>
   );
@@ -1132,10 +1175,11 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
       </>
     );
   } else if (view === 'neighborhoods') {
+    const areaImages = await cityThumbs(admin, tenant, cities.slice(0, 5), allProps);
     body = (
       <>
         <Banner eyebrow="QUARTIERS" title="Explorez nos secteurs" home={home} />
-        <Neighborhoods cities={cities} allProps={allProps} home={home} />
+        <Neighborhoods cities={cities} allProps={allProps} home={home} images={areaImages} />
       </>
     );
   } else if (view === 'testimonials') {
@@ -1241,6 +1285,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     // ---- Home --------------------------------------------------------------
     const featured = allProps.slice(0, 4);
     const thumbs = await listThumbs(admin, tenant, featured.map((p) => p.id));
+    const areaImages = await cityThumbs(admin, tenant, cities.slice(0, 5), allProps);
     const copy = HERO_COPY[layout];
     const customTagline = meta.tagline && (meta.tagline !== PLACEHOLDER_TAGLINE || publishedStudio?.tagline === meta.tagline);
     const heroH1 = customTagline ? meta.tagline : copy ? copy[0] : DEFAULT_H1;
@@ -1251,7 +1296,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
       about: <AboutBlock meta={meta} title={title} heroCity={heroCity} home={home} agentPhotoUrl={agentPhotoUrl} />,
       figures: <Milestones total={allProps.length} cityCount={cities.length} />,
       listings: <Featured featured={featured} thumbs={thumbs} tenant={tenant} contact={meta.contact} home={home} />,
-      areas: <Neighborhoods cities={cities} allProps={allProps} home={home} />,
+      areas: <Neighborhoods cities={cities} allProps={allProps} home={home} images={areaImages} />,
       process: <Work />,
       reviews: <Reviews />,
       journal: <Blog home={home} />,
