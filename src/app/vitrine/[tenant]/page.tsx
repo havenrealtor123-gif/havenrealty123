@@ -758,7 +758,7 @@ function ContactSection({
 export default async function VitrinePage({ params, searchParams }: PageProps<'/vitrine/[tenant]'>) {
   const { tenant } = await params;
   const sp = await searchParams;
-  const view = one(sp.view);
+  const view = one(sp.view) || 'home';
   const sent = one(sp.sent);
   const errCode = one(sp.error);
   const bien = one(sp.bien);
@@ -790,7 +790,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
   const { data: siteVersion } = await admin.from('sites').select('template_id,template_version,published').eq('tenant_id', tenant).maybeSingle();
   const { data: tenantColors } = await admin.from('tenants').select('website').eq('id', tenant).maybeSingle();
   const palette = (tenantColors?.website ?? {}) as { primary?: string; secondary?: string; accent?: string };
-  const publishedStudio = siteVersion?.published as { navigation?: { view: string; label: string; href?: string; children?: { view: string; label: string; href?: string }[] }[]; content?: Record<string, string> } | null;
+  const publishedStudio = siteVersion?.published as { tagline?: string; navigation?: { view: string; label: string; href?: string; children?: { view: string; label: string; href?: string }[] }[]; content?: Record<string, string> } | null;
   let previewModel = '';
   let previewVersion = 0;
   if (typeof sp.studio === 'string' && typeof sp.model === 'string' && /^[-a-z0-9_]{1,80}$/i.test(sp.model) && typeof sp.version === 'string' && /^\d{1,5}$/.test(sp.version)) {
@@ -1213,9 +1213,10 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     const featured = allProps.slice(0, 4);
     const thumbs = await listThumbs(admin, tenant, featured.map((p) => p.id));
     const copy = HERO_COPY[layout];
-    const customTagline = meta.tagline && meta.tagline !== PLACEHOLDER_TAGLINE;
+    const customTagline = meta.tagline && (meta.tagline !== PLACEHOLDER_TAGLINE || publishedStudio?.tagline === meta.tagline);
     const heroH1 = customTagline ? meta.tagline : copy ? copy[0] : DEFAULT_H1;
-    const heroSub = publishedStudio?.content?.['home:hero:subtitle'] ?? (copy ? copy[1] : DEFAULT_SUB);
+    const defaultSubtitle = copy ? copy[1] : DEFAULT_SUB;
+    const heroSub = typeof sp.studio === 'string' ? defaultSubtitle : publishedStudio?.content?.['home:hero:subtitle'] ?? defaultSubtitle;
 
     const SECTION_RENDER: Record<string, React.ReactNode> = {
       about: <AboutBlock meta={meta} title={title} heroCity={heroCity} home={home} />,
@@ -1306,12 +1307,12 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
         {'.hw-site .hw-field{border:1px solid var(--hw-line);background:#fff;color:#202832;padding:11px 10px;font:inherit;font-size:14px;width:100%;border-radius:0}'}
       </style>
       <script dangerouslySetInnerHTML={{ __html: "document.body.classList.add('hw-site')" }} />
-      <div id="app" data-haven-layout={layout} data-haven-hero-align={design?.heroAlign} data-haven-custom-palette={hex(palette.primary ?? '') || hex(palette.secondary ?? '') ? 'true' : undefined} style={appStyle}>
+      <div id="app" data-site-title={title} data-haven-layout={layout} data-haven-hero-align={design?.heroAlign} data-haven-custom-palette={hex(palette.primary ?? '') || hex(palette.secondary ?? '') ? 'true' : undefined} style={appStyle}>
         <Header tenant={tenant} title={title} meta={meta} logo={logoUrl} navigation={publishedStudio?.navigation} />
         {design?.customCss && <style>{design.customCss}</style>}
         <main id="hw-main">{pageCopy && (pageCopy.title || pageCopy.intro) && <section className="hw-section hw-wrap"><h1>{pageCopy.title}</h1><p>{pageCopy.intro}</p></section>}{body}</main>
         <Footer meta={meta} tenant={tenant} city={heroCity} logo={logoUrl} />
-        {publishedStudio?.content && <PublishedSiteContent content={publishedStudio.content} view={view} />}
+        {typeof sp.studio !== 'string' && publishedStudio?.content && <PublishedSiteContent content={publishedStudio.content} view={view} />}
         {typeof sp.studio === 'string' && <StudioLivePreview tenant={tenant} token={sp.studio} view={view} />}
       </div>
     </>

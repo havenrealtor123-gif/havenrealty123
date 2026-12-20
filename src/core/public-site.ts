@@ -158,13 +158,21 @@ export function applyPresentation(site: SiteConfig, context: { tenant: string; r
     }
   }
 
+  const entries = applyEditorialContent(root, site.content, context.route, context.preview && Boolean((site as SiteConfig & { inlineEdit?: boolean }).inlineEdit));
+  if (context.preview) {
+    parent.postMessage({ type: 'haven-content', route: context.route, entries }, location.origin);
+    for (const form of root.querySelectorAll<HTMLFormElement>('form[data-kind]')) form.addEventListener('submit', event => event.stopImmediatePropagation(), true);
+  }
+}
+
+export function applyEditorialContent(root: HTMLElement, content: Record<string, string>, route: string, inlineEdit = false) {
   const entries: Entry[] = [];
   const counter = new Map<string, number>();
   const sectionName = (element: Element) => {
     if (element.closest('header')) return 'header';
     if (element.closest('footer, .hw-newsletter, .hw-cta')) return 'footer';
     const section = element.closest('[data-haven-section]')?.getAttribute('data-haven-section');
-    return section ? context.route + '/' + section : context.route;
+    return section ? route + '/' + section : route;
   };
   const declare = (kind: Entry['kind'], value: string, scope: string, label = value) => {
     const fingerprint = scope + ':' + kind + ':' + value;
@@ -172,7 +180,7 @@ export function applyPresentation(site: SiteConfig, context: { tenant: string; r
     counter.set(fingerprint, index + 1);
     const key = fingerprint + ':' + index;
     entries.push({ key, kind, value, label });
-    return Object.hasOwn(site.content, key) ? site.content[key] : undefined;
+    return Object.hasOwn(content, key) ? content[key] : undefined;
   };
   const omit = '.hw-hero-content h1, .hw-brand, .hw-nav, .hw-property, .hw-gallery, .hw-detail, .hw-facts, #hw-results, .hw-neighborhood-grid, .hw-demo-bar, .haven-hero-search';
   const inlineNodes: { node: Node; key: string }[] = [];
@@ -184,9 +192,17 @@ export function applyPresentation(site: SiteConfig, context: { tenant: string; r
     const key = 'home:hero:subtitle';
     const isHeroSubtitle = parent.matches('.hw-hero-content p');
     if (isHeroSubtitle) entries.push({ key, kind: 'text', value, label: 'Sous-titre du hero' });
-    const replacement = isHeroSubtitle ? site.content[key] : declare('text', value, sectionName(parent));
+    const replacement = isHeroSubtitle ? content[key] : declare('text', value, sectionName(parent));
     if (replacement !== undefined) node.textContent = node.textContent!.replace(value, () => replacement);
-    if (context.preview && (site as SiteConfig & { inlineEdit?: boolean }).inlineEdit && !parent.closest('a,button,summary,label')) inlineNodes.push({ node, key: isHeroSubtitle ? key : entries[entries.length - 1].key });
+    if (inlineEdit && !parent.closest('a,button,summary,label')) inlineNodes.push({ node, key: isHeroSubtitle ? key : entries[entries.length - 1].key });
+  }
+  const identity = root.dataset.siteTitle;
+  const brandName = identity && content['home:text:' + identity + ':0'];
+  if (brandName) {
+    for (const label of root.querySelectorAll('.hw-brand span > small')) {
+      const name = label.previousSibling;
+      if (name?.nodeType === Node.TEXT_NODE) name.textContent = brandName;
+    }
   }
   for (const { node, key } of inlineNodes) {
     if (!node.parentNode) continue;
@@ -206,9 +222,5 @@ export function applyPresentation(site: SiteConfig, context: { tenant: string; r
     const url = mediaURL(replacement ?? '');
     if (url) { image.hidden = false; image.src = url; }
   }
-  if (context.preview) {
-    // The browser preview is same-origin and the parent verifies the frame identity.
-    parent.postMessage({ type: 'haven-content', route: context.route, entries }, location.origin);
-    for (const form of root.querySelectorAll<HTMLFormElement>('form[data-kind]')) form.addEventListener('submit', event => event.stopImmediatePropagation(), true);
-  }
+  return entries;
 }
