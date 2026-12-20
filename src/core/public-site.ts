@@ -193,14 +193,14 @@ export function applyPresentation(site: SiteConfig, context: { tenant: string; r
     }
   }
 
-  const entries = applyEditorialContent(root, site.content, context.route, context.preview && Boolean((site as SiteConfig & { inlineEdit?: boolean }).inlineEdit));
+  const entries = applyEditorialContent(root, site.content, context.route, context.preview && Boolean((site as SiteConfig & { inlineEdit?: boolean }).inlineEdit), context.preview);
   if (context.preview) {
     parent.postMessage({ type: 'haven-content', route: context.route, entries }, location.origin);
     for (const form of root.querySelectorAll<HTMLFormElement>('form[data-kind]')) form.addEventListener('submit', event => event.stopImmediatePropagation(), true);
   }
 }
 
-export function applyEditorialContent(root: HTMLElement, content: Record<string, string>, route: string, inlineEdit = false) {
+export function applyEditorialContent(root: HTMLElement, content: Record<string, string>, route: string, inlineEdit = false, preview = false) {
   const entries: Entry[] = [];
   const counter = new Map<string, number>();
   const legacyCounter = new Map<string, number>();
@@ -296,8 +296,11 @@ export function applyEditorialContent(root: HTMLElement, content: Record<string,
     const url = mediaURL(replacement ?? '');
     if (url) { image.hidden = false; image.src = url; }
   }
-  if (root.dataset.havenSelectionReady !== 'true') {
+  // Published copy must never enable Studio's click interception.
+  root.dataset.havenSelectionEnabled = String(preview);
+  if (preview && root.dataset.havenSelectionReady !== 'true') {
     root.addEventListener('click', event => {
+      if (root.dataset.havenSelectionEnabled !== 'true') return;
       const target = (event.target as Element | null)?.closest<HTMLElement>('[data-haven-entry-key]');
       const key = target?.dataset.havenEntryKey;
       if (!key) return;
@@ -305,6 +308,7 @@ export function applyEditorialContent(root: HTMLElement, content: Record<string,
       parent.postMessage({ type: 'haven-preview-select-entry', key, route }, location.origin);
     });
     window.addEventListener('message', event => {
+      if (root.dataset.havenSelectionEnabled !== 'true') return;
       if (event.origin !== location.origin || event.source !== window.parent || event.data?.type !== 'haven-select-entry' || typeof event.data.key !== 'string') return;
       root.querySelectorAll('.haven-preview-selected').forEach(node => node.classList.remove('haven-preview-selected'));
       const target = [...root.querySelectorAll<HTMLElement>('[data-haven-entry-key]')].find(node => node.dataset.havenEntryKey === event.data.key);
