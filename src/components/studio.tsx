@@ -57,7 +57,22 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
       const next = { draft: data.draft ?? undefined, published: data.published ?? undefined, history: data.history ?? [] };
       setStored(next);
       const loaded = next.draft ?? next.published ?? createDraft(context);
-      setDraft({ ...loaded, primary: loaded.primary || '', secondary: loaded.secondary || '', navigation: loaded.navigation?.length ? loaded.navigation : structuredClone(defaultNavigation) });
+      // Media and theme set in the "Personnalisation" tab live in tenants.website
+      // (seeded here as context.website) and are the source of truth; prefer them
+      // over any value in the older Studio draft so switching model never drops them.
+      setDraft({
+        ...loaded,
+        primary: loaded.primary || '',
+        secondary: loaded.secondary || '',
+        navigation: loaded.navigation?.length ? loaded.navigation : structuredClone(defaultNavigation),
+        logo: context.website.logo || loaded.logo || '',
+        agentPhoto: context.website.agentPhoto || loaded.agentPhoto || '',
+        heroImage: context.website.heroImage || loaded.heroImage || '',
+        heroVideo: context.website.heroVideo || loaded.heroVideo || '',
+        background: context.website.background || loaded.background || '',
+        foreground: context.website.foreground || loaded.foreground || '',
+        font: context.website.font || loaded.font || '',
+      });
       setDirty(false);
     }).catch(error => setMessage(error instanceof Error ? error.message : 'Chargement impossible.')).finally(() => setLoading(false));
   }, [context.tenant]);

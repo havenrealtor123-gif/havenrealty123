@@ -88,12 +88,29 @@ export async function POST(request: Request) {
       };
       const settings = body.draft.settings && typeof body.draft.settings === 'object' && !Array.isArray(body.draft.settings) ? body.draft.settings as Record<string, unknown> : {};
       const requestedSections = sanitizeSections(body.draft.sections);
+      // Publishing a model must never silently drop settings the agent made in
+      // the "Personnalisation" tab: those live in tenants.website, while the
+      // Studio draft is loaded from the sites table and may not carry them. So a
+      // field the draft leaves empty keeps its already-saved value (`|| ctx.website.*`)
+      // rather than overwriting it with ''. To clear a logo/photo/hero, use the
+      // media manager in the Personnalisation tab.
       const next = {
-        ...ctx.website, title: field('title', 90), tagline: field('tagline', 180), bio: field('bio', 2000), accent: field('accent', 7),
-        primary: field('primary', 7), secondary: field('secondary', 7),
-        seoTitle: field('seoTitle', 80), seoDescription: field('seoDescription', 200), background: field('background', 7),
-        foreground: field('foreground', 7), font: field('font', 40), logo: media('logo'), heroImage: media('heroImage'),
-        agentPhoto: media('agentPhoto'), heroVideo: media('heroVideo'),
+        ...ctx.website,
+        title: field('title', 90) || ctx.website.title,
+        tagline: field('tagline', 180) || ctx.website.tagline,
+        bio: field('bio', 2000) || ctx.website.bio,
+        accent: field('accent', 7) || ctx.website.accent,
+        primary: field('primary', 7) || ctx.website.primary,
+        secondary: field('secondary', 7) || ctx.website.secondary,
+        seoTitle: field('seoTitle', 80) || ctx.website.seoTitle,
+        seoDescription: field('seoDescription', 200) || ctx.website.seoDescription,
+        background: field('background', 7) || ctx.website.background,
+        foreground: field('foreground', 7) || ctx.website.foreground,
+        font: field('font', 40) || ctx.website.font,
+        logo: media('logo') || ctx.website.logo,
+        heroImage: media('heroImage') || ctx.website.heroImage,
+        agentPhoto: media('agentPhoto') || ctx.website.agentPhoto,
+        heroVideo: media('heroVideo') || ctx.website.heroVideo,
         sections: requestedSections.length ? requestedSections : (ctx.website.sections.length ? ctx.website.sections : template.section_order),
         layout: template.renderer, templateId: model, enabled: typeof settings.enabled === 'boolean' ? settings.enabled : ctx.website.enabled,
         contact: typeof settings.contact === 'boolean' ? settings.contact : ctx.website.contact,
