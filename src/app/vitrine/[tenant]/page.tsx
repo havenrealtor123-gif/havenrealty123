@@ -1087,24 +1087,26 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
       <>
         <Banner eyebrow="SERVICES" title="Un accompagnement à chaque étape" desc="Acheter, vendre, louer ou préparer votre financement." home={home} />
         <section className="hw-section hw-wrap">
-          <ServicesGrid />
           <div className="hw-service-detail">
-            {SERVICES.map(([ic, n, d]) => (
+            {SERVICES.map(([ic, n, d], index) => (
               <article key={n}>
-                <Ico name={ic} />
-                <div>
+                <div className="hw-service-detail-top">
+                  <span className="hw-service-detail-number">0{index + 1}</span>
+                  <span className="hw-service-detail-icon"><Ico name={ic} /></span>
+                </div>
+                <div className="hw-service-detail-copy">
                   <h2>{n}</h2>
                   <p>{d}</p>
-                  {meta.contact ? (
-                    <a className="hw-btn gold" href={`${home}?view=contact`}>
-                      Parlons-en <span aria-hidden="true">↗</span>
-                    </a>
-                  ) : (
-                    <a className="hw-btn outline" href={`${home}?view=properties`}>
-                      Voir les annonces <span aria-hidden="true">↗</span>
-                    </a>
-                  )}
                 </div>
+                {meta.contact ? (
+                  <a className="hw-service-detail-link" href={`${home}?view=contact`}>
+                    Parlons-en <span aria-hidden="true">↗</span>
+                  </a>
+                ) : (
+                  <a className="hw-service-detail-link" href={`${home}?view=properties`}>
+                    Voir les annonces <span aria-hidden="true">↗</span>
+                  </a>
+                )}
               </article>
             ))}
           </div>
