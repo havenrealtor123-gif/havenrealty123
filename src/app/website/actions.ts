@@ -189,6 +189,32 @@ const SITE_MEDIA: Record<
 const BUCKET = 'haven-media';
 const extFor = (mime: string) => ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/avif': 'avif', 'video/mp4': 'mp4', 'video/webm': 'webm' })[mime] ?? 'bin';
 
+function imageDimensions(bytes: Uint8Array, mime: string): { width: number; height: number } | null {
+  if (mime === 'image/png' && bytes.length >= 24 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    return { width: (bytes[16] << 24) | (bytes[17] << 16) | (bytes[18] << 8) | bytes[19], height: (bytes[20] << 24) | (bytes[21] << 16) | (bytes[22] << 8) | bytes[23] };
+  }
+  if (mime === 'image/webp' && bytes.length >= 30 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50 && bytes[12] === 0x56 && bytes[13] === 0x50 && bytes[14] === 0x38 && bytes[15] === 0x58) {
+    return { width: 1 + bytes[24] + (bytes[25] << 8) + (bytes[26] << 16), height: 1 + bytes[27] + (bytes[28] << 8) + (bytes[29] << 16) };
+  }
+  if (mime === 'image/jpeg' && bytes.length >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8) {
+    let offset = 2;
+    while (offset + 9 < bytes.length) {
+      if (bytes[offset] !== 0xff) { offset += 1; continue; }
+      const marker = bytes[offset + 1];
+      offset += 2;
+      if (marker === 0xd8 || marker === 0xd9) continue;
+      if (offset + 2 > bytes.length) break;
+      const length = (bytes[offset] << 8) | bytes[offset + 1];
+      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker) && offset + 7 < bytes.length) {
+        return { height: (bytes[offset + 3] << 8) | bytes[offset + 4], width: (bytes[offset + 5] << 8) | bytes[offset + 6] };
+      }
+      if (length < 2) break;
+      offset += length;
+    }
+  }
+  return null;
+}
+
 /** Upload a storefront logo or hero media (image/video). */
 export async function uploadSiteMedia(formData: FormData): Promise<void> {
   const ctx = await load();
@@ -205,8 +231,13 @@ export async function uploadSiteMedia(formData: FormData): Promise<void> {
   if (!spec.kinds.includes(f.type)) redirect('/website?tab=perso&err=format');
 
   const path = `${ctx.tenantId}/site/${spec.field}-${crypto.randomUUID()}.${extFor(f.type)}`;
-  const admin = createAdminClient();
   const bytes = new Uint8Array(await f.arrayBuffer());
+  if (spec.field === 'heroImage' || spec.field === 'logo') {
+    const dimensions = imageDimensions(bytes, f.type);
+    const minimum = spec.field === 'heroImage' ? { width: 1200, height: 600 } : { width: 160, height: 60 };
+    if (dimensions && (dimensions.width < minimum.width || dimensions.height < minimum.height)) redirect('/website?tab=perso&err=resolution');
+  }
+  const admin = createAdminClient();
   const { error } = await admin.storage.from(BUCKET).upload(path, bytes, { contentType: f.type, upsert: true });
   if (error) redirect('/website?tab=perso&err=upload');
 

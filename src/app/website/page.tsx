@@ -146,6 +146,7 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
       type: 'Type de média inconnu.',
       fichier: 'Sélectionnez un fichier.',
       taille: 'Fichier trop volumineux.',
+      resolution: 'Image trop petite. Utilisez au moins 1200 × 600 px pour une image de hero et 160 × 60 px pour un logo.',
       format: 'Format non pris en charge.',
       upload: 'Téléversement impossible. Réessayez.',
     };
@@ -222,11 +223,11 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
           </div>
 
           <div className="stack" style={{ alignContent: 'start' }}>
-            {mediaCard('logo', 'Logo', 'Affiché dans l’en-tête et le pied de page du site public (PNG, JPG, WebP ou AVIF, ≤ 2 Mo).', 'image/png,image/jpeg,image/webp,image/avif', config.logo, logoUrl)}
+            {mediaCard('logo', 'Logo', 'Affiché dans l’en-tête et le pied de page du site public (PNG, JPG, WebP ou AVIF, ≥ 160 × 60 px, ≤ 2 Mo).', 'image/png,image/jpeg,image/webp,image/avif', config.logo, logoUrl)}
             {mediaCard(
               'hero-image',
               'Image du hero',
-              'Grande image d’accueil. Utilisée si aucune vidéo n’est définie (≤ 8 Mo).',
+              'Grande image d’accueil. Utilisée si aucune vidéo n’est définie (≥ 1200 × 600 px, ≤ 8 Mo).',
               'image/png,image/jpeg,image/webp,image/avif',
               config.heroImage,
               heroImageUrl,
