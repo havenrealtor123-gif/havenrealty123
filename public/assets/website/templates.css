@@ -8,6 +8,10 @@
 .hw-site .haven-hero-image { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
 .hw-site .haven-hero-search { display:flex; background:#fff; color:#192939; gap:.5rem; border-radius:12px; padding:.45rem; margin-top:1.2rem; max-width:32rem; }
 .hw-site .haven-hero-search input { min-width:0; flex:1; border:0; padding:.5rem; color:inherit; }
+.hw-site .hw-filter { align-items:stretch; }
+.hw-site .hw-filter label { grid-template-rows:auto 43px; align-self:stretch; }
+.hw-site .hw-filter :is(input,select) { box-sizing:border-box; height:43px; min-height:43px; }
+.hw-site .hw-filter .hw-btn { align-self:end; }
 .hw-site #app[data-haven-layout]:not([data-haven-layout="prestige"]) .hw-overlap { margin:2rem auto; }
 .hw-site [data-haven-layout="luxury"] { --hw-gold:#e5bc7b; --hw-ink:#f6ead8; --hw-muted:#c6bbab; --hw-cream:#211d19; --hw-sand:#2d2520; --hw-slate:#302621; --hw-line:#524238; --haven-background:#171412; --haven-font:Georgia; }
 .hw-site [data-haven-layout="luxury"] :is(.hw-header,.hw-nav,.hw-nav details>div,.hw-service,.hw-card,.hw-filter,.hw-newsletter) { background:#211d19; color:#f6ead8; border-color:#524238; }
