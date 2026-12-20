@@ -17,7 +17,7 @@
  */
 import { createClient } from '@supabase/supabase-js';
 
-const DEFAULT_TENANT = '1674cdd0-596e-42a7-be47-547cec864bc5'; // "alfaissaga" workspace
+const DEFAULT_TENANT = '46323c50-f4c1-4153-988e-f4c233b1aae2'; // "Mon espace Haven" (alphadiallo6622)
 const BUCKET = 'haven-media';
 const CLEAN = process.argv.includes('--clean');
 const TENANT = process.env.HAVEN_SEED_TENANT || process.argv.find((a, i) => i >= 2 && !a.startsWith('--')) || DEFAULT_TENANT;
