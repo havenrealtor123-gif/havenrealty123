@@ -132,8 +132,9 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
     const admin = createAdminClient();
     const sign = async (p: string) =>
       p ? (await admin.storage.from('haven-media').createSignedUrl(p, 3600)).data?.signedUrl ?? '' : '';
-    const [logoUrl, heroImageUrl, heroVideoUrl] = await Promise.all([
+    const [logoUrl, agentPhotoUrl, heroImageUrl, heroVideoUrl] = await Promise.all([
       sign(config.logo),
+      sign(config.agentPhoto),
       sign(config.heroImage),
       sign(config.heroVideo),
     ]);
@@ -146,7 +147,7 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
       type: 'Type de média inconnu.',
       fichier: 'Sélectionnez un fichier.',
       taille: 'Fichier trop volumineux.',
-      resolution: 'Image trop petite. Utilisez au moins 1200 × 600 px pour une image de hero et 160 × 60 px pour un logo.',
+      resolution: 'Image trop petite. Utilisez au moins 1200 × 600 px pour le hero, 600 × 700 px pour la photo de l’agent et 160 × 60 px pour un logo.',
       format: 'Format non pris en charge.',
       upload: 'Téléversement impossible. Réessayez.',
     };
@@ -224,6 +225,7 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
 
           <div className="stack" style={{ alignContent: 'start' }}>
             {mediaCard('logo', 'Logo', 'Affiché dans l’en-tête et le pied de page du site public (PNG, JPG, WebP ou AVIF, ≥ 160 × 60 px, ≤ 2 Mo).', 'image/png,image/jpeg,image/webp,image/avif', config.logo, logoUrl)}
+            {mediaCard('agent-photo', 'Photo de l’agent', 'Portrait affiché dans la section « À propos » et sur les fiches de biens (PNG, JPG, WebP ou AVIF, ≥ 600 × 700 px, ≤ 8 Mo).', 'image/png,image/jpeg,image/webp,image/avif', config.agentPhoto, agentPhotoUrl)}
             {mediaCard(
               'hero-image',
               'Image du hero',

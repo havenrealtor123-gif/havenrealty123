@@ -104,6 +104,22 @@ export function applyPresentation(site: SiteConfig, context: { tenant: string; r
     }
   }
 
+  const agentPhoto = mediaURL(site.agentPhoto || '');
+  if (agentPhoto) {
+    root.querySelectorAll<HTMLElement>('.hw-agent-frame').forEach((frame) => {
+      const current = frame.querySelector<HTMLImageElement>('.hw-agent-photo');
+      if (current) current.src = agentPhoto;
+      else {
+        const image = document.createElement('img');
+        image.className = 'hw-agent-photo';
+        image.alt = '';
+        image.src = agentPhoto;
+        frame.replaceChildren(image);
+      }
+    });
+    root.querySelectorAll<HTMLImageElement>('.hw-detail-agent img[data-agent-photo]').forEach((image) => { image.src = agentPhoto; });
+  }
+
   if (context.route === 'home') {
     if (!context.live) {
       const blocks = new Map(sections.map((key, index) => [key, main.children.item(index + 1)]));

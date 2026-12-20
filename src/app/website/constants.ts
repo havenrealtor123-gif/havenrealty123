@@ -78,6 +78,7 @@ export type WebsiteConfig = {
   foreground: string; // '' or #RRGGBB
   font: string; // '' (model default) or one of FONTS
   logo: string; // '' or a haven-media storage path
+  agentPhoto: string; // '' or a haven-media storage path
   heroImage: string; // '' or a haven-media storage path
   heroVideo: string; // '' or a haven-media storage path
   sections: string[]; // ordered, visible home sections (empty = default)
@@ -109,6 +110,7 @@ export const DEFAULT_WEBSITE: WebsiteConfig = {
   foreground: '',
   font: '',
   logo: '',
+  agentPhoto: '',
   heroImage: '',
   heroVideo: '',
   sections: [],
@@ -173,6 +175,7 @@ export function mergeWebsite(raw: unknown): WebsiteConfig {
     foreground: isHexColor(r.foreground) ? r.foreground : '',
     font: isFont(r.font) ? r.font : '',
     logo: str(r.logo),
+    agentPhoto: str(r.agentPhoto),
     heroImage: str(r.heroImage),
     heroVideo: str(r.heroVideo),
     sections: sanitizeSections(r.sections),

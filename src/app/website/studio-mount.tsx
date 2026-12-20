@@ -35,6 +35,7 @@ export function StudioMount({
       layout: config.layout,
       templateId: config.templateId,
       logo: config.logo,
+      agentPhoto: config.agentPhoto,
       heroImage: config.heroImage,
       heroVideo: config.heroVideo,
       background: config.background,

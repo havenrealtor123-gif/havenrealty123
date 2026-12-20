@@ -22,7 +22,7 @@ const studioSections: Record<string, string> = {
 };
 const devices = { Bureau: 1280, Tablette: 768, Mobile: 390 };
 const pageLabels: Record<string, string> = { home: 'Accueil', properties: 'Propriétés', featured: 'Biens en vedette', about: 'À propos', services: 'Services', neighborhoods: 'Quartiers', projects: 'Projets', testimonials: 'Témoignages', blog: 'Blog', faq: 'FAQ', contact: 'Contact', favorites: 'Favoris', privacy: 'Confidentialité' };
-const identity = { title: 'Nom du site', tagline: 'Titre du hero', bio: 'Présentation', logo: 'URL du logo', heroImage: 'Image du hero', heroVideo: 'Vidéo du hero', seoTitle: 'Titre SEO', seoDescription: 'Description SEO' } as const;
+const identity = { title: 'Nom du site', tagline: 'Titre du hero', bio: 'Présentation', logo: 'URL du logo', agentPhoto: 'Photo de l’agent', heroImage: 'Image du hero', heroVideo: 'Vidéo du hero', seoTitle: 'Titre SEO', seoDescription: 'Description SEO' } as const;
 
 export function StudioPanel({ context, canEdit = true, livePreview = false }: { context: AgentContext; canEdit?: boolean; livePreview?: boolean }) {
   const [stored, setStored] = useState<{ draft?: SiteConfig; published?: SiteConfig; history: { id: string; date: string; site: SiteConfig }[] }>({ history: [] });
@@ -110,7 +110,7 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
   useEffect(() => {
     try {
       const current = previewModel ?? draft;
-      sessionStorage.setItem(previewKey(token), JSON.stringify({ tenant: context.tenant, site: { ...current, inlineEdit: directEdit && canEdit, logo: signedMedia[current.logo] || current.logo, heroImage: signedMedia[current.heroImage] || current.heroImage, heroVideo: signedMedia[current.heroVideo] || current.heroVideo } }));
+      sessionStorage.setItem(previewKey(token), JSON.stringify({ tenant: context.tenant, site: { ...current, inlineEdit: directEdit && canEdit, logo: signedMedia[current.logo] || current.logo, agentPhoto: signedMedia[current.agentPhoto] || current.agentPhoto, heroImage: signedMedia[current.heroImage] || current.heroImage, heroVideo: signedMedia[current.heroVideo] || current.heroVideo } }));
       setURL((livePreview ? `/vitrine/${context.tenant}?view=${encodeURIComponent(view.split(':')[0])}&post=&studio=${token}&model=${encodeURIComponent(current.model)}&version=${current.version.number}` : previewURL(context.tenant, token, view)) + '&r=' + crypto.randomUUID());
     } catch { setMessage('L’aperçu dépasse l’espace de stockage disponible.'); }
   }, [draft, previewModel, directEdit, canEdit, livePreview, signedMedia, context.tenant, token, view]);
@@ -118,7 +118,7 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
   async function persist(publish: boolean) {
     if (!canEdit) { setMessage('Vous ne disposez pas des droits pour modifier ce site.'); return; }
     if (['primary', 'secondary', 'accent'].some(key => { const value = draft[key as keyof SiteConfig]; return typeof value === 'string' && value !== '' && !/^#[0-9a-f]{6}$/i.test(value); })) { setTab('Couleurs'); setMessage('Vérifiez les codes couleur avant d’enregistrer.'); return; }
-    const invalidMedia = (['logo', 'heroImage', 'heroVideo'] as const).find(key => draft[key] && !mediaURL(draft[key]) && !draft[key].startsWith(`${context.tenant}/site/`));
+    const invalidMedia = (['logo', 'agentPhoto', 'heroImage', 'heroVideo'] as const).find(key => draft[key] && !mediaURL(draft[key]) && !draft[key].startsWith(`${context.tenant}/site/`));
     if (invalidMedia) { setTab('Identité et SEO'); setMessage('Utilisez une URL HTTPS, un visuel du modèle ou un média importé dans le CRM.'); return; }
     setSaving(true);
     try {
@@ -163,7 +163,7 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
     {tab === 'Identité et SEO' && <div className="haven-section-stack"><div className="haven-fields">
       {Object.entries(identity).map(([field, label]) => {
         const name = field as keyof typeof identity;
-        const isMedia = ['logo', 'heroImage', 'heroVideo'].includes(name);
+        const isMedia = ['logo', 'agentPhoto', 'heroImage', 'heroVideo'].includes(name);
         return <label key={name} className={name === 'bio' || name === 'seoDescription' ? 'haven-field-wide' : ''}><span>{label}</span>{name === 'bio' || name === 'seoDescription' ? <textarea rows={3} maxLength={name === 'bio' ? 2000 : 200} value={draft[name]} onChange={event => set(name, event.target.value)} disabled={!canEdit} /> : <input maxLength={isMedia ? 2048 : name === 'tagline' ? 180 : 90} value={draft[name]} onChange={event => set(name, event.target.value)} disabled={!canEdit} placeholder={isMedia ? 'URL HTTPS ou chemin d’un média importé' : undefined} />}
           {isMedia && draft[name] && !mediaURL(draft[name]) && !draft[name].startsWith(`${context.tenant}/site/`) && <small>Entrez une URL HTTPS ou utilisez un média importé dans le CRM.</small>}</label>;
       })}

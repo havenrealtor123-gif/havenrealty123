@@ -35,7 +35,7 @@ export async function GET() {
     ]);
     for (const result of [models, versions, site, revisions]) if (result.error) throw result.error;
     const storedDrafts = [site.data?.draft, site.data?.published] as Record<string, unknown>[];
-    const mediaPaths = [...new Set([ctx.website, ...storedDrafts.filter(Boolean)].flatMap((record) => [record.logo, record.heroImage, record.heroVideo]).filter((value): value is string => typeof value === 'string' && value.startsWith(`${ctx.tenantId}/site/`)))];
+    const mediaPaths = [...new Set([ctx.website, ...storedDrafts.filter(Boolean)].flatMap((record) => [record.logo, record.agentPhoto, record.heroImage, record.heroVideo]).filter((value): value is string => typeof value === 'string' && value.startsWith(`${ctx.tenantId}/site/`)))];
     const signedMedia = Object.fromEntries(await Promise.all(mediaPaths.map(async (path) => [path, (await ctx.admin.storage.from('haven-media').createSignedUrl(path, 3600)).data?.signedUrl ?? ''])));
     return Response.json({
       models: (models.data ?? []).map((model) => ({ ...model, versions: (versions.data ?? []).filter((v) => v.template_id === model.id).map((v) => ({ number: v.version, layout: v.renderer, minimum: v.minimum_plan, order: v.section_order, design: v.design, status: 'Publié', date: v.created_at })) })).filter((model) => model.versions.length),
@@ -92,7 +92,7 @@ export async function POST(request: Request) {
         primary: field('primary', 7), secondary: field('secondary', 7),
         seoTitle: field('seoTitle', 80), seoDescription: field('seoDescription', 200), background: field('background', 7),
         foreground: field('foreground', 7), font: field('font', 40), logo: media('logo'), heroImage: media('heroImage'),
-        heroVideo: media('heroVideo'), sections: template.section_order?.length ? template.section_order : ctx.website.sections,
+        agentPhoto: media('agentPhoto'), heroVideo: media('heroVideo'), sections: template.section_order?.length ? template.section_order : ctx.website.sections,
         layout: template.renderer, templateId: model, enabled: typeof settings.enabled === 'boolean' ? settings.enabled : ctx.website.enabled,
         contact: typeof settings.contact === 'boolean' ? settings.contact : ctx.website.contact,
         visits: typeof settings.visits === 'boolean' ? settings.visits : ctx.website.visits,

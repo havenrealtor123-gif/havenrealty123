@@ -31,6 +31,7 @@ type SiteMeta = {
   foreground: string;
   font: string;
   logo: string;
+  agentPhoto: string;
   heroImage: string;
   heroVideo: string;
   sections: string[];
@@ -472,7 +473,7 @@ function ServicesGrid() {
   );
 }
 
-function AboutBlock({ meta, title, heroCity, home }: { meta: SiteMeta; title: string; heroCity: string; home: string }) {
+function AboutBlock({ meta, title, heroCity, home, agentPhotoUrl }: { meta: SiteMeta; title: string; heroCity: string; home: string; agentPhotoUrl: string }) {
   return (
     <section className="hw-section hw-wrap hw-about" id="about">
       <div>
@@ -495,9 +496,14 @@ function AboutBlock({ meta, title, heroCity, home }: { meta: SiteMeta; title: st
         </div>
       </div>
       <div className="hw-agent-frame">
-        <div className="hw-agent-placeholder" aria-label="Photo de l’agent non fournie">
-          <span>Photo de l’agent à personnaliser</span>
-        </div>
+        {agentPhotoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="hw-agent-photo" src={agentPhotoUrl} alt={title} />
+        ) : (
+          <div className="hw-agent-placeholder" aria-label="Photo de l’agent non fournie">
+            <span>Photo de l’agent à personnaliser</span>
+          </div>
+        )}
       </div>
     </section>
   );
@@ -842,7 +848,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     try { const url = new URL(p); if (url.protocol === 'https:' && !url.username && !url.password) return url.href; } catch { /* Storage path. */ }
     return (await admin.storage.from(BUCKET).createSignedUrl(p, 3600)).data?.signedUrl ?? '';
   };
-  const [logoUrl, uploadedHeroImageUrl, uploadedHeroVideoUrl] = await Promise.all([sign(meta.logo), sign(meta.heroImage), sign(meta.heroVideo)]);
+  const [logoUrl, agentPhotoUrl, uploadedHeroImageUrl, uploadedHeroVideoUrl] = await Promise.all([sign(meta.logo), sign(meta.agentPhoto), sign(meta.heroImage), sign(meta.heroVideo)]);
   const heroImageUrl = uploadedHeroImageUrl || design?.heroPosterUrl || '';
   const heroVideoUrl = uploadedHeroVideoUrl || design?.heroVideoUrl || '';
   let body: React.ReactNode;
@@ -910,7 +916,10 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
               <div className="hw-detail-box">
                 <span className="hw-eyebrow">VOTRE AGENT</span>
                 <div className="hw-detail-agent">
-                  <span className="hw-initials">{initials(title)}</span>
+                  {agentPhotoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img data-agent-photo className="hw-agent-photo" src={agentPhotoUrl} alt={title} />
+                  ) : <span className="hw-initials">{initials(title)}</span>}
                   <div>
                     <h3>{title}</h3>
                     <p>{heroCity || 'Agent immobilier'}</p>
@@ -1118,7 +1127,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     body = (
       <>
         <Banner eyebrow="À PROPOS" title="Rencontrez votre agent" desc="Un partenaire de confiance pour votre projet immobilier." home={home} />
-        <AboutBlock meta={meta} title={title} heroCity={heroCity} home={home} />
+        <AboutBlock meta={meta} title={title} heroCity={heroCity} home={home} agentPhotoUrl={agentPhotoUrl} />
         <Milestones total={allProps.length} cityCount={cities.length} />
         <Work />
       </>
@@ -1221,7 +1230,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     const heroSub = typeof sp.studio === 'string' ? defaultSubtitle : publishedStudio?.content?.['home:hero:subtitle'] ?? defaultSubtitle;
 
     const SECTION_RENDER: Record<string, React.ReactNode> = {
-      about: <AboutBlock meta={meta} title={title} heroCity={heroCity} home={home} />,
+      about: <AboutBlock meta={meta} title={title} heroCity={heroCity} home={home} agentPhotoUrl={agentPhotoUrl} />,
       figures: <Milestones total={allProps.length} cityCount={cities.length} />,
       listings: <Featured featured={featured} thumbs={thumbs} tenant={tenant} contact={meta.contact} home={home} />,
       areas: <Neighborhoods cities={cities} allProps={allProps} home={home} />,

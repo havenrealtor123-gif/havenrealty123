@@ -33,6 +33,7 @@ export interface SiteConfig {
   tagline: string;
   bio: string;
   logo: string;
+  agentPhoto: string;
   accent: string;
   primary: string;
   secondary: string;
@@ -76,7 +77,7 @@ export function createDraft(ctx: AgentContext): SiteConfig {
   return {
     model: initialModel.id, version: initialModel.versions[0], title: source('title'), tagline: source('tagline'),
     bio: source('bio'), logo: source('logo') || String(ctx.profile.logo ?? ''), accent: source('accent'), primary: source('primary'), secondary: source('secondary'), background: source('background'), foreground: source('foreground'),
-    font: source('font'), heroImage: source('heroImage'), heroVideo: source('heroVideo'), seoTitle: source('seoTitle'), seoDescription: source('seoDescription'),
+    font: source('font'), agentPhoto: source('agentPhoto'), heroImage: source('heroImage'), heroVideo: source('heroVideo'), seoTitle: source('seoTitle'), seoDescription: source('seoDescription'),
     content: {}, navigation: structuredClone(defaultNavigation), settings: {},
   };
 }

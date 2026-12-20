@@ -180,9 +180,10 @@ export async function saveSections(formData: FormData): Promise<void> {
 // so the caller's edit rights are enforced here, in the app.
 const SITE_MEDIA: Record<
   string,
-  { field: 'logo' | 'heroImage' | 'heroVideo'; kinds: string[]; max: number; label: string }
+  { field: 'logo' | 'agentPhoto' | 'heroImage' | 'heroVideo'; kinds: string[]; max: number; label: string }
 > = {
   logo: { field: 'logo', kinds: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'], max: 2 * 1024 * 1024, label: 'logo' },
+  'agent-photo': { field: 'agentPhoto', kinds: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'], max: 8 * 1024 * 1024, label: 'photo de l’agent' },
   'hero-image': { field: 'heroImage', kinds: ['image/jpeg', 'image/png', 'image/webp', 'image/avif'], max: 8 * 1024 * 1024, label: 'image' },
   'hero-video': { field: 'heroVideo', kinds: ['video/mp4', 'video/webm'], max: 40 * 1024 * 1024, label: 'vidéo' },
 };
@@ -232,9 +233,9 @@ export async function uploadSiteMedia(formData: FormData): Promise<void> {
 
   const path = `${ctx.tenantId}/site/${spec.field}-${crypto.randomUUID()}.${extFor(f.type)}`;
   const bytes = new Uint8Array(await f.arrayBuffer());
-  if (spec.field === 'heroImage' || spec.field === 'logo') {
+  if (spec.field === 'heroImage' || spec.field === 'logo' || spec.field === 'agentPhoto') {
     const dimensions = imageDimensions(bytes, f.type);
-    const minimum = spec.field === 'heroImage' ? { width: 1200, height: 600 } : { width: 160, height: 60 };
+    const minimum = spec.field === 'heroImage' ? { width: 1200, height: 600 } : spec.field === 'agentPhoto' ? { width: 600, height: 700 } : { width: 160, height: 60 };
     if (dimensions && (dimensions.width < minimum.width || dimensions.height < minimum.height)) redirect('/website?tab=perso&err=resolution');
   }
   const admin = createAdminClient();
