@@ -1,6 +1,6 @@
 import { createClient } from '../../../../lib/supabase/server';
 import { createAdminClient } from '../../../../lib/supabase/admin';
-import { mergeWebsite, isLayout } from '../../../website/constants';
+import { mergeWebsite, isLayout, sanitizeSections } from '../../../website/constants';
 import { plans } from '../../../../core/catalog';
 import { mediaURL } from '../../../../core/demo';
 
@@ -87,12 +87,14 @@ export async function POST(request: Request) {
         throw new Error('URL de média invalide. Utilisez HTTPS, un visuel du modèle ou un média importé dans le CRM.');
       };
       const settings = body.draft.settings && typeof body.draft.settings === 'object' && !Array.isArray(body.draft.settings) ? body.draft.settings as Record<string, unknown> : {};
+      const requestedSections = sanitizeSections(body.draft.sections);
       const next = {
         ...ctx.website, title: field('title', 90), tagline: field('tagline', 180), bio: field('bio', 2000), accent: field('accent', 7),
         primary: field('primary', 7), secondary: field('secondary', 7),
         seoTitle: field('seoTitle', 80), seoDescription: field('seoDescription', 200), background: field('background', 7),
         foreground: field('foreground', 7), font: field('font', 40), logo: media('logo'), heroImage: media('heroImage'),
-        agentPhoto: media('agentPhoto'), heroVideo: media('heroVideo'), sections: template.section_order?.length ? template.section_order : ctx.website.sections,
+        agentPhoto: media('agentPhoto'), heroVideo: media('heroVideo'),
+        sections: requestedSections.length ? requestedSections : (ctx.website.sections.length ? ctx.website.sections : template.section_order),
         layout: template.renderer, templateId: model, enabled: typeof settings.enabled === 'boolean' ? settings.enabled : ctx.website.enabled,
         contact: typeof settings.contact === 'boolean' ? settings.contact : ctx.website.contact,
         visits: typeof settings.visits === 'boolean' ? settings.visits : ctx.website.visits,

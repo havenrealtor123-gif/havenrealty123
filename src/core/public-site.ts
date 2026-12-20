@@ -203,6 +203,7 @@ export function applyPresentation(site: SiteConfig, context: { tenant: string; r
 export function applyEditorialContent(root: HTMLElement, content: Record<string, string>, route: string, inlineEdit = false) {
   const entries: Entry[] = [];
   const counter = new Map<string, number>();
+  const legacyCounter = new Map<string, number>();
   const sectionName = (element: Element) => {
     if (element.closest('header')) return 'header';
     if (element.closest('footer, .hw-newsletter, .hw-cta')) return 'footer';
@@ -232,11 +233,23 @@ export function applyEditorialContent(root: HTMLElement, content: Record<string,
   };
   const declare = (kind: Entry['kind'], value: string, scope: string, element: Element, label = fieldLabel(element, value, scope)) => {
     const fingerprint = scope + ':' + kind + ':' + value;
-    const index = counter.get(fingerprint) ?? 0;
-    counter.set(fingerprint, index + 1);
-    const key = fingerprint + ':' + index;
-    entries.push({ key, kind, value, label, section: sectionLabel(element, scope) });
-    return Object.hasOwn(content, key) ? content[key] : undefined;
+    const stableScope = scope + ':' + kind;
+    const stableIndex = counter.get(stableScope) ?? 0;
+    counter.set(stableScope, stableIndex + 1);
+    const legacyIndex = legacyCounter.get(fingerprint) ?? 0;
+    legacyCounter.set(fingerprint, legacyIndex + 1);
+    // Keep a semantic key independent from the theme's default wording. Older
+    // publications used the full source text in the key, so fall back to that
+    // format to preserve existing customizations after a model switch.
+    const key = stableScope + ':' + stableIndex;
+    const legacyKey = fingerprint + ':' + legacyIndex;
+    const replacement = Object.hasOwn(content, key)
+      ? content[key]
+      : Object.hasOwn(content, legacyKey)
+        ? content[legacyKey]
+        : undefined;
+    entries.push({ key, kind, value, current: replacement ?? value, label, section: sectionLabel(element, scope) });
+    return replacement;
   };
   const omit = '.hw-hero-content h1, .hw-hero-agent, .hw-brand, .hw-nav, .hw-property, .hw-gallery, .hw-detail, .hw-facts, #hw-results, .hw-neighborhood-grid, .hw-demo-bar, .haven-hero-search, a[href^="mailto:"], a[href^="tel:"]';
   const inlineNodes: { node: Node; key: string }[] = [];
@@ -248,7 +261,7 @@ export function applyEditorialContent(root: HTMLElement, content: Record<string,
     const key = 'home:hero:subtitle';
     const isHeroSubtitle = parent.matches('.hw-hero-content p');
     if (isHeroSubtitle) {
-      entries.push({ key, kind: 'text', value, label: 'Sous-titre du hero', section: 'Accueil' });
+      entries.push({ key, kind: 'text', value, current: content[key] ?? value, label: 'Sous-titre du hero', section: 'Accueil' });
       parent.dataset.havenEntryKey = key;
     }
     const replacement = isHeroSubtitle ? content[key] : declare('text', value, sectionName(parent), parent);

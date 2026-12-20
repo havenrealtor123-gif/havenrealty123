@@ -74,7 +74,19 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
   useEffect(() => {
     const receive = (event: MessageEvent) => {
       if (event.origin !== location.origin || event.source !== frame.current?.contentWindow) return;
-      if (event.data?.type === 'haven-content') setEntries(event.data.entries);
+      if (event.data?.type === 'haven-content') {
+        const incoming = (event.data.entries ?? []) as Entry[];
+        setEntries(incoming);
+        const migrated = incoming.filter(entry => entry.current !== undefined && entry.current !== entry.value);
+        if (migrated.length) setDraft(old => {
+          const content = { ...old.content };
+          let changed = false;
+          for (const entry of migrated) {
+            if (!Object.hasOwn(content, entry.key)) { content[entry.key] = entry.current!; changed = true; }
+          }
+          return changed ? { ...old, content } : old;
+        });
+      }
       if (event.data?.type === 'haven-preview-select-entry' && typeof event.data.key === 'string') {
         setSelectedEntryKey(event.data.key);
         setTab('Pages et médias');

@@ -42,6 +42,7 @@ export interface SiteConfig {
   font: string;
   heroImage: string;
   heroVideo: string;
+  sections: string[];
   seoTitle: string;
   seoDescription: string;
   navigation: NavItem[];
@@ -50,7 +51,7 @@ export interface SiteConfig {
 }
 export interface Revision { id: string; date: string; site: SiteConfig }
 export interface Studio { draft?: SiteConfig; published?: SiteConfig; history: Revision[] }
-export interface Entry { key: string; kind: 'text' | 'image' | 'video'; value: string; label: string; section?: string }
+export interface Entry { key: string; kind: 'text' | 'image' | 'video'; value: string; current?: string; label: string; section?: string }
 export interface AgentContext {
   tenant: string;
   plan: Plan;
@@ -77,7 +78,7 @@ export function createDraft(ctx: AgentContext): SiteConfig {
   return {
     model: initialModel.id, version: initialModel.versions[0], title: source('title'), tagline: source('tagline'),
     bio: source('bio'), logo: source('logo') || String(ctx.profile.logo ?? ''), accent: source('accent'), primary: source('primary'), secondary: source('secondary'), background: source('background'), foreground: source('foreground'),
-    font: source('font'), agentPhoto: source('agentPhoto'), heroImage: source('heroImage'), heroVideo: source('heroVideo'), seoTitle: source('seoTitle'), seoDescription: source('seoDescription'),
+    font: source('font'), agentPhoto: source('agentPhoto'), heroImage: source('heroImage'), heroVideo: source('heroVideo'), sections: Array.isArray(ctx.website.sections) ? ctx.website.sections.filter((value): value is string => typeof value === 'string') : [], seoTitle: source('seoTitle'), seoDescription: source('seoDescription'),
     content: {}, navigation: structuredClone(defaultNavigation), settings: {},
   };
 }
