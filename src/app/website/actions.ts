@@ -118,6 +118,7 @@ export async function saveWebsiteIdentity(formData: FormData): Promise<void> {
       showPhone: flag(formData, 'showPhone'),
       showEmail: flag(formData, 'showEmail'),
       publicPhone: text(formData, 'publicPhone').slice(0, 40),
+      publicEmail: text(formData, 'publicEmail').slice(0, 160),
     },
     ctx.config,
   );

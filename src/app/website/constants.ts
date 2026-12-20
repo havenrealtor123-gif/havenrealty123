@@ -90,6 +90,7 @@ export type WebsiteConfig = {
   showPhone: boolean;
   showEmail: boolean;
   publicPhone: string;
+  publicEmail: string;
   slug: string;
   primaryDomainId: string; // 'haven' or a domain id
   domains: Domain[];
@@ -122,6 +123,7 @@ export const DEFAULT_WEBSITE: WebsiteConfig = {
   showPhone: true,
   showEmail: true,
   publicPhone: '',
+  publicEmail: '',
   slug: '',
   primaryDomainId: 'haven',
   domains: [],
@@ -187,6 +189,7 @@ export function mergeWebsite(raw: unknown): WebsiteConfig {
     showPhone: bool(r.showPhone, DEFAULT_WEBSITE.showPhone),
     showEmail: bool(r.showEmail, DEFAULT_WEBSITE.showEmail),
     publicPhone: str(r.publicPhone, DEFAULT_WEBSITE.publicPhone),
+    publicEmail: str(r.publicEmail, DEFAULT_WEBSITE.publicEmail),
     slug: str(r.slug, DEFAULT_WEBSITE.slug),
     primaryDomainId: str(r.primaryDomainId, DEFAULT_WEBSITE.primaryDomainId),
     domains,

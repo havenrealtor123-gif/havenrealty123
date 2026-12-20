@@ -396,6 +396,10 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
                   defaultValue={config.publicPhone}
                 />
               </div>
+              <div className="form-field">
+                <label htmlFor="f-publicEmail">Email public</label>
+                <input id="f-publicEmail" name="publicEmail" type="email" maxLength={160} placeholder="contact@agence.com" defaultValue={config.publicEmail} />
+              </div>
               <div className="form-field full">
                 <label htmlFor="f-seoDescription">Description SEO (facultative)</label>
                 <textarea id="f-seoDescription" name="seoDescription" maxLength={200} rows={2} defaultValue={config.seoDescription} />
