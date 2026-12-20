@@ -36,6 +36,7 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
   const [device, setDevice] = useState<keyof typeof devices>('Bureau');
   const [view, setView] = useState<EditorialView>('home');
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [selectedEntryKey, setSelectedEntryKey] = useState('');
   const [fieldSearch, setFieldSearch] = useState('');
   const [catalogReady, setCatalogReady] = useState(false);
   const [directEdit, setDirectEdit] = useState(false);
@@ -66,11 +67,18 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
     setDirty(true);
   };
   const updateNavigation = (items: NavItem[]) => set('navigation', items);
+  const focusPreviewEntry = (key: string) => {
+    frame.current?.contentWindow?.postMessage({ type: 'haven-select-entry', key }, location.origin);
+  };
 
   useEffect(() => {
     const receive = (event: MessageEvent) => {
       if (event.origin !== location.origin || event.source !== frame.current?.contentWindow) return;
       if (event.data?.type === 'haven-content') setEntries(event.data.entries);
+      if (event.data?.type === 'haven-preview-select-entry' && typeof event.data.key === 'string') {
+        setSelectedEntryKey(event.data.key);
+        setTab('Pages et médias');
+      }
       if (event.data?.type === 'haven-inline-edit' && typeof event.data.key === 'string' && typeof event.data.value === 'string') {
         setPreviewModel(null);
         setDraft(old => ({ ...old, content: { ...old.content, [event.data.key]: event.data.value.slice(0, 2048) } }));
@@ -81,6 +89,15 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
     window.addEventListener('message', receive);
     return () => { window.removeEventListener('message', receive); sessionStorage.removeItem(previewKey(token)); };
   }, [token]);
+
+  useEffect(() => {
+    if (tab !== 'Pages et médias' || !selectedEntryKey) return;
+    const field = [...document.querySelectorAll<HTMLTextAreaElement>('[data-haven-editor-key]')]
+      .find(node => node.dataset.havenEditorKey === selectedEntryKey);
+    if (!field) return;
+    field.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    field.focus({ preventScroll: true });
+  }, [tab, selectedEntryKey, entries]);
 
   useEffect(() => {
     const node = viewport.current;
@@ -162,7 +179,7 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
         (groups[section] ??= []).push(entry);
         return groups;
       }, {})).map(([section, sectionEntries]) => <fieldset className="haven-field-wide" key={section}><legend>{section}</legend>{sectionEntries.map(entry => <label key={entry.key}>{entry.label}
-        <textarea rows={2} placeholder={entry.value} maxLength={2048} value={draft.content[entry.key] ?? ''} disabled={!canEdit} onChange={event => {
+        <textarea data-haven-editor-key={entry.key} rows={2} placeholder={entry.value} maxLength={2048} value={draft.content[entry.key] ?? ''} disabled={!canEdit} onFocus={() => focusPreviewEntry(entry.key)} onChange={event => {
           const content = { ...draft.content };
           if (event.target.value) content[entry.key] = event.target.value; else delete content[entry.key];
           set('content', content);

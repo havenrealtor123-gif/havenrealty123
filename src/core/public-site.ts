@@ -231,8 +231,12 @@ export function applyEditorialContent(root: HTMLElement, content: Record<string,
     if (!value || !parent || parent.closest(omit + ', svg, script, style') || !/[\p{L}]/u.test(value)) continue;
     const key = 'home:hero:subtitle';
     const isHeroSubtitle = parent.matches('.hw-hero-content p');
-    if (isHeroSubtitle) entries.push({ key, kind: 'text', value, label: 'Sous-titre du hero', section: 'Accueil' });
+    if (isHeroSubtitle) {
+      entries.push({ key, kind: 'text', value, label: 'Sous-titre du hero', section: 'Accueil' });
+      parent.dataset.havenEntryKey = key;
+    }
     const replacement = isHeroSubtitle ? content[key] : declare('text', value, sectionName(parent), parent);
+    if (!isHeroSubtitle) parent.dataset.havenEntryKey = entries[entries.length - 1].key;
     if (replacement !== undefined) node.textContent = node.textContent!.replace(value, () => replacement);
     if (inlineEdit && !parent.closest('a,button,summary,label')) inlineNodes.push({ node, key: isHeroSubtitle ? key : entries[entries.length - 1].key });
   }
@@ -259,8 +263,27 @@ export function applyEditorialContent(root: HTMLElement, content: Record<string,
   for (const image of root.querySelectorAll<HTMLImageElement>('img')) {
     if (image.closest(omit + ', .hw-hero, .hw-demo-photo')) continue;
     const replacement = declare('image', image.getAttribute('src') ?? '', sectionName(image), image, image.alt || 'Image éditoriale');
+    image.dataset.havenEntryKey = entries[entries.length - 1].key;
     const url = mediaURL(replacement ?? '');
     if (url) { image.hidden = false; image.src = url; }
+  }
+  if (root.dataset.havenSelectionReady !== 'true') {
+    root.addEventListener('click', event => {
+      const target = (event.target as Element | null)?.closest<HTMLElement>('[data-haven-entry-key]');
+      const key = target?.dataset.havenEntryKey;
+      if (!key) return;
+      event.preventDefault();
+      parent.postMessage({ type: 'haven-preview-select-entry', key, route }, location.origin);
+    });
+    window.addEventListener('message', event => {
+      if (event.origin !== location.origin || event.source !== window.parent || event.data?.type !== 'haven-select-entry' || typeof event.data.key !== 'string') return;
+      root.querySelectorAll('.haven-preview-selected').forEach(node => node.classList.remove('haven-preview-selected'));
+      const target = [...root.querySelectorAll<HTMLElement>('[data-haven-entry-key]')].find(node => node.dataset.havenEntryKey === event.data.key);
+      if (!target) return;
+      target.classList.add('haven-preview-selected');
+      target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+    });
+    root.dataset.havenSelectionReady = 'true';
   }
   return entries;
 }

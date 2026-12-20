@@ -22,6 +22,7 @@
 .hw-site .hw-nav details > div { top:calc(100% + 9px); left:0; min-width:220px; padding:8px; border-radius:12px; box-shadow:0 16px 35px #19212a26; gap:3px; }
 .hw-site .hw-nav details > div a { border-radius:8px; padding:10px 12px; transition:background .2s, color .2s; }
 .hw-site .hw-nav details > div a:hover { background:rgba(183,141,72,.14); color:var(--hw-gold); }
+.hw-site .haven-preview-selected { outline:3px solid #3568e8 !important; outline-offset:4px; box-shadow:0 0 0 7px #3568e83d; scroll-margin-block:120px; }
 .hw-site #app[data-haven-layout]:not([data-haven-layout="prestige"]) .hw-overlap { margin:2rem auto; }
 .hw-site [data-haven-layout="luxury"] { --hw-gold:#e5bc7b; --hw-ink:#f6ead8; --hw-muted:#c6bbab; --hw-cream:#211d19; --hw-sand:#2d2520; --hw-slate:#302621; --hw-line:#524238; --haven-background:#171412; --haven-font:Georgia; }
 .hw-site [data-haven-layout="luxury"] :is(.hw-header,.hw-nav,.hw-nav details>div,.hw-service,.hw-card,.hw-filter,.hw-newsletter) { background:#211d19; color:#f6ead8; border-color:#524238; }
