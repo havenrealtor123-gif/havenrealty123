@@ -162,7 +162,7 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
         (groups[section] ??= []).push(entry);
         return groups;
       }, {})).map(([section, sectionEntries]) => <fieldset className="haven-field-wide" key={section}><legend>{section}</legend>{sectionEntries.map(entry => <label key={entry.key}>{entry.label}
-        <textarea rows={2} placeholder="Laisser vide pour conserver le texte actuel" maxLength={2048} value={draft.content[entry.key] ?? ''} disabled={!canEdit} onChange={event => {
+        <textarea rows={2} placeholder={entry.value} maxLength={2048} value={draft.content[entry.key] ?? ''} disabled={!canEdit} onChange={event => {
           const content = { ...draft.content };
           if (event.target.value) content[entry.key] = event.target.value; else delete content[entry.key];
           set('content', content);
