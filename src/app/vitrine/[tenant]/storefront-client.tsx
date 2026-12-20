@@ -203,7 +203,6 @@ export function StorefrontOverlays({
   contact,
   visits,
   sellers,
-  bio,
   articles,
 }: {
   tenant: string;
@@ -211,7 +210,6 @@ export function StorefrontOverlays({
   contact: boolean;
   visits: boolean;
   sellers: boolean;
-  bio: string;
   articles: OverlayArticle[];
 }) {
   const [modal, setModal] = useState<{ type: 'contact' | 'article'; property?: string; post?: number } | null>(null);
@@ -260,7 +258,6 @@ export function StorefrontOverlays({
           <>
             <span className="hw-eyebrow">CONTACT</span>
             <h2>Parlons de votre projet</h2>
-            {bio ? <p>{bio}</p> : null}
             <form action={submitContact} className="hw-overlay-form">
               <input type="hidden" name="tenant" value={tenant} />
               <input type="hidden" name="property" value={modal.property ?? ''} />

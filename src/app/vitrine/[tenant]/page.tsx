@@ -1347,7 +1347,6 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
           contact={meta.contact}
           visits={meta.visits}
           sellers={meta.sellers}
-          bio={meta.bio}
           articles={ARTICLES}
         />
         {typeof sp.studio !== 'string' && publishedStudio?.content && <PublishedSiteContent content={publishedStudio.content} view={view} />}
