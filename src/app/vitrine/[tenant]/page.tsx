@@ -26,6 +26,7 @@ type SiteMeta = {
   tagline: string;
   bio: string;
   accent: string;
+  city: string;
   layout: string;
   background: string;
   foreground: string;
@@ -882,7 +883,9 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
   const { data: listData } = await supabase.rpc('haven_public_listings', { target: tenant });
   const allProps = (listData ?? []) as Property[];
   const cities = [...new Set(allProps.map((p) => p.city).filter(Boolean))];
-  const heroCity = cities[0] ?? '';
+  // The agent's own city (from their profile) is the storefront's primary area;
+  // fall back to the first listing city only when the profile has none.
+  const heroCity = meta.city?.trim() || cities[0] || '';
   const preselect = allProps.find((p) => p.id === bien)?.id ?? '';
 
   const sign = async (p: string) => {
