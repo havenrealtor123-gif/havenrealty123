@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { layouts, plans, sections, type Layout, type Plan, type Section } from '../core/catalog';
 import type { AdminContext } from '../core/demo';
+import { suggestedTemplateName, templateSlug } from '../lib/templates/import-identity';
 
 type Version = { number: number; layout: Layout; order: Section[]; minimum: Plan; status: string; date: string; usedBy: string[] };
 type Model = { id: string; name: string; description: string; versions: Version[]; usedBy: string[] };
@@ -29,7 +30,9 @@ export function CatalogPanel(_props: { context: AdminContext }) {
   const [minimum, setMinimum] = useState<Plan>('Standard');
   const [order, setOrder] = useState<Section[]>([]);
   const [message, setMessage] = useState('');
+  const [saving, setSaving] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
+  const [importName, setImportName] = useState('');
   const [importMode, setImportMode] = useState<'new' | 'version'>('new');
   const [importTarget, setImportTarget] = useState('');
   const [importing, setImporting] = useState(false);
@@ -55,8 +58,10 @@ export function CatalogPanel(_props: { context: AdminContext }) {
       await callMutate(type, payload);
       await reload();
       setMessage(ok);
+      return true;
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Action refusée.');
+      return false;
     }
   }
 
@@ -73,34 +78,43 @@ export function CatalogPanel(_props: { context: AdminContext }) {
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (saving) return;
     const model = models.find((item) => item.id === id);
-    const key = model?.id ?? name.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const key = model?.id ?? templateSlug(name);
     if (!key || (!model && models.some((item) => item.id === key))) { setMessage('Choisissez un nom de modèle unique.'); return; }
-    if (model) {
-      await act('template.version', { template_id: model.id, layout, minimum, order }, 'Nouvelle version créée.');
-    } else {
-      await act('template.create', { id: key, name: name.trim(), description: description.trim(), layout, minimum, order }, 'Modèle créé.');
-      setName(''); setDescription('');
+    setSaving(true);
+    try {
+      const saved = model
+        ? await act('template.version', { template_id: model.id, layout, minimum, order }, 'Nouvelle version créée.')
+        : await act('template.create', { id: key, name: name.trim(), description: description.trim(), layout, minimum, order }, 'Modèle créé.');
+      if (saved) {
+        if (!model) { setName(''); setDescription(''); }
+        setOrder([]);
+      }
+    } finally {
+      setSaving(false);
     }
-    setOrder([]);
   }
 
   async function importTemplate(event: React.FormEvent) {
     event.preventDefault();
-    if (!importFile) return;
+    if (!importFile || importing) return;
+    const formElement = event.currentTarget as HTMLFormElement;
     setImporting(true);
     try {
       const form = new FormData();
       form.set('file', importFile);
       form.set('mode', importMode);
       form.set('target', importTarget);
+      if (importMode === 'new') form.set('name', importName.trim());
       const response = await fetch('/api/admin/templates/package', { method: 'POST', body: form });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Import impossible.');
       await reload();
       setMessage(result.message);
       setImportFile(null);
-      (event.target as HTMLFormElement).reset();
+      setImportName('');
+      formElement.reset();
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Import impossible.'); }
     finally { setImporting(false); }
   }
@@ -123,15 +137,20 @@ export function CatalogPanel(_props: { context: AdminContext }) {
       <label>Sections prioritaires, dans l’ordre choisi<select value="" onChange={event => { if (event.target.value) setOrder([...order, event.target.value as Section]); }}>
         <option value="">Ajouter une section</option>{sections.filter(item => !order.includes(item)).map(item => <option key={item}>{item}</option>)}</select></label>
       <div className="haven-actions">{order.map(item => <button key={item} type="button" className="btn" onClick={() => setOrder(order.filter(section => section !== item))}>{item} ×</button>)}</div>
-      <button className="btn primary">Créer le brouillon</button>
+      <button className="btn primary" disabled={saving}>{saving ? 'Création en cours…' : 'Créer le brouillon'}</button>
     </form>
     <form className="card pad" onSubmit={importTemplate} style={{ margin: '20px 0' }}>
       <h2>Importer un modèle HAVEN</h2>
       <p className="small muted">Téléchargez le ZIP complet, décompressez-le et lancez-le avec un serveur local. Modifiez haven-template.json, pages.json, assets/website/custom.css ou les médias, puis recompressez le contenu du dossier. L’import crée un brouillon à vérifier avant publication.</p>
       <div className="haven-fields">
-        <label>Archive ZIP HAVEN<input type="file" accept=".zip,application/zip,.html,text/html" required onChange={event => setImportFile(event.target.files?.[0] ?? null)} /></label>
-        <label>Action<select value={importMode} onChange={event => setImportMode(event.target.value as 'new' | 'version')}><option value="new">Ajouter un nouveau modèle</option><option value="version">Nouvelle version d’un modèle existant</option></select></label>
-        {importMode === 'version' && <label>Modèle à faire évoluer<select required value={importTarget} onChange={event => setImportTarget(event.target.value)}><option value="">Choisir un modèle</option>{models.map(model => <option value={model.id} key={model.id}>{model.name}</option>)}</select></label>}
+        <label>Archive ZIP HAVEN<input type="file" accept=".zip,application/zip,.html,text/html" required disabled={importing} onChange={event => {
+          const file = event.target.files?.[0] ?? null;
+          setImportFile(file);
+          setImportName(file ? suggestedTemplateName(file.name) : '');
+        }} /></label>
+        <label>Action<select disabled={importing} value={importMode} onChange={event => setImportMode(event.target.value as 'new' | 'version')}><option value="new">Ajouter un nouveau modèle</option><option value="version">Nouvelle version d’un modèle existant</option></select></label>
+        {importMode === 'new' && <label>Nom du nouveau modèle<input maxLength={60} disabled={importing} value={importName} placeholder="Nom indiqué dans l’archive" onChange={event => setImportName(event.target.value)} aria-describedby="template-import-name-help" /><span id="template-import-name-help" className="small muted">Vous pouvez modifier le nom proposé. Un identifiant disponible sera créé automatiquement, sans remplacer les modèles existants.</span></label>}
+        {importMode === 'version' && <label>Modèle à faire évoluer<select required disabled={importing} value={importTarget} onChange={event => setImportTarget(event.target.value)}><option value="">Choisir un modèle</option>{models.map(model => <option value={model.id} key={model.id}>{model.name}</option>)}</select></label>}
       </div>
       <button className="btn primary" disabled={importing || !importFile}>{importing ? 'Import en cours…' : 'Importer le modèle'}</button>
     </form>

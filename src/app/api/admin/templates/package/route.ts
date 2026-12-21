@@ -1,7 +1,8 @@
 import { createAdminClient } from '../../../../../lib/supabase/admin';
 import { AdminError, assertRole, errorResponse, isSuper, requireAdmin } from '../../../../../lib/admin/authz';
 import { defaultDesign, exportHtml, importHtml, validatePackage } from '../../../../../lib/templates/package';
-import { buildTemplateArchive, readTemplateArchive } from '../../../../../lib/templates/archive';
+import { buildTemplateArchive, readTemplateArchive, renameTemplateArchive } from '../../../../../lib/templates/archive';
+import { templateSlug, importCandidate } from '../../../../../lib/templates/import-identity';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,6 +42,8 @@ export async function POST(request: Request) {
     const file = form.get('file');
     const mode = form.get('mode');
     const target = String(form.get('target') ?? '');
+    const newName = String(form.get('name') ?? '').trim();
+    if (newName.length > 60) throw new AdminError(400, 'Le nom du modèle ne doit pas dépasser 60 caractères.');
     if (!(file instanceof File) || file.size < 1 || file.size > 20_000_000 || !/\.(zip|html)$/i.test(file.name)) throw new AdminError(400, 'Choisissez un ZIP HAVEN de moins de 20 Mo.');
     if (mode !== 'new' && mode !== 'version') throw new AdminError(400, 'Mode d’import invalide.');
     let pkg;
@@ -52,19 +55,30 @@ export async function POST(request: Request) {
       } else pkg = importHtml(await file.text());
     } catch (error) { throw new AdminError(400, error instanceof Error ? error.message : 'Fichier invalide.'); }
     const db = createAdminClient();
-    const id = mode === 'new' ? pkg.id : target;
-    if (!id) throw new AdminError(400, 'Sélectionnez le modèle à remplacer.');
+    let id = mode === 'new' ? (newName ? templateSlug(newName) : pkg.id) : target;
+    if (!id) throw new AdminError(400, mode === 'new' ? 'Le nom du modèle doit contenir au moins une lettre ou un chiffre.' : 'Sélectionnez le modèle à faire évoluer.');
     if (mode === 'new') {
-      const { data: existing } = await db.from('templates').select('id').eq('id', id).maybeSingle();
-      if (existing) throw new AdminError(409, 'Cet identifiant existe déjà. Choisissez un autre identifiant dans le fichier ou importez une nouvelle version.');
-      const { error } = await db.from('templates').insert({ id, name: pkg.name, description: pkg.description });
-      if (error) throw new AdminError(400, error.message);
+      const base = id;
+      // Reserve the identity with INSERT: concurrent imports cannot overwrite a model.
+      for (let attempt = 1; attempt <= 100; attempt++) {
+        id = importCandidate(base, attempt);
+        const { error } = await db.from('templates').insert({ id, name: newName || pkg.name, description: pkg.description });
+        if (!error) break;
+        if (error.code !== '23505') throw new AdminError(400, error.message);
+        if (attempt === 100) throw new AdminError(409, 'Choisissez un autre nom pour ce nouveau modèle.');
+      }
+      pkg = { ...pkg, id, name: newName || pkg.name };
     } else {
-      const { data: existing } = await db.from('templates').select('id').eq('id', id).maybeSingle();
+      const { data: existing, error } = await db.from('templates').select('id,name,description').eq('id', id).maybeSingle();
+      if (error) throw new AdminError(400, error.message);
       if (!existing) throw new AdminError(404, 'Modèle cible introuvable.');
+      pkg = { ...pkg, id, name: existing.name, description: existing.description };
     }
     const { data: latest, error: latestError } = await db.from('template_versions').select('version').eq('template_id', id).order('version', { ascending: false }).limit(1).maybeSingle();
-    if (latestError) throw latestError;
+    if (latestError) {
+      if (mode === 'new') await db.from('templates').delete().eq('id', id);
+      throw latestError;
+    }
     const version = (latest?.version ?? 0) + 1;
     const { error: insertError } = await db.from('template_versions').insert({ template_id: id, version, renderer: pkg.renderer, minimum_plan: pkg.minimumPlan, section_order: pkg.sectionOrder, design: pkg.design, status: 'draft' });
     if (insertError) {
@@ -74,7 +88,8 @@ export async function POST(request: Request) {
     if (archive) {
       try {
         const archivePath = `${id}/v${version}/source.zip`;
-        const upload = await db.storage.from('haven-template-packages').upload(archivePath, archive.normalized, { contentType: 'application/zip', upsert: false });
+        const normalized = await renameTemplateArchive(archive.normalized, pkg);
+        const upload = await db.storage.from('haven-template-packages').upload(archivePath, normalized, { contentType: 'application/zip', upsert: false });
         if (upload.error) throw upload.error;
         const assetUrls: Record<string, string> = {};
         for (const [name, data] of Object.entries(archive.assets)) {
@@ -99,6 +114,6 @@ export async function POST(request: Request) {
       }
     }
     await db.from('audit_events').insert({ actor: caller.userId, action: 'template.import', target: `${id} v${version}` });
-    return Response.json({ id, version, message: `Modèle importé comme brouillon v${version}. Publiez-le après vérification.` });
+    return Response.json({ id, version, message: `« ${pkg.name} » (${id}) importé comme brouillon v${version}. Publiez-le après vérification.` });
   } catch (error) { return errorResponse(error); }
 }

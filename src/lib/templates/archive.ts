@@ -13,6 +13,13 @@ const sourceFiles = [
 const pageNames = ['home', 'properties', 'detail', 'about', 'services', 'contact', 'blog'];
 const defaultPages = Object.fromEntries(pageNames.map(name => [name, { title: '', intro: '' }]));
 
+/** Keep downloaded archives consistent with the identity assigned during import. */
+export async function renameTemplateArchive(buffer: Buffer, pkg: TemplatePackage) {
+  const zip = await JSZip.loadAsync(buffer);
+  zip.file('haven-template.json', JSON.stringify(pkg, null, 2));
+  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+}
+
 export async function buildTemplateArchive(pkg: TemplatePackage): Promise<Buffer> {
   const zip = new JSZip();
   for (const name of sourceFiles) zip.file(name, await readFile(path.join(process.cwd(), 'public', name)));
