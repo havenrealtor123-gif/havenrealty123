@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { createAdminClient } from '../../../lib/supabase/admin';
 import {
   areaName, featuredListings, groupAreas, listingFacts, listingPrice, listingTitle, phoneLink, placeLabel,
@@ -74,6 +74,11 @@ function Action({ icon, label, href, end = 'next', main = false, open, property,
   );
 }
 
+/** Models whose first screen already holds every contact action. */
+const gathered = (t: Tools) => t.page.layout === 'riviera' || t.page.layout === 'mosaique';
+/** Name size, in % of its column, so that the longest word always fits. */
+const fit = (name: string) => ({ '--fit': Math.min(16, 175 / Math.max(...name.split(/\s+/).map((word) => word.length), 1), 420 / Math.max(name.length, 1)).toFixed(1) }) as CSSProperties;
+
 const Visit = ({ t, main, property }: { t: Tools; main?: boolean; property?: string }) => t.page.visits ? (
   <Action icon="calendar" label={tr('Programmer une visite')} main={main} open="visite" property={property}
     href={t.link({ view: 'contact', form: 'visite', ...(property ? { bien: property } : {}) })} />
@@ -117,7 +122,7 @@ function Social({ t }: { t: Tools }) {
 function Identity({ t }: { t: Tools }) {
   const { content, layout } = t.page;
   const who = (
-    <div className="mp-who">
+    <div className="mp-who" style={gathered(t) ? fit(content.name) : undefined}>
       <h1>{content.name}</h1>
       {content.intro ? <p className="mp-lines">{content.intro}</p> : null}
     </div>
@@ -137,6 +142,24 @@ function Identity({ t }: { t: Tools }) {
       <div className="mp-side"><Social t={t} />{all}<div className="mp-stack mp-wide"><Visit t={t} /></div></div>
     </header>
   );
+  if (layout === 'riviera') return (
+    <header className="mp-id">
+      <div className="mp-inner">
+        <div className="mp-portrait"><Portrait photo={t.photo} name={content.name} /></div>
+        {who}<Social t={t} />
+        <div className="mp-stack">{all}<Visit t={t} /></div>
+        <div className="mp-stack mp-wide"><Contacts t={t} /><Vcard t={t} /></div>
+      </div>
+    </header>
+  );
+  if (layout === 'mosaique') return (
+    <header className="mp-id">
+      <div className="mp-hello">{who}<Social t={t} /></div>
+      <div className="mp-portrait"><Portrait photo={t.photo} name={content.name} /></div>
+      {all}
+      <div className="mp-tiles"><span className="mp-geo" aria-hidden="true" /><Visit t={t} /><Contacts t={t} /><Vcard t={t} /></div>
+    </header>
+  );
   return (
     <header className="mp-id">
       <div className="mp-cover"><Img src={t.cover} /></div>
@@ -147,9 +170,9 @@ function Identity({ t }: { t: Tools }) {
   );
 }
 
-function Listing({ t, p, lead = false }: { t: Tools; p: MicropageListing; lead?: boolean }) {
+function Listing({ t, p, lead = false, style }: { t: Tools; p: MicropageListing; lead?: boolean; style?: CSSProperties }) {
   return (
-    <a className={lead ? 'mp-card is-lead' : 'mp-card'} href={t.link({ view: 'detail', id: p.id })}>
+    <a className={lead ? 'mp-card is-lead' : 'mp-card'} style={style} href={t.link({ view: 'detail', id: p.id })}>
       <span className="mp-pic"><Img src={t.thumbs.get(p.id)} /><span className="mp-tag">{p.transaction === 'Location' ? tr('À louer') : tr('À vendre')}</span></span>
       <span className="mp-info">
         <h3>{listingTitle(p, siteLang())}</h3>
@@ -162,6 +185,10 @@ function Listing({ t, p, lead = false }: { t: Tools; p: MicropageListing; lead?:
   );
 }
 
+// Featured listings always fill their rows: columns for Riviera, twelfths for Mosaïque.
+const COLUMNS = [0, 2, 2, 3, 4, 3, 3, 4, 4];
+const SPANS = [[], [12], [7, 5], [6, 3, 3], [7, 5, 5, 7], [6, 3, 3, 7, 5], [6, 3, 3, 3, 3, 6], [6, 3, 3, 7, 5, 5, 7], [7, 5, 5, 7, 6, 3, 3, 12]];
+
 function Featured({ t, items }: { t: Tools; items: MicropageListing[] }) {
   if (t.page.layout === 'immersion') return (
     <div className="mp-reel" tabIndex={0} role="group" aria-label={tr('Biens à la une')}>{items.map((p) => <Listing key={p.id} t={t} p={p} />)}</div>
@@ -172,6 +199,8 @@ function Featured({ t, items }: { t: Tools; items: MicropageListing[] }) {
       <div className="mp-rows">{items.slice(1).map((p) => <Listing key={p.id} t={t} p={p} />)}</div>
     </div>
   );
+  if (t.page.layout === 'riviera') return <div className="mp-list" style={{ '--cols': COLUMNS[items.length] } as CSSProperties}>{items.map((p) => <Listing key={p.id} t={t} p={p} />)}</div>;
+  if (t.page.layout === 'mosaique') return <div className="mp-list">{items.map((p, i) => <Listing key={p.id} t={t} p={p} style={{ '--span': SPANS[items.length]?.[i] } as CSSProperties} />)}</div>;
   return <div className="mp-list">{items.map((p) => <Listing key={p.id} t={t} p={p} lead={t.page.layout === 'carnet'} />)}</div>;
 }
 
@@ -199,10 +228,10 @@ function Home({ t, areas, featured }: { t: Tools; areas: (Area & { url?: string 
             </div>
           </section>
         ) : null}
-        {t.page.visits ? <div className="mp-narrow"><Visit t={t} main /></div> : null}
-        <div className={hasFigure && quotes.length ? 'mp-pair' : 'mp-pair is-single'}>
+        {t.page.visits && !gathered(t) ? <div className="mp-narrow"><Visit t={t} main /></div> : null}
+        {gathered(t) && !hasFigure && !quotes.length ? null : <div className={hasFigure && quotes.length ? 'mp-pair' : 'mp-pair is-single'}>
           {hasFigure ? <div className="mp-figure"><strong>{content.figure.value}</strong><span className="mp-soft">{content.figure.label}</span></div> : null}
-          <div className="mp-stack mp-narrow"><Contacts t={t} /></div>
+          {gathered(t) ? null : <div className="mp-stack mp-narrow"><Contacts t={t} /></div>}
           {quotes.length ? (
             <div className="mp-quotes">
               {quotes.map((quote, index) => (
@@ -214,8 +243,10 @@ function Home({ t, areas, featured }: { t: Tools; areas: (Area & { url?: string 
               ))}
             </div>
           ) : null}
-        </div>
-        {layout === 'essentiel' ? null : <div className="mp-stack mp-duo mp-wide"><Contacts t={t} /><Vcard t={t} /></div>}
+          {layout === 'mosaique' ? <span className="mp-geo is-square" aria-hidden="true" /> : null}
+        </div>}
+        {layout === 'riviera' ? <div className="mp-stack mp-narrow"><Contacts t={t} call={false} /></div> : null}
+        {layout === 'essentiel' || gathered(t) ? null : <div className="mp-stack mp-duo mp-wide"><Contacts t={t} /><Vcard t={t} /></div>}
         <div className="mp-narrow"><Vcard t={t} /></div>
         <p className="mp-foot">{tr('Créé avec Haven')}</p>
       </main>

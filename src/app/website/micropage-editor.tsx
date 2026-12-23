@@ -143,7 +143,7 @@ export function MicropageEditor({ tenant, canEdit, online, publishedAt, initial,
               <Field id="mpe-name" label="Nom affiché"><input id="mpe-name" maxLength={90} value={content.name} onChange={(e) => set({ name: e.target.value })} /></Field>
               <Field id="mpe-intro" label="Introduction" hint={`${content.intro.length} / 400`}><textarea id="mpe-intro" rows={4} maxLength={400} value={content.intro} onChange={(e) => set({ intro: e.target.value })} /></Field>
               <div className="form-field"><span>Photo</span>{picker('Photo', content.photo, '', (photo) => set({ photo }))}</div>
-              <div className="form-field"><span>Bannière</span>{picker('Bannière', content.cover, '', (cover) => set({ cover }))}</div>
+              <div className="form-field"><span>Bannière</span>{picker('Bannière', content.cover, '', (cover) => set({ cover }))}{model.layout === 'riviera' || model.layout === 'mosaique' ? <small className="muted">Ce modèle remplace la bannière par ses propres motifs.</small> : null}</div>
             </div>
           </Card>
 
