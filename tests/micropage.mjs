@@ -1,0 +1,295 @@
+// End-to-end check of the micropages in a real browser, against a local fake
+// Supabase running the real migrations. Never touches the production project.
+//   1. build with the fake settings:  node tests/micropage.mjs build
+//   2. run the checks:                node tests/micropage.mjs
+//   3. rebuild normally afterwards:   npm run build
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { chromium } from '@playwright/test';
+import sharp from 'sharp';
+import { PUBLIC_KEY, SECRET_KEY, startFakeSupabase } from './fake-supabase.mjs';
+
+const API = 'http://127.0.0.1:39880', BASE = 'http://127.0.0.1:39874';
+const env = { ...process.env, NEXT_PUBLIC_SUPABASE_URL: API, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: PUBLIC_KEY, SUPABASE_SECRET_KEY: SECRET_KEY, NEXT_PUBLIC_MAP_STYLE_URL: `${API}/style.json`, GEOCODER_URL: `${API}/search`, ANTHROPIC_API_KEY: '' };
+const next = 'node_modules/next/dist/bin/next';
+if (process.argv[2] === 'build') process.exit(spawnSync(process.execPath, [next, 'build'], { env, stdio: 'inherit' }).status ?? 1);
+
+const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222';
+const ownerA = '33333333-3333-4333-8333-333333333333', ownerB = '44444444-4444-4444-8444-444444444444';
+const SECRET = { address: '99 impasse Confidentielle', lat: 9.654321, lng: -13.543219 };
+const out = 'test-results/micropage'; fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
+
+const api = await startFakeSupabase(39880);
+const rows = async (sql, params) => (await api.db.query(sql, params)).rows;
+await api.addUser(ownerA, 'awa@example.com', 'Motdepasse1!');
+await api.addUser(ownerB, 'bilal@example.com', 'Motdepasse1!');
+const site = (title, more) => JSON.stringify({ title, bio: `Bonjour, je suis ${title}.`, publicPhone: '+224 620 00 00 01', publicEmail: 'contact@example.com', ...more });
+await api.db.query('insert into tenants(id,name,website) values ($1,$2,$3),($4,$5,$6)', [A, 'Agence Awa', site('Awa Camara'), B, 'Agence Bilal', site('Bilal Sow', { publicPhone: '+224 620 00 00 02' })]);
+await api.db.query("insert into tenant_members values ($1,$2,'owner'),($3,$4,'owner')", [A, ownerA, B, ownerB]);
+await api.db.query("insert into sites(tenant_id,slug,enabled) values ($1,'awa',true),($2,'bilal',true)", [A, B]);
+await api.db.query("insert into agent_profiles(user_id,currency,country) values ($1,'GNF','GN'),($2,'XOF','SN') on conflict (user_id) do update set currency=excluded.currency, country=excluded.country", [ownerA, ownerB]).catch(async (e) => { console.log('agent_profiles:', e.message); });
+const add = (t, id, p) => { const all = { tenant_id: t, id, address: `${id} rue publique`, city: 'Conakry', type: 'Maison', transaction: 'Vente', status: 'Actif', price: 1000, published: true, ...p }; const k = Object.keys(all); return api.db.query(`insert into properties(${k}) values (${k.map((_, i) => `$${i + 1}`)})`, Object.values(all)); };
+await add(A, 'maison', { title: 'Maison familiale', neighborhood: 'Kipé', price: 2500000000, surface: 240, bedrooms: 4, rooms: 6, baths: 2, description: 'Grande maison avec cour.', latitude: 9.6, longitude: -13.65, created_at: '2026-12-01' });
+await add(A, 'villa', { address: SECRET.address, title: 'Villa au calme', neighborhood: 'Nongo', type: 'Villa', price: 4100000000, bedrooms: 5, location_mode: 'area', latitude: SECRET.lat, longitude: SECRET.lng, area_latitude: 9.63, area_longitude: -13.6, created_at: '2026-12-05' });
+await add(A, 'terrain', { city: 'Kindia', type: 'Terrain', price: 300000000, surface: 800, created_at: '2026-12-03' });
+await add(A, 'appart', { title: 'Appartement meublé', neighborhood: 'Kipé', type: 'Appartement', transaction: 'Location', price: 9000000, created_at: '2026-12-02' });
+await add(A, 'vendu', { title: 'Bien vendu', neighborhood: 'Dixinn', status: 'Vendu', published: false });
+await add(A, 'brouillon', { title: 'Bien brouillon', neighborhood: 'Taouyah', status: 'Brouillon', published: false });
+await add(B, 'studio', { title: 'Studio de Bilal', city: 'Dakar', neighborhood: 'Almadies', price: 45000000 });
+const gps = (color) => sharp({ create: { width: 1400, height: 900, channels: 3, background: color } }).jpeg().withExif({ IFD0: { Make: 'Phone' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '9/1 39/1 15/1', GPSLongitudeRef: 'W', GPSLongitude: '13/1 32/1 35/1' } }).toBuffer();
+const put = async (id, color) => api.files.set(`haven-media/${A}/properties/${id}/1.jpg`, { bytes: await gps(color), mime: 'image/jpeg', id, created: '2026-12-01' });
+await put('maison', '#c98d5b'); await put('villa', '#5b8dc9'); await put('terrain', '#7fae6a');
+
+const server = spawn(process.execPath, [next, 'start', '--hostname', '127.0.0.1', '--port', '39874'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+let log = ''; server.stdout.on('data', (d) => { log += d; }); server.stderr.on('data', (d) => { log += d; });
+let browser, failed = 0, passed = 0;
+const step = async (name, work) => { try { await work(); passed++; console.log(`PASS: ${name}`); } catch (error) { failed++; console.log(`FAIL: ${name}\n   ${String(error.message).split('\n').slice(0, 6).join('\n   ')}`); } };
+try {
+  for (let i = 0; i < 60; i++) { try { await fetch(`${BASE}/login.html`); break; } catch { await new Promise((r) => setTimeout(r, 500)); } }
+  browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const problems = [];
+  const session = async (options = {}) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'fr-FR', reducedMotion: 'reduce', ...options });
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    const page = await context.newPage();
+    page.setDefaultTimeout(10000);
+    page.on('pageerror', (e) => problems.push(`${page.url()}: ${e.message}`));
+    page.on('console', (m) => { if (m.type() === 'error' && !/ERR_FAILED|status of 404/.test(m.text())) problems.push(`${page.url()}: ${m.text()}`); });
+    return page;
+  };
+  const login = async (page, email) => {
+    await page.goto(`${BASE}/auth/login`);
+    await page.locator('input[name=email]').fill(email); await page.locator('input[name=password]').fill('Motdepasse1!');
+    await page.locator('button[type=submit]').click(); await page.waitForURL((u) => !u.pathname.startsWith('/auth'));
+  };
+  const visitor = await session();
+  const agentA = await session(), agentB = await session();
+  await login(agentA, 'awa@example.com'); await login(agentB, 'bilal@example.com');
+  const home = `${BASE}/vitrine/${A}`, modeles = `${BASE}/website?tab=modeles&type=micropage`;
+  const text = async (page, url) => { await page.goto(url); return page.locator('body').innerText(); };
+  const save = async (page) => { await page.getByRole('button', { name: 'Enregistrer le brouillon' }).click(); await page.getByText('Brouillon enregistré. Rien').waitFor(); };
+
+  await step('1. site complet en ligne par défaut, sans micropage ni feuille de style ajoutée', async () => {
+    await visitor.goto(home);
+    assert.equal(await visitor.locator('.mp').count(), 0);
+    assert.equal(await visitor.locator('link[href*="micropage.css"]').count(), 0);
+  });
+  await step('modèles non publiés: rien n’apparaît dans le CRM', async () => { assert.match(await text(agentA, modeles), /Aucun modèle de micropage/); });
+  await api.db.exec("update template_versions set status='published' where template_id like 'micropage-%'");
+
+  await step('2. trois modèles proposés dans l’onglet Micropage, cinq dans Site web complet', async () => {
+    await agentA.goto(modeles);
+    assert.equal(await agentA.locator('.mpe-model.is-choice').count(), 3);
+    await agentA.screenshot({ path: `${out}/crm-micropage.png`, fullPage: true });
+    await agentA.getByRole('link', { name: /Site web complet/ }).click();
+    await agentA.waitForURL(/type=website/);
+    assert.equal(await agentA.locator('.mpe-model').count(), 5);
+    await agentA.screenshot({ path: `${out}/crm-site-complet.png`, fullPage: true });
+  });
+  await step('3a. personnaliser et enregistrer un brouillon ne change rien en ligne', async () => {
+    await agentA.goto(modeles);
+    await agentA.getByLabel('Nom affiché').fill('Awa Camara Immobilier');
+    await agentA.getByLabel('Introduction').fill('Votre agente à Conakry.');
+    await agentA.getByLabel('Instagram').fill('@awa.immo');
+    await agentA.getByLabel('Chiffre', { exact: true }).fill('120+');
+    await agentA.getByLabel('Légende').fill('familles accompagnées');
+    await agentA.getByRole('button', { name: 'Ajouter' }).click();
+    await agentA.getByLabel('Avis 1').fill('Un accompagnement sérieux.');
+    await agentA.getByLabel('Nom', { exact: true }).fill('Mariama');
+    await agentA.getByLabel('Note').selectOption('5');
+    await agentA.getByLabel('Photo', { exact: true }).setInputFiles({ name: 'p.jpg', mimeType: 'image/jpeg', buffer: await gps('#884422') });
+    await agentA.locator('.mpe-media img').first().waitFor();
+    await save(agentA);
+    await visitor.goto(home); assert.equal(await visitor.locator('.mp').count(), 0);
+  });
+  await step('lien de réseau social invalide refusé avec un message', async () => {
+    await agentA.getByLabel('Facebook').fill('https://evil.example/x');
+    await agentA.getByRole('button', { name: 'Enregistrer le brouillon' }).click();
+    await agentA.getByText('Le lien Facebook n’est pas valide.').waitFor();
+    await agentA.getByLabel('Facebook').fill('');
+  });
+  await step('photo téléversée: position GPS retirée', async () => {
+    const [key] = [...api.files.keys()].filter((k) => k.includes(`${A}/micropage/`));
+    assert.ok(key); assert.equal((await sharp(api.files.get(key).bytes).metadata()).exif, undefined);
+  });
+  await step('3b. aperçu réservé au membre de l’espace', async () => {
+    assert.match(await text(agentA, `${home}?apercu=micropage`), /Awa Camara Immobilier/);
+    await visitor.goto(`${home}?apercu=micropage`); assert.equal(await visitor.locator('.mp').count(), 0);
+    await agentB.goto(`${home}?apercu=micropage`); assert.equal(await agentB.locator('.mp').count(), 0);
+  });
+  await step('aperçu: le formulaire n’envoie rien', async () => {
+    await agentA.goto(`${home}?apercu=micropage`);
+    await agentA.locator('[data-mp-open=contact]:visible').first().click();
+    const d = agentA.getByRole('dialog');
+    await d.getByLabel('Votre projet').selectOption('Acheter'); await d.getByLabel('Nom').fill('T'); await d.getByLabel('E-mail').fill('t@example.com'); await d.getByLabel('Téléphone').fill('620000000'); await d.getByLabel('Message').fill('x'); await d.getByRole('checkbox').check();
+    await d.getByRole('button', { name: 'Envoyer ma demande' }).click(); await d.getByText('Ceci est un aperçu').waitFor();
+    assert.equal((await rows('select 1 from leads')).length, 0);
+  });
+  await step('3c/4. publier remplace le site complet en ligne, sans le supprimer', async () => {
+    const [before] = await rows('select website from tenants where id=$1', [A]);
+    await agentA.goto(modeles);
+    await agentA.getByRole('button', { name: 'Publier la micropage' }).click(); await agentA.getByRole('button', { name: 'Confirmer' }).click();
+    await agentA.getByText('Votre micropage est en ligne.').waitFor();
+    await visitor.goto(home); await visitor.locator('.mp[data-model=essentiel]').waitFor();
+    assert.deepEqual((await rows('select website from tenants where id=$1', [A]))[0], before);
+  });
+  await step('ordre des sections du mobile conforme', async () => {
+    await visitor.setViewportSize({ width: 390, height: 844 }); await visitor.goto(home);
+    const order = ['Awa Camara Immobilier', 'Voir tous les biens disponibles', 'Biens à la une', 'Explorez les secteurs couverts par votre agent immobilier', 'Programmer une visite', '120+', 'Me contacter', 'Appeler', 'WhatsApp', 'Un accompagnement sérieux.', 'Enregistrer mon contact'];
+    const body = await visitor.locator('.mp').innerText(); let from = -1;
+    for (const item of order) { const at = body.indexOf(item, from + 1); assert.ok(at > from, `« ${item} » absent ou mal placé`); from = at; }
+    await visitor.setViewportSize({ width: 1440, height: 900 });
+  });
+  await step('8. liste complète, plus récents d’abord, brouillon et vendu absents', async () => {
+    await visitor.goto(home); await visitor.getByRole('link', { name: 'Voir tous les biens disponibles' }).first().click(); await visitor.waitForURL(/view=properties/);
+    assert.deepEqual(await visitor.locator('.mp-card h3').allInnerTexts(), ['Villa au calme', 'Terrain, Kindia', 'Appartement meublé', 'Maison familiale']);
+    await visitor.screenshot({ path: `${out}/liste.png`, fullPage: true });
+  });
+  await step('9. secteurs: nombre de biens, clic, secteurs vides masqués', async () => {
+    await visitor.goto(home);
+    const areas = await visitor.locator('.mp-area').allInnerTexts();
+    assert.equal(areas.length, 3); assert.ok(areas.some((x) => /Kipé\s*2 biens/.test(x)), areas.join('|')); assert.ok(!areas.join().match(/Dixinn|Taouyah/));
+    await visitor.locator('.mp-area', { hasText: 'Kipé' }).click(); await visitor.waitForURL(/secteur=/);
+    assert.deepEqual(await visitor.locator('.mp-card h3').allInnerTexts(), ['Appartement meublé', 'Maison familiale']);
+  });
+  await step('8/10. fiche en adresse exacte: adresse, prix, carte', async () => {
+    await visitor.goto(`${home}?view=detail&id=maison`);
+    const body = await visitor.locator('body').innerText();
+    assert.match(body, /maison rue publique/); assert.match(body, /2.500.000.000/); assert.match(body, /Pièces\s*6/i);
+    await visitor.locator('.maplibregl-canvas').waitFor(); await visitor.locator('.maplibregl-marker').waitFor();
+    await visitor.screenshot({ path: `${out}/fiche.png`, fullPage: true });
+  });
+  await step('10. mode secteur: adresse et position exactes absentes de tout ce que reçoit le navigateur (micropage)', async () => {
+    const leak = async (page) => { for (const q of ['', '?view=properties', '?view=detail&id=villa', '?view=contact&bien=villa', '?view=properties&secteur=conakry.nongo']) { const res = await page.request.get(home + q); const html = await res.text(); for (const s of [SECRET.address, '9.6543', '13.5432', 'Confidentielle']) assert.ok(!html.includes(s), `${s} dans ${q || 'accueil'}`); } };
+    await leak(visitor);
+    await visitor.goto(`${home}?view=detail&id=villa`); await visitor.locator('.maplibregl-canvas').waitFor();
+    assert.equal(await visitor.locator('.maplibregl-marker').count(), 0);
+    const direct = await (await fetch(`${API}/rest/v1/rpc/haven_public_micropage_listings`, { method: 'POST', headers: { apikey: PUBLIC_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ target: A }) })).text();
+    assert.ok(direct.includes('Villa au calme') && !direct.includes('Confidentielle') && !direct.includes('9.6543'));
+  });
+  await step('10. bien sans position: pas de carte, pas d’erreur', async () => { await visitor.goto(`${home}?view=detail&id=terrain`); assert.equal(await visitor.locator('.mp-map').count(), 0); });
+  await step('bien indisponible ou d’un autre agent: message clair', async () => { for (const id of ['vendu', 'brouillon', 'studio', 'inconnu']) assert.match(await text(visitor, `${home}?view=detail&id=${id}`), /n’est plus disponible/); });
+  await step('accès direct aux données fermé aux visiteurs', async () => {
+    const call = (path, body) => fetch(`${API}/rest/v1/${path}`, { method: body ? 'POST' : 'GET', headers: { apikey: PUBLIC_KEY, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+    for (const t of ['micropages?select=*', 'public_form_hits?select=*', 'leads?select=*']) { const r = await call(t); const d = await r.json(); assert.ok(r.status >= 400 || d.length === 0, `${t} ${JSON.stringify(d)}`); }
+    assert.ok((await call('rpc/haven_public_request', { target: A, visitor: 'x', contact_name: 'x', contact_email: 'x@example.com', message: 'x' })).status >= 400);
+    assert.ok((await call('rpc/haven_save_micropage', { target: A, content: {} })).status >= 400);
+  });
+
+  const fill = async (d, email) => { await d.getByLabel('Nom').fill('Fatou Bah'); await d.getByLabel('E-mail').fill(email); await d.getByLabel('Téléphone').fill('+224 621 11 22 33'); await d.getByLabel('Message').fill('Je suis intéressée.'); await d.getByRole('checkbox').check(); };
+  await step('11a. visite depuis une fiche: bien présélectionné, lead chez le bon agent', async () => {
+    await visitor.goto(`${home}?view=detail&id=maison`); await visitor.getByRole('link', { name: 'Programmer une visite' }).first().click();
+    const d = visitor.getByRole('dialog'); assert.equal(await d.getByLabel('Bien concerné').inputValue(), 'maison');
+    await visitor.screenshot({ path: `${out}/formulaire-visite.png` });
+    await d.getByRole('button', { name: 'Envoyer ma demande' }).click(); assert.equal((await rows('select 1 from inquiries')).length, 0); // champs requis
+    await fill(d, 'Fatou@Example.com');
+    await d.getByLabel('Date souhaitée').fill('2027-03-15'); await d.getByLabel('Heure souhaitée').fill('10:30'); await visitor.waitForTimeout(1600);
+    await d.getByRole('button', { name: 'Envoyer ma demande' }).click(); await d.getByText('Votre demande a bien été envoyée').waitFor();
+    const [lead] = await rows('select tenant_id, email, source from leads'); assert.deepEqual(lead, { tenant_id: A, email: 'fatou@example.com', source: 'Vitrine' });
+    const [q] = await rows('select kind, property_id, details from inquiries'); assert.equal(q.kind, 'Visite'); assert.equal(q.property_id, 'maison'); assert.equal(q.details.visitDate, '2027-03-15'); assert.equal(q.details.visitTime, '10:30'); assert.ok(q.details.consentAt);
+  });
+  await step('11b. contact avec motif: même prospect, pas de doublon, historique complété', async () => {
+    await visitor.goto(home); await visitor.locator('[data-mp-open=contact]:visible').first().click(); const d = visitor.getByRole('dialog');
+    await fill(d, 'fatou@example.com'); await d.getByLabel('Votre projet').selectOption('Estimation'); await visitor.waitForTimeout(1600);
+    await d.getByRole('button', { name: 'Envoyer ma demande' }).click(); await d.getByText('Votre demande a bien été envoyée').waitFor();
+    const leads = await rows('select details from leads'); assert.equal(leads.length, 1); assert.equal(leads[0].details.history.length, 2);
+    assert.equal((await rows("select 1 from inquiries where kind='Vente / estimation' and details->>'reason'='Estimation'")).length, 1);
+  });
+  await step('11c. demandes visibles dans Leads, fiche du lead et Demandes; rien chez l’autre agent', async () => {
+    const list = await text(agentA, `${BASE}/leads`); assert.match(list, /Fatou Bah/); assert.match(list, /Vitrine/); assert.match(list, /Vente \/ estimation/);
+    const [{ id }] = await rows('select id from leads'); const lead = await text(agentA, `${BASE}/leads/${id}`); assert.match(lead, /15\/03\/2027 à 10:30/); assert.match(lead, /Motif : Estimation/);
+    assert.match(await text(agentA, `${BASE}/inquiries`), /15\/03\/2027 à 10:30/);
+    assert.doesNotMatch(await text(agentB, `${BASE}/leads`), /Fatou/);
+  });
+  await step('anti-spam: champ piège ignoré, limite de 5 demandes par heure', async () => {
+    const send = async (bot) => { await visitor.goto(home); await visitor.locator('[data-mp-open=contact]:visible').first().click(); const d = visitor.getByRole('dialog'); await fill(d, 'spam@example.com'); await d.getByLabel('Votre projet').selectOption('Autre'); if (bot) await visitor.locator('input[name=website]').evaluate((e) => { e.value = 'http://spam'; }); await visitor.waitForTimeout(1600); await d.getByRole('button', { name: 'Envoyer ma demande' }).click(); await d.locator('[role=status],[role=alert]').waitFor(); return d.innerText(); };
+    await send(true); assert.equal((await rows("select 1 from leads where email='spam@example.com'")).length, 0);
+    for (let i = 0; i < 3; i++) assert.match(await send(), /bien été envoyée/);
+    assert.match(await send(), /plusieurs demandes/);
+    await api.db.exec('delete from public_form_hits');
+  });
+  await step('carte de contact (.vcf)', async () => { const r = await visitor.request.get(`${home}/contact`); assert.match(r.headers()['content-type'], /text\/vcard/); assert.match(await r.text(), /FN:Awa Camara Immobilier[\s\S]*TEL;TYPE=CELL,VOICE:\+224620000001/); });
+
+  await step('7. publier un bien le fait apparaître (liste + secteur), le retirer le fait disparaître', async () => {
+    await api.db.exec("update properties set status='Actif', published=true where id='brouillon'");
+    assert.match(await text(visitor, `${home}?view=properties`), /Bien brouillon/); assert.match(await text(visitor, home), /Taouyah/);
+    await api.db.exec("update properties set status='Loué', published=false where id='brouillon'");
+    assert.doesNotMatch(await text(visitor, `${home}?view=properties`), /Bien brouillon/); assert.doesNotMatch(await text(visitor, home), /Taouyah/);
+  });
+  await step('biens à la une choisis, secteur masqué puis réordonné', async () => {
+    await agentA.goto(modeles);
+    await agentA.locator('.mpe-check', { hasText: 'Terrain' }).click();
+    await agentA.locator('.mpe-area', { hasText: 'Nongo' }).getByLabel('Visible').uncheck();
+    await agentA.getByRole('button', { name: 'Monter Kindia' }).click();
+    await agentA.getByRole('button', { name: 'Publier la micropage' }).click(); await agentA.getByText('Votre micropage est en ligne.').waitFor();
+    await visitor.goto(home);
+    assert.deepEqual(await visitor.locator('.mp-main .mp-card h3').allInnerTexts(), ['Terrain, Kindia']);
+    assert.ok(!(await visitor.locator('.mp-areas').innerText()).includes('Nongo'));
+  });
+  await step('6. deux agents, même modèle, informations distinctes', async () => {
+    await agentB.goto(modeles); await agentB.getByRole('button', { name: 'Publier la micropage' }).click(); await agentB.getByRole('button', { name: 'Confirmer' }).click(); await agentB.getByText('Votre micropage est en ligne.').waitFor();
+    const b = await text(visitor, `${BASE}/vitrine/${B}`); assert.match(b, /Bilal Sow/); assert.match(b, /Studio de Bilal/); assert.match(b, /45.000.000 FCFA/); assert.doesNotMatch(b, /Awa|Kipé/);
+    assert.doesNotMatch(await text(visitor, home), /Bilal|Almadies/);
+  });
+  const online = async (kind) => { for (let i = 0; i < 40; i++) { if ((await rows('select site_type from sites where tenant_id=$1', [A]))[0].site_type === kind) return; await visitor.waitForTimeout(200); } throw new Error(`${kind} jamais en ligne`); };
+  await step('5. bascule site complet puis micropage sans perte', async () => {
+    const snapshot = async () => JSON.stringify([await rows('select website from tenants where id=$1', [A]), await rows('select draft, published from micropages where tenant_id=$1', [A]), await rows('select id, status, published from properties order by id'), await rows('select id, details from leads order by id')]);
+    const before = await snapshot();
+    await agentA.goto(`${BASE}/website?tab=modeles&type=website`); await agentA.getByRole('button', { name: 'Remettre le site web complet en ligne' }).click(); await online('website');
+    await visitor.goto(home); assert.equal(await visitor.locator('.mp').count(), 0);
+    for (const q of ['', '?view=properties', '?view=detail&id=villa']) assert.ok(!(await (await visitor.request.get(home + q)).text()).includes('Confidentielle'), 'adresse masquée aussi dans le site complet');
+    await agentA.goto(modeles); await agentA.getByRole('button', { name: 'Remettre en ligne' }).click(); await online('micropage');
+    await visitor.goto(home); await visitor.locator('.mp').waitFor(); assert.equal(await snapshot(), before);
+  });
+  await step('un agent ne peut pas modifier la micropage d’un autre', async () => {
+    const token = await (await fetch(`${API}/auth/v1/token?grant_type=password`, { method: 'POST', body: JSON.stringify({ email: 'bilal@example.com', password: 'Motdepasse1!' }) })).json();
+    for (const [fn, body] of [['haven_save_micropage', { target: A, content: { name: 'pirate' } }], ['haven_set_site_type', { target: A, kind: 'website' }], ['haven_publish_micropage', { target: A, model: 'micropage-carnet' }]]) assert.equal((await fetch(`${API}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: PUBLIC_KEY, authorization: `Bearer ${token.access_token}` }, body: JSON.stringify(body) })).status, 403, fn);
+    const seen = await (await fetch(`${API}/rest/v1/micropages?select=tenant_id`, { headers: { apikey: PUBLIC_KEY, authorization: `Bearer ${token.access_token}` } })).json(); assert.deepEqual(seen, [{ tenant_id: B }]);
+  });
+
+  await step('fiche du CRM: titre, quartier, position par recherche, mode secteur', async () => {
+    await agentA.goto(`${BASE}/properties/maison/edit`);
+    await agentA.getByLabel('Titre de l’annonce').fill('Maison rénovée'); await agentA.getByLabel('Ce que voit le visiteur').selectOption('area');
+    await agentA.getByRole('button', { name: 'Rechercher le secteur' }).click(); await agentA.getByText('Vérifiez le centre du secteur.').waitFor();
+    assert.ok(!api.geocoded[0].q.includes('rue publique')); assert.ok(!/haven|@/i.test(api.geocoded[0].agent));
+    await agentA.locator('.maplibregl-canvas').waitFor(); await agentA.screenshot({ path: `${out}/crm-bien.png`, fullPage: true });
+    await agentA.locator('button[type=submit][form]').click(); await agentA.waitForURL((u) => !u.pathname.endsWith('/edit'));
+    const [p] = await rows("select title, location_mode, latitude, area_latitude from properties where id='maison'"); assert.deepEqual(p, { title: 'Maison rénovée', location_mode: 'area', latitude: 9.6, area_latitude: 9.6 });
+    assert.equal((await sharp(api.files.get(`haven-media/${A}/properties/maison/1.jpg`).bytes).metadata()).exif, undefined);
+    assert.ok(!(await (await visitor.request.get(`${home}?view=detail&id=maison`)).text()).includes('maison rue publique'));
+  });
+  await step('création d’un bien Villa avec les nouveaux champs', async () => {
+    await agentA.goto(`${BASE}/properties/new`);
+    await agentA.locator('[name=title]').fill('Villa neuve'); await agentA.locator('[name=address]').fill('5 rue Neuve'); await agentA.locator('[name=city]').fill('Conakry'); await agentA.locator('[name=type]').selectOption('Villa'); await agentA.locator('[name=price]').fill('1000'); await agentA.locator('[name=rooms]').fill('7');
+    await agentA.locator('form button[type=submit]').last().click();
+    for (let i = 0; i < 30 && !(await rows("select 1 from properties where title='Villa neuve'")).length; i++) await agentA.waitForTimeout(200);
+    assert.deepEqual((await rows("select type, rooms, location_mode from properties where title='Villa neuve'"))[0], { type: 'Villa', rooms: 7, location_mode: 'exact' });
+  });
+
+  await agentA.goto(modeles); await agentA.locator('.mpe-check', { hasText: 'Terrain' }).click(); await agentA.locator('.mpe-area', { hasText: 'Nongo' }).getByLabel('Visible').check(); await save(agentA);
+  await step('12. trois modèles × mobile, tablette, ordinateur: aucun débordement', async () => {
+    for (const model of ['essentiel', 'immersion', 'carnet']) for (const width of [360, 390, 820, 1440]) for (const view of ['', '&view=properties', '&view=detail&id=villa']) {
+      await agentA.setViewportSize({ width, height: 900 }); await agentA.goto(`${home}?apercu=micropage&modele=${model}${view}`); await agentA.locator(`.mp[data-model=${model}]`).waitFor(); await agentA.evaluate(() => document.fonts.ready);
+      const size = await agentA.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); assert.ok(size[0] <= size[1], `${model} ${width} ${view}: ${size}`);
+      const wide = await agentA.evaluate(() => [...document.querySelectorAll('.mp h1,.mp h2,.mp h3,.mp-big,.mp-btn')].filter((e) => e.offsetParent && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth) && !e.closest('.mp-reel')).map((e) => e.innerText)); assert.deepEqual(wide, [], `${model} ${width} ${view}`);
+      if (view.includes('detail') && width !== 360) { await agentA.locator('.mp-map').scrollIntoViewIfNeeded(); await agentA.locator('.maplibregl-canvas').waitFor(); await agentA.waitForTimeout(500); await agentA.evaluate(() => scrollTo(0, 0)); }
+      if (width !== 360) await agentA.screenshot({ path: `${out}/${model}-${width}${view.includes('detail') ? '-fiche' : view ? '-liste' : ''}.png`, fullPage: true });
+    }
+  });
+  // Thumbnails of the model picker: node tests/micropage.mjs thumbs
+  if (process.argv[2] === 'thumbs') {
+    api.files.clear();
+    await rows("update micropages set draft = draft || '{\"name\":\"Votre nom\",\"intro\":\"Votre agent immobilier, à votre écoute.\",\"photo\":\"\"}' where tenant_id=$1", [A]);
+    await agentA.setViewportSize({ width: 420, height: 560 });
+    for (const model of ['essentiel', 'immersion', 'carnet']) { await agentA.goto(`${home}?apercu=micropage&modele=${model}`); await agentA.evaluate(() => document.fonts.ready); await sharp(await agentA.screenshot()).webp({ quality: 82 }).toFile(`public/assets/micropage/${model}.webp`); }
+  }
+  await step('CRM utilisable sur mobile', async () => { await agentA.setViewportSize({ width: 390, height: 844 }); await agentA.goto(modeles); await agentA.screenshot({ path: `${out}/crm-mobile.png`, fullPage: true }); const size = await agentA.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); assert.ok(size[0] <= size[1], String(size)); });
+  await step('aucune erreur JavaScript dans le navigateur', async () => { assert.deepEqual([...new Set(problems)], []); });
+  await step('le faux Supabase a compris toutes les requêtes', async () => { assert.deepEqual([...new Set(api.unsupported)], []); });
+} finally {
+  await browser?.close(); server.kill(); await api.stop();
+}
+console.log(`\n${passed} PASS, ${failed} FAIL`);
+if (failed) { console.log(log.slice(-2500)); process.exitCode = 1; }
+process.exit();
