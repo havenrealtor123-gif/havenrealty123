@@ -9,16 +9,18 @@ const { chromium } = require('@playwright/test');
 const mode = process.argv[2];
 if (!['capture', 'compare'].includes(mode)) { console.error('Usage: capture | compare'); process.exit(2); }
 const base = process.env.HAVEN_TEST_BASE_URL || 'http://127.0.0.1:39872';
-const tenant = process.env.HAVEN_TEST_TENANT || '46323c50-f4c1-4153-988e-f4c233b1aae2';
+const tenant = process.env.HAVEN_TEST_TENANT || '87ff4f88-91bb-4031-b263-0b66832edda0';
 const dir = path.join('test-results', 'storefront-baseline');
 const layouts = ['prestige', 'luxury', 'modern', 'minimal', 'corporate'];
-const views = ['', 'properties', 'detail', 'services', 'about', 'neighborhoods', 'faq', 'contact'];
+const views = ['', 'properties', 'detail', 'services', 'about', 'neighborhoods', 'faq', 'contact', 'testimonials', 'blog', 'article&post=1', 'projects', 'privacy', 'favorites'];
 
 // Signed URLs, build hashes and generated ids change on every request.
 const normalise = (html) => html
   .replace(/\?token=[^"'&)\s]+/g, '?token=X')
   .replace(/<script[\s\S]*?<\/script>/g, '')
+  .replace(/<!-- -->/g, '') // React's separators between two adjacent texts
   .replace(/\$ACTION_[^"]*"[^>]*value="[^"]*"/g, '$ACTION"')
+  .replace(/<option value="([^"]*)">\1<\/option>/g, '<option>$1<\/option>') // an explicit value equal to the label
   .replace(/_R_[a-z0-9]+_/gi, '_R_');
 
 (async () => {
@@ -48,14 +50,14 @@ const normalise = (html) => html
     if (mode === 'capture') return fs.writeFileSync(file, value);
     if (!fs.existsSync(file)) return failures.push(name + ' (missing baseline)');
     const before = fs.readFileSync(file);
-    if (before.equals(Buffer.from(value))) return;
+    if (before.equals(Buffer.from(value)) || (name.endsWith('.html') && normalise(before.toString()) === value)) return;
     const ratio = name.endsWith('.png') ? await difference(before, value) : 1;
     worst = Math.max(worst, ratio);
     if (ratio > TOLERANCE) { failures.push(`${name} (${(ratio * 100).toFixed(3)} %)`); fs.writeFileSync(path.join(dir, 'new-' + name), value); }
   };
   try {
     for (const width of [1440, 390]) {
-      const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
+      const page = await browser.newPage({ locale: 'fr-FR', viewport: { width, height: 900 }, reducedMotion: 'reduce' });
       await page.route(/\.mp4/, (route) => route.abort()); // a playing video is never pixel-stable
       let detail = '';
       for (const view of views) {
@@ -64,7 +66,7 @@ const normalise = (html) => html
           await page.goto(new URL(detail, base).href, { waitUntil: 'networkidle' });
         } else await page.goto(`${base}/vitrine/${tenant}${view ? '?view=' + view : ''}`, { waitUntil: 'networkidle' });
         if (view === 'properties') detail = await page.locator('.hw-property a').first().getAttribute('href').catch(() => '');
-        const label = view || 'home';
+        const label = view.replace(/\W.*/, '') || 'home';
         await check(`${label}-${width}.html`, normalise(await page.locator('#app').evaluate((node) => node.outerHTML)));
         await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}' });
         for (const layout of layouts) {

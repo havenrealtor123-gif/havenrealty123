@@ -2,6 +2,8 @@
 // page, the CRM editor and the tests. The content is stored in its own table
 // (public.micropages), never in tenants.website, whose merge drops unknown keys.
 
+import { formatPrice, formatSurface, translator, type Lang } from './i18n';
+
 export const MICROPAGE_LAYOUTS = ['essentiel', 'immersion', 'carnet'] as const;
 export type MicropageLayout = (typeof MICROPAGE_LAYOUTS)[number];
 export const isMicropageLayout = (value: unknown): value is MicropageLayout =>
@@ -174,27 +176,25 @@ export function featuredListings(listings: MicropageListing[], ids: string[]): M
 }
 
 /** Public title; the address is never used, even in "adresse exacte" mode. */
-export function listingTitle(p: Pick<MicropageListing, 'title' | 'type' | 'bedrooms'> & Located): string {
+export function listingTitle(p: Pick<MicropageListing, 'title' | 'type' | 'bedrooms'> & Located, lang: Lang = 'fr'): string {
   if (p.title.trim()) return p.title.trim();
-  const rooms = p.bedrooms && p.type !== 'Terrain' ? ` ${p.bedrooms} chambre${p.bedrooms > 1 ? 's' : ''}` : '';
-  const place = areaName(p);
-  return `${p.type}${rooms}${place ? `, ${place}` : ''}`;
+  const type = translator(lang)(p.type);
+  const beds = p.type !== 'Terrain' && p.bedrooms ? p.bedrooms : 0;
+  const what = !beds ? type : lang === 'en' ? `${beds}-bedroom ${type.toLowerCase()}` : `${type} ${beds} chambre${beds > 1 ? 's' : ''}`;
+  return [what, areaName(p)].filter(Boolean).join(', ');
 }
 
-export function listingPrice(p: Pick<MicropageListing, 'price' | 'transaction'>, currency: string): string {
-  let amount: string;
-  if (currency === 'XOF' || currency === 'XAF') amount = `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(p.price)} FCFA`;
-  else amount = new Intl.NumberFormat('fr-FR', { style: 'currency', currency, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(p.price);
-  return amount + (p.transaction === 'Location' ? ' / mois' : '');
-}
+export const listingPrice = (p: Pick<MicropageListing, 'price' | 'transaction'>, currency: string, lang: Lang = 'fr'): string =>
+  formatPrice(p.price, currency, lang) + (p.transaction === 'Location' ? translator(lang)(' / mois') : '');
 
-const plural = (n: number, one: string, many: string) => `${new Intl.NumberFormat('fr-FR').format(n)} ${n > 1 ? many : one}`;
-export function listingFacts(p: MicropageListing, unit: string): { label: string; value: string; short: string }[] {
-  const facts = [{ label: 'Type', value: p.type, short: p.type }];
-  if (p.surface) facts.push({ label: 'Surface', value: `${p.surface} ${unit}`, short: `${p.surface} ${unit}` });
-  if (p.rooms) facts.push({ label: 'Pièces', value: String(p.rooms), short: plural(p.rooms, 'pièce', 'pièces') });
-  if (p.bedrooms && p.type !== 'Terrain') facts.push({ label: 'Chambres', value: String(p.bedrooms), short: `${p.bedrooms} ch.` });
-  if (p.baths && p.type !== 'Terrain') facts.push({ label: 'Salles de bain', value: String(p.baths), short: `${p.baths} sdb` });
+export type Fact = { icon: 'type' | 'size' | 'rooms' | 'bed' | 'bath'; label: string; value: string };
+export function listingFacts(p: MicropageListing, unit: 'm²' | 'ft²', lang: Lang = 'fr'): Fact[] {
+  const tr = translator(lang);
+  const facts: Fact[] = [{ icon: 'type', label: tr('Type'), value: tr(p.type) }];
+  if (p.surface) facts.push({ icon: 'size', label: tr('Surface'), value: formatSurface(p.surface, unit, lang) });
+  if (p.rooms) facts.push({ icon: 'rooms', label: tr('Pièces'), value: String(p.rooms) });
+  if (p.bedrooms && p.type !== 'Terrain') facts.push({ icon: 'bed', label: tr('Chambres'), value: String(p.bedrooms) });
+  if (p.baths && p.type !== 'Terrain') facts.push({ icon: 'bath', label: tr('Salles de bain'), value: String(p.baths) });
   return facts;
 }
 
@@ -209,10 +209,10 @@ export const whatsappLink = (value: string) => {
 };
 
 const vcardText = (value: string) => value.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/([,;])/g, '\\$1');
-export function vcard(content: MicropageContent, url: string): string {
+export function vcard(content: MicropageContent, url: string, lang: Lang = 'fr'): string {
   const parts = content.name.trim().split(/\s+/);
   const last = parts.length > 1 ? parts.pop()! : '';
-  const lines = ['BEGIN:VCARD', 'VERSION:3.0', `N:${vcardText(last)};${vcardText(parts.join(' '))};;;`, `FN:${vcardText(content.name)}`, 'TITLE:Agent immobilier'];
+  const lines = ['BEGIN:VCARD', 'VERSION:3.0', `N:${vcardText(last)};${vcardText(parts.join(' '))};;;`, `FN:${vcardText(content.name)}`, `TITLE:${translator(lang)('Agent immobilier')}`];
   if (phoneLink(content.phone)) lines.push(`TEL;TYPE=CELL,VOICE:${phoneLink(content.phone).slice(4)}`);
   if (content.email) lines.push(`EMAIL;TYPE=INTERNET:${vcardText(content.email)}`);
   lines.push(`URL:${url}`, 'END:VCARD');

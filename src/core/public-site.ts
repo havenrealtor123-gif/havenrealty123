@@ -209,7 +209,7 @@ export function applyPresentation(site: SiteConfig, context: { tenant: string; r
   }
 }
 
-export function applyEditorialContent(root: HTMLElement, content: Record<string, string>, route: string, inlineEdit = false, preview = false) {
+export function applyEditorialContent(root: HTMLElement, content: Record<string, string>, route: string, inlineEdit = false, preview = false, sourcesOf: (text: string) => string[] = () => []) {
   const entries: Entry[] = [];
   const counter = new Map<string, number>();
   const legacyCounter = new Map<string, number>();
@@ -256,9 +256,10 @@ export function applyEditorialContent(root: HTMLElement, content: Record<string,
       ? content[key]
       : Object.hasOwn(content, legacyKey)
         ? content[legacyKey]
-        : undefined;
+        // On a translated page the key may hold the French default instead.
+        : sourcesOf(value).map((source) => content[scope + ':' + kind + ':' + source + ':' + legacyIndex]).find((text) => text !== undefined);
     entries.push({ key, kind, value, current: replacement ?? value, label, section: sectionLabel(element, scope) });
-    return replacement;
+    return replacement !== undefined && sourcesOf(value).includes(replacement.trim()) ? undefined : replacement;
   };
   const omit = '.hw-hero-content h1, .hw-hero-agent, .hw-brand, .hw-nav, .hw-property, .hw-gallery, .hw-detail, .hw-facts, #hw-results, .hw-neighborhood-grid, .hw-demo-bar, .haven-hero-search, a[href^="mailto:"], a[href^="tel:"]';
   const inlineNodes: { node: Node; key: string }[] = [];
@@ -273,7 +274,7 @@ export function applyEditorialContent(root: HTMLElement, content: Record<string,
       entries.push({ key, kind: 'text', value, current: content[key] ?? value, label: 'Sous-titre du hero', section: 'Accueil' });
       parent.dataset.havenEntryKey = key;
     }
-    const replacement = isHeroSubtitle ? content[key] : declare('text', value, sectionName(parent), parent);
+    const replacement = isHeroSubtitle ? (sourcesOf(value).includes(content[key]) ? undefined : content[key]) : declare('text', value, sectionName(parent), parent);
     if (!isHeroSubtitle) parent.dataset.havenEntryKey = entries[entries.length - 1].key;
     if (replacement !== undefined) node.textContent = node.textContent!.replace(value, () => replacement);
     if (inlineEdit && !parent.closest('a,button,summary,label')) inlineNodes.push({ node, key: isHeroSubtitle ? key : entries[entries.length - 1].key });

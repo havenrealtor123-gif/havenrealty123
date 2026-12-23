@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { translator, type Lang } from '../../../core/i18n';
 import { submitContact } from './actions';
 
 // Visitor-side interactivity for the storefront. Visitors are anonymous, so
@@ -33,7 +34,8 @@ const HEART = (
 );
 
 /** Heart toggle on a property card (variant "card") or in the detail side box ("detail"). */
-export function FavoriteButton({ tenant, id, variant = 'card' }: { tenant: string; id: string; variant?: 'card' | 'detail' }) {
+export function FavoriteButton({ tenant, id, lang, variant = 'card' }: { tenant: string; id: string; lang: Lang; variant?: 'card' | 'detail' }) {
+  const tr = translator(lang);
   const [fav, setFav] = useState(false);
   useEffect(() => {
     const sync = () => setFav(readFavs(tenant).has(id));
@@ -54,7 +56,7 @@ export function FavoriteButton({ tenant, id, variant = 'card' }: { tenant: strin
   if (variant === 'detail') {
     return (
       <button type="button" className="hw-btn outline" aria-pressed={fav} onClick={toggle}>
-        {HEART} {fav ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+        {HEART} {fav ? tr('Retirer des favoris') : tr('Ajouter aux favoris')}
       </button>
     );
   }
@@ -63,7 +65,7 @@ export function FavoriteButton({ tenant, id, variant = 'card' }: { tenant: strin
       type="button"
       className={'hw-heart' + (fav ? ' selected' : '')}
       aria-pressed={fav}
-      aria-label={fav ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+      aria-label={fav ? tr('Retirer des favoris') : tr('Ajouter aux favoris')}
       onClick={toggle}
     >
       {HEART}
@@ -88,7 +90,8 @@ export function FavCount({ tenant }: { tenant: string }) {
  * the ones the visitor saved. Cards start hidden (via useLayoutEffect, before
  * paint) so the page never flashes the whole catalogue.
  */
-export function FavoritesGrid({ tenant, children }: { tenant: string; children: React.ReactNode }) {
+export function FavoritesGrid({ tenant, lang, children }: { tenant: string; lang: Lang; children: React.ReactNode }) {
+  const tr = translator(lang);
   const ref = useRef<HTMLDivElement>(null);
   const [empty, setEmpty] = useState(false);
 
@@ -117,8 +120,8 @@ export function FavoritesGrid({ tenant, children }: { tenant: string; children: 
       </div>
       {empty ? (
         <div className="hw-empty">
-          <h3>Aucun favori pour le moment</h3>
-          <p>Cliquez sur le cœur d’une annonce pour la retrouver ici, sur ce navigateur.</p>
+          <h3>{tr('Aucun favori pour le moment')}</h3>
+          <p>{tr('Cliquez sur le cœur d’une annonce pour la retrouver ici, sur ce navigateur.')}</p>
         </div>
       ) : null}
     </>
@@ -126,7 +129,8 @@ export function FavoritesGrid({ tenant, children }: { tenant: string; children: 
 }
 
 /** Interactive photo gallery on a property detail page (prev/next + thumbnails). */
-export function Gallery({ photos, alt }: { photos: string[]; alt: string }) {
+export function Gallery({ photos, alt, lang }: { photos: string[]; alt: string; lang: Lang }) {
+  const tr = translator(lang);
   const [i, setI] = useState(0);
   const n = photos.length;
   const go = (d: number) => setI((prev) => (prev + d + n) % n);
@@ -139,10 +143,10 @@ export function Gallery({ photos, alt }: { photos: string[]; alt: string }) {
         </div>
         {n > 1 ? (
           <>
-            <button type="button" className="hw-gallery-prev" onClick={() => go(-1)} aria-label="Image précédente">
+            <button type="button" className="hw-gallery-prev" onClick={() => go(-1)} aria-label={tr('Image précédente')}>
               ‹
             </button>
-            <button type="button" className="hw-gallery-next" onClick={() => go(1)} aria-label="Image suivante">
+            <button type="button" className="hw-gallery-next" onClick={() => go(1)} aria-label={tr('Image suivante')}>
               ›
             </button>
             <span id="hw-gallery-count">
@@ -166,13 +170,14 @@ export function Gallery({ photos, alt }: { photos: string[]; alt: string }) {
 }
 
 /** Toggles the mobile navigation menu (header hamburger). */
-export function MenuToggle() {
+export function MenuToggle({ lang }: { lang: Lang }) {
+  const tr = translator(lang);
   const [open, setOpen] = useState(false);
   return (
     <button
       type="button"
       className="hw-menu"
-      aria-label="Ouvrir le menu"
+      aria-label={tr('Ouvrir le menu')}
       aria-expanded={open}
       onClick={() => {
         const nav = document.querySelector('.hw-nav');
@@ -204,6 +209,7 @@ export function StorefrontOverlays({
   visits,
   sellers,
   articles,
+  lang,
 }: {
   tenant: string;
   properties: OverlayProperty[];
@@ -211,7 +217,9 @@ export function StorefrontOverlays({
   visits: boolean;
   sellers: boolean;
   articles: OverlayArticle[];
+  lang: Lang;
 }) {
+  const tr = translator(lang);
   const [modal, setModal] = useState<{ type: 'contact' | 'article'; property?: string; post?: number } | null>(null);
 
   useEffect(() => {
@@ -256,28 +264,28 @@ export function StorefrontOverlays({
   return (
     <div className="hw-overlay" role="presentation" onClick={() => setModal(null)}>
       <section className="hw-overlay-dialog" role="dialog" aria-modal="true" aria-label={article ? article.t : 'Contact'} onClick={(event) => event.stopPropagation()}>
-        <button type="button" className="hw-overlay-close" aria-label="Fermer" onClick={() => setModal(null)}>×</button>
+        <button type="button" className="hw-overlay-close" aria-label={tr('Fermer')} onClick={() => setModal(null)}>×</button>
         {article ? (
           <>
             <span className="hw-eyebrow">{article.k}</span>
             <h2>{article.t}</h2>
             {article.body.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
-            {contact ? <button type="button" className="hw-btn gold" onClick={() => setModal({ type: 'contact', property: undefined })}>Parler à un agent <span aria-hidden="true">↗</span></button> : null}
+            {contact ? <button type="button" className="hw-btn gold" onClick={() => setModal({ type: 'contact', property: undefined })}>{tr('Parler à un agent')} <span aria-hidden="true">↗</span></button> : null}
           </>
         ) : (
           <>
-            <span className="hw-eyebrow">CONTACT</span>
-            <h2>Parlons de votre projet</h2>
+            <span className="hw-eyebrow">{tr('CONTACT')}</span>
+            <h2>{tr('Parlons de votre projet')}</h2>
             <form action={submitContact} className="hw-overlay-form">
               <input type="hidden" name="tenant" value={tenant} />
               <input type="hidden" name="property" value={modal.property ?? ''} />
               <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hw-trap" />
-              <label>Nom<input name="name" required autoComplete="name" /></label>
-              <label>E-mail<input name="email" type="email" required autoComplete="email" /></label>
-              <label>Téléphone (facultatif)<input name="phone" autoComplete="tel" /></label>
-              <label>Motif<select name="kind" defaultValue={modal.property && visits ? 'Visite' : 'Contact'}>{kinds.map((kind) => <option key={kind}>{kind}</option>)}</select></label>
-              <label>Message<textarea name="message" required rows={4} maxLength={2000} defaultValue={modal.property ? 'Je souhaite en savoir plus sur ce bien.' : ''} /></label>
-              <button type="submit" className="hw-btn gold">Envoyer ma demande <span aria-hidden="true">↗</span></button>
+              <label>{tr('Nom')}<input name="name" required autoComplete="name" /></label>
+              <label>{tr('E-mail')}<input name="email" type="email" required autoComplete="email" /></label>
+              <label>{tr('Téléphone (facultatif)')}<input name="phone" autoComplete="tel" /></label>
+              <label>{tr('Motif')}<select name="kind" defaultValue={modal.property && visits ? 'Visite' : 'Contact'}>{kinds.map((kind) => <option key={kind} value={kind}>{tr(kind)}</option>)}</select></label>
+              <label>{tr('Message')}<textarea name="message" required rows={4} maxLength={2000} defaultValue={modal.property ? tr('Je souhaite en savoir plus sur ce bien.') : ''} /></label>
+              <button type="submit" className="hw-btn gold">{tr('Envoyer ma demande')} <span aria-hidden="true">↗</span></button>
             </form>
           </>
         )}

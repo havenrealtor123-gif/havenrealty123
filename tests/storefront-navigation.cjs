@@ -4,18 +4,19 @@ const fs = require('node:fs');
 const ts = require('typescript');
 
 const base = process.env.HAVEN_TEST_BASE_URL || 'http://127.0.0.1:39872';
-const tenant = process.env.HAVEN_TEST_TENANT || '46323c50-f4c1-4153-988e-f4c233b1aae2';
+const tenant = process.env.HAVEN_TEST_TENANT || '87ff4f88-91bb-4031-b263-0b66832edda0';
 const home = `${base}/vitrine/${tenant}`;
 
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ locale: 'fr-FR' });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     async function open(view = '') {
-      await page.goto(home + (view ? `?view=${view}` : ''));
-      await expect(page.locator('#app')).toHaveAttribute('data-haven-selection-enabled', 'false');
+      await page.goto(home + (view ? `?view=${view}` : ''), { waitUntil: 'networkidle' });
+      // Only set on a tenant with Studio texts; a public page must never have it on.
+      await expect(page.locator('#app')).not.toHaveAttribute('data-haven-selection-enabled', 'true');
     }
     await open();
     const editorialModule = ts.transpileModule(fs.readFileSync('src/core/public-site.ts', 'utf8'), {
