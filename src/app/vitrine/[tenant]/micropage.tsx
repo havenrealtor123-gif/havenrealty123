@@ -8,7 +8,8 @@ import { siteLang, tr } from './lang';
 import { listPhotos, listThumbs } from './listing-photos';
 import { one, signMedia, type Micropage, type Search } from './micropage-data';
 import { micropageFonts } from './micropage-fonts';
-import { MicropageGallery, MicropageMap, MicropageRequests } from './micropage-client';
+import { MicropageMap, MicropageRequests } from './micropage-client';
+import { MicropageGallery } from './micropage-gallery';
 
 export { loadMicropage } from './micropage-data';
 
@@ -257,7 +258,7 @@ function Detail({ t, p, photos }: { t: Tools; p: MicropageListing; photos: strin
       <Top t={t} to={{ view: 'properties' }} label={tr('Tous les biens')} />
       <div className="mp-detail">
         <main className="mp-main">
-          <MicropageGallery lang={siteLang()} photos={photos.length ? photos : [FALLBACK]} title={title} />
+          <MicropageGallery lang={siteLang()} photos={photos.length ? photos : [FALLBACK]} zoom={photos.length > 0} title={title} />
           <div className="mp-ask mp-narrow"><h1>{title}</h1><span className="mp-soft">{place}</span><span className="mp-big">{price}</span><Visit t={t} main property={p.id} /></div>
           <dl className="mp-specs">{listingFacts(p, locale.unit, siteLang()).map((fact) => <div key={fact.icon}><dt><Ico name={fact.icon} />{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>
           {p.description ? <section><h2>{tr('Description')}</h2><p className="mp-soft mp-lines">{p.description}</p></section> : null}

@@ -350,6 +350,48 @@ try {
       if (width === 390) { assert.deepEqual(await bar.locator('a').allInnerTexts(), ['Appeler', 'WhatsApp', 'Visite']); await agentA.screenshot({ path: `${out}/barre-${model}.png` }); await agentA.evaluate(() => scrollTo(0, 1e6)); const [foot, b] = [await agentA.locator('.mp-foot').boundingBox(), await bar.boundingBox()]; assert.ok(foot.y + foot.height <= b.y, 'la barre ne cache pas le bas de page'); await bar.getByText('Visite').click(); await agentA.getByRole('dialog').waitFor(); }
     }
   });
+  await step('fiche: photo en plein écran, zoom, déplacement, navigation, fermeture (3 modèles, souris et clavier)', async () => {
+    const extra = await sharp({ create: { width: 350, height: 600, channels: 3, background: '#9a6bb0' } }).jpeg().toBuffer();
+    for (const n of [2, 3]) api.files.set(`haven-media/${A}/properties/villa/${n}.jpg`, { bytes: extra, mime: 'image/jpeg', id: `villa${n}`, created: '2026-12-01' });
+    await agentA.setViewportSize({ width: 1440, height: 900 });
+    for (const model of ['essentiel', 'immersion', 'carnet']) {
+      await agentA.goto(`${home}?apercu=micropage&modele=${model}&view=detail&id=villa`);
+      const d = agentA.locator('.mp-view'), img = d.locator('img'), scale = () => img.evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).a), x = () => img.evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).e);
+      const opener = agentA.getByRole('button', { name: 'Agrandir la photo' });
+      await opener.click(); await d.waitFor(); await img.evaluate((e) => e.decode());
+      const b = await img.boundingBox(); assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.width <= 1440 && b.y + b.height <= 900, 'photo entière'); assert.ok(Math.abs(b.width / b.height - 1400 / 900) < 0.01, 'sans recadrage');
+      await agentA.screenshot({ path: `${out}/photo-${model}.png` });
+      await d.getByRole('button', { name: 'Zoomer', exact: true }).click(); assert.equal(await scale(), 1.5);
+      await d.getByRole('button', { name: 'Dézoomer' }).click(); assert.equal(await scale(), 1);
+      await agentA.mouse.move(900, 500); await agentA.mouse.wheel(0, -400); await agentA.waitForFunction(() => new DOMMatrix(getComputedStyle(document.querySelector('.mp-view img')).transform).a > 2);
+      await agentA.mouse.wheel(0, 3000); await agentA.waitForFunction(() => new DOMMatrix(getComputedStyle(document.querySelector('.mp-view img')).transform).a === 1);
+      await agentA.mouse.dblclick(720, 450); assert.equal(await scale(), 2.5);
+      const from = await x(); await agentA.mouse.down(); await agentA.mouse.move(620, 450, { steps: 4 }); await agentA.mouse.up(); assert.ok(Math.abs(await x() - from + 100) < 1, 'déplacement'); assert.ok(await d.isVisible());
+      await agentA.mouse.down(); await agentA.mouse.move(-9000, 450, { steps: 4 }); await agentA.mouse.up(); const far = await img.boundingBox(); assert.ok(far.x + far.width >= 1439, 'la photo ne quitte pas l’écran');
+      await d.getByRole('button', { name: 'Image suivante' }).click(); await d.getByText('2 / 3').waitFor(); assert.equal(await scale(), 1); await img.evaluate((e) => e.decode()); await agentA.waitForFunction(() => Math.abs(document.querySelector('.mp-view img').offsetHeight - 900) < 2 && Math.abs(document.querySelector('.mp-view img').offsetWidth - 525) < 2);
+      await agentA.keyboard.press('ArrowRight'); await d.getByText('3 / 3').waitFor(); await agentA.keyboard.press('ArrowRight'); await d.getByText('1 / 3').waitFor(); await agentA.keyboard.press('ArrowLeft'); await d.getByText('3 / 3').waitFor();
+      await agentA.keyboard.press('Escape'); await d.waitFor({ state: 'detached' }); assert.ok(agentA.url().includes('id=villa')); assert.ok(await opener.evaluate((e) => e === document.activeElement), 'le focus revient sur la photo');
+      assert.equal(await agentA.locator('.mp-shots [aria-pressed=true]').getAttribute('aria-label'), 'Afficher la photo 3');
+      await opener.click(); await img.evaluate((e) => e.decode()); await agentA.mouse.click(200, 450); await d.waitFor({ state: 'detached' });
+      await opener.click(); await d.getByRole('button', { name: 'Fermer' }).click(); await d.waitFor({ state: 'detached' });
+    }
+  });
+  await step('fiche: photo sur mobile, pincer, toucher deux fois, glisser', async () => {
+    const phone = await session({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'en-US' });
+    await phone.goto(`${home}?view=detail&id=villa`); await phone.getByRole('button', { name: 'Enlarge the photo' }).tap();
+    const d = phone.locator('.mp-view'), img = d.locator('img'); await d.waitFor(); await img.evaluate((e) => e.decode());
+    assert.deepEqual(await d.getByRole('button').evaluateAll((all) => all.map((e) => e.getAttribute('aria-label'))), ['Zoom out', 'Zoom in', 'Close', 'Previous image', 'Next image']);
+    const cdp = await phone.context().newCDPSession(phone), scale = () => img.evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).a);
+    const touch = async (...frames) => { for (const [i, f] of frames.entries()) { await cdp.send('Input.dispatchTouchEvent', { type: i ? 'touchMove' : 'touchStart', touchPoints: f.map(([x, y], id) => ({ x, y, id })) }); await phone.waitForTimeout(30); } await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await phone.waitForTimeout(100); };
+    await phone.screenshot({ path: `${out}/photo-mobile.png` });
+    await touch([[170, 420], [220, 420]], [[145, 420], [245, 420]], [[120, 420], [270, 420]]); assert.ok(Math.abs(await scale() - 3) < 0.2, `pincer: ${await scale()}`); assert.equal(await phone.evaluate(() => visualViewport.scale), 1);
+    await phone.screenshot({ path: `${out}/photo-mobile-zoom.png` });
+    await touch([[300, 420]], [[200, 420]], [[100, 420]]); await d.getByText('1 / 3').waitFor();
+    await phone.waitForTimeout(400); await phone.touchscreen.tap(195, 420); await phone.touchscreen.tap(195, 420); await phone.waitForTimeout(100); assert.equal(await scale(), 1);
+    await touch([[300, 420]], [[200, 420]], [[100, 420]]); await d.getByText('2 / 3').waitFor(); await touch([[100, 420]], [[200, 420]], [[300, 420]]); await d.getByText('1 / 3').waitFor();
+    await phone.touchscreen.tap(195, 760); await d.waitFor({ state: 'detached' }); assert.ok(phone.url().includes('id=villa')); await phone.context().close();
+    await visitor.goto(`${home}?view=detail&id=appart`); assert.equal(await visitor.locator('.mp-enlarge').count(), 0, 'pas de zoom sur l’image de remplacement');
+  });
   // Thumbnails of the model picker: node tests/micropage.mjs thumbs
   if (process.argv[2] === 'thumbs') {
     api.files.clear();

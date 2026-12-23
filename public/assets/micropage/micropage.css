@@ -273,3 +273,21 @@ body{margin:0}
 @media(min-width:700px){.mp .mp-page .mp-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(min-width:1040px){.mp .mp-page .mp-list{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(min-width:700px){.mp .mp-page .mp-card{grid-template-columns:minmax(0,1fr)}.mp[data-model=carnet] .mp-page .mp-pic{aspect-ratio:4/3}}
+
+/* listing photo: full screen and zoom */
+.mp .mp-enlarge{position:relative;cursor:zoom-in}
+.mp-enlarge i{position:absolute;right:12px;bottom:12px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgb(14 18 17/.66);color:#fff;pointer-events:none}
+.mp-shots>.mp-enlarge:focus-visible{outline-offset:-3px}
+html:has(.mp-view[open]){overflow:hidden}
+.mp dialog.mp-view{position:fixed;inset:0;margin:0;padding:0;width:100%;height:100%;max-width:none;max-height:none;border-radius:0;background:#0d1110;color:#fff;overflow:hidden}
+.mp-view-stage{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.mp .mp-view-stage img{width:min(100vw,100vh*var(--ratio,1.5));width:min(100vw,100dvh*var(--ratio,1.5));height:auto;max-width:100vw;max-height:100vh;max-height:100dvh;object-fit:contain;cursor:zoom-in;transition:transform .2s ease-out;-webkit-touch-callout:none}
+.mp .mp-view-stage[data-zoomed] img{cursor:grab}
+.mp .mp-view-stage[data-moving] img{transition:none}.mp .mp-view-stage[data-zoomed][data-moving] img{cursor:grabbing}
+.mp-view-tools{position:absolute;top:max(12px,env(safe-area-inset-top));left:16px;right:12px;display:flex;justify-content:flex-end;align-items:center;gap:8px;pointer-events:none}
+.mp-view-count{margin-right:auto;padding:6px 14px;border-radius:99px;background:rgb(14 18 17/.66);font-size:15px;font-variant-numeric:tabular-nums}
+.mp .mp-view button{width:48px;height:48px;border:0;padding:0;border-radius:50%;display:grid;place-items:center;background:rgb(14 18 17/.66);color:#fff;pointer-events:auto}
+.mp .mp-view button:hover{background:rgb(60 70 66/.9)}.mp .mp-view button[aria-disabled=true]{opacity:.45;cursor:default}
+.mp .mp-view :focus-visible{outline:3px solid #fff;outline-offset:-3px}
+.mp .mp-view-prev,.mp .mp-view-next{position:absolute;top:calc(50% - 24px)}.mp-view-prev{left:12px}.mp-view-next{right:12px}
+@media(prefers-reduced-motion:reduce){.mp .mp-view-stage img{transition:none}}
