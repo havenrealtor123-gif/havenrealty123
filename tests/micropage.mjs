@@ -242,6 +242,17 @@ try {
     await agentA.goto(modeles); await agentA.getByRole('button', { name: 'Remettre en ligne' }).click(); await online('micropage');
     await visitor.goto(home); await visitor.locator('.mp').waitFor(); assert.equal(await snapshot(), before);
   });
+  await step('Studio et Admin: cinq modèles comme avant; publier dans le Studio remet le site complet en ligne et garde la micropage', async () => {
+    const studio = await (await agentA.request.get(`${BASE}/api/website/studio`)).json(); assert.equal(studio.models.length, 5);
+    const v = studio.models.find((m) => m.versions[0].layout === 'minimal');
+    const r = await agentA.request.post(`${BASE}/api/website/studio`, { data: { action: 'publish', draft: { model: v.id, version: { number: v.versions[0].number }, title: 'Awa Camara' } } }); assert.equal(r.status(), 200, await r.text());
+    await online('website'); await visitor.goto(home); assert.equal(await visitor.locator('.mp').count(), 0);
+    assert.equal((await rows('select 1 from micropages where tenant_id=$1 and published is not null', [A])).length, 1);
+    await agentA.goto(modeles); await agentA.getByRole('button', { name: 'Remettre en ligne' }).click(); await online('micropage');
+    await api.db.query("insert into platform_members(user_id, role) values ($1,'superadmin')", [ownerB]);
+    const admin = await agentB.request.get(`${BASE}/api/admin/templates`); const body = await admin.text(); assert.equal(admin.status(), 200, body); assert.ok(body.includes('Prestige') && !body.includes('micropage-'), body.slice(0, 200));
+    await api.db.query('delete from platform_members where user_id=$1', [ownerB]);
+  });
   await step('un agent ne peut pas modifier la micropage d’un autre', async () => {
     const token = await (await fetch(`${API}/auth/v1/token?grant_type=password`, { method: 'POST', body: JSON.stringify({ email: 'bilal@example.com', password: 'Motdepasse1!' }) })).json();
     for (const [fn, body] of [['haven_save_micropage', { target: A, content: { name: 'pirate' } }], ['haven_set_site_type', { target: A, kind: 'website' }], ['haven_publish_micropage', { target: A, model: 'micropage-carnet' }]]) assert.equal((await fetch(`${API}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: PUBLIC_KEY, authorization: `Bearer ${token.access_token}` }, body: JSON.stringify(body) })).status, 403, fn);
