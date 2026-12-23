@@ -29,6 +29,7 @@ import { DomainsPanel } from './domains-panel';
 import { StudioMount } from './studio-mount';
 import { SectionEditor } from './section-editor';
 import { ThemePaletteForm } from './theme-palette-form';
+import { ModelsTab } from './models-tab';
 
 export const metadata: Metadata = { title: 'Mon site web — Haven' };
 
@@ -60,6 +61,7 @@ function Tabs({ tab }: { tab: string }) {
   return (
     <nav className="v3-site-tabs" aria-label="Sections du site web">
       {item('/website', tab === 'overview', 'settings', 'Vue d’ensemble')}
+      {item('/website?tab=modeles', tab === 'modeles', 'image', 'Modèles de site')}
       {item('/website?tab=perso', tab === 'perso', 'edit', 'Personnalisation')}
       {item('/website?tab=domains', tab === 'domains', 'globe', 'Domaines')}
       {item('/website?tab=studio', tab === 'studio', 'settings', 'Studio')}
@@ -71,10 +73,10 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
   const shell = await getShellData();
   if (!shell) redirect('/auth/login');
 
-  const { tab: tabParam, ok: okParam, err: errParam } = await searchParams;
+  const { tab: tabParam, ok: okParam, err: errParam, type: typeParam } = await searchParams;
   const rawTab = Array.isArray(tabParam) ? tabParam[0] : tabParam;
   const tab =
-    rawTab === 'domains' ? 'domains' : rawTab === 'studio' ? 'studio' : rawTab === 'perso' ? 'perso' : 'overview';
+    rawTab === 'domains' ? 'domains' : rawTab === 'studio' ? 'studio' : rawTab === 'perso' ? 'perso' : rawTab === 'modeles' ? 'modeles' : 'overview';
   const okFlag = Array.isArray(okParam) ? okParam[0] : okParam;
   const errFlag = Array.isArray(errParam) ? errParam[0] : errParam;
 
@@ -115,6 +117,17 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
       }
     />
   );
+
+  // --- Modèles de site tab --------------------------------------------------
+  if (tab === 'modeles') {
+    return (
+      <AppShell active="website" displayName={shell.displayName} company={shell.company} pendingTasks={shell.pendingTasks}>
+        {header}
+        <Tabs tab={tab} />
+        <ModelsTab tenant={tenantId} company={company} plan={plan} config={config} canEdit={canEdit} type={typeParam === 'micropage' || typeParam === 'website' ? typeParam : undefined} />
+      </AppShell>
+    );
+  }
 
   // --- Studio tab -----------------------------------------------------------
   if (tab === 'studio') {
@@ -288,11 +301,12 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
   // published versions. One option per template (deduped), labelled by name.
   const { data: pubData } = await supabase
     .from('template_versions')
-    .select('template_id, templates(name)')
+    .select('template_id, templates(name, kind)')
     .eq('status', 'published');
-  type PubRow = { template_id: string; templates: { name: string } | null };
+  type PubRow = { template_id: string; templates: { name: string; kind: string } | null };
   const modelNames = new Map<string, string>();
   for (const r of (pubData ?? []) as unknown as PubRow[]) {
+    if (r.templates?.kind === 'micropage') continue;
     if (!modelNames.has(r.template_id)) modelNames.set(r.template_id, r.templates?.name ?? r.template_id);
   }
   const templateOptions = [...modelNames]

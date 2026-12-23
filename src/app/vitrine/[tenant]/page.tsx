@@ -4,9 +4,13 @@ import { notFound } from 'next/navigation';
 import { PublishedSiteContent } from '../../../components/published-site-content';
 import { StudioLivePreview } from '../../../components/studio-live-preview';
 import { paletteText } from '../../../core/palette';
+import { resolveHeroMedia } from '../../../core/hero-media';
+import { sanitizeMicropage } from '../../../core/micropage';
 import { createClient } from '../../../lib/supabase/server';
 import { createAdminClient } from '../../../lib/supabase/admin';
 import { submitContact } from './actions';
+import { listPhotos, listThumbs } from './listing-photos';
+import { loadMicropage, MicropageView } from './micropage';
 import { FavoriteButton, FavCount, FavoritesGrid, Gallery, MenuToggle, StorefrontOverlays } from './storefront-client';
 
 /**
@@ -187,48 +191,14 @@ export async function generateMetadata({ params }: PageProps<'/vitrine/[tenant]'
   const { data } = await supabase.rpc('haven_public_site_meta', { target: tenant });
   const meta = (data ?? null) as SiteMeta | null;
   if (!meta) return { title: 'Nos biens — Haven' };
+  const { data: micropage } = await supabase.rpc('haven_public_micropage', { target: tenant });
+  const published = (micropage as { content?: unknown } | null)?.content;
+  const agent = published ? sanitizeMicropage(published, tenant) : null;
+  if (agent) return { title: agent.name || meta.title, description: agent.intro || undefined };
   return {
     title: meta.seoTitle.trim() || `${meta.title} — Nos biens`,
     description: meta.seoDescription.trim() || undefined,
   };
-}
-
-async function listThumbs(
-  admin: ReturnType<typeof createAdminClient>,
-  tenant: string,
-  ids: string[],
-): Promise<Map<string, string>> {
-  const thumb = new Map<string, string>();
-  if (ids.length === 0) return thumb;
-  const found = await Promise.all(
-    ids.map(async (id) => {
-      const { data: files } = await admin.storage
-        .from(BUCKET)
-        .list(`${tenant}/properties/${id}`, { limit: 1, sortBy: { column: 'name', order: 'asc' } });
-      const file = (files ?? []).find((f) => f.id !== null);
-      return file ? { id, path: `${tenant}/properties/${id}/${file.name}` } : null;
-    }),
-  );
-  const paths = found.filter((x): x is { id: string; path: string } => x !== null);
-  if (paths.length === 0) return thumb;
-  const { data: signed } = await admin.storage.from(BUCKET).createSignedUrls(
-    paths.map((x) => x.path),
-    3600,
-  );
-  (signed ?? []).forEach((s, i) => {
-    if (s.signedUrl) thumb.set(paths[i].id, s.signedUrl);
-  });
-  return thumb;
-}
-
-async function listPhotos(admin: ReturnType<typeof createAdminClient>, tenant: string, id: string): Promise<string[]> {
-  const { data: files } = await admin.storage
-    .from(BUCKET)
-    .list(`${tenant}/properties/${id}`, { limit: 20, sortBy: { column: 'name', order: 'asc' } });
-  const paths = (files ?? []).filter((f) => f.id !== null).map((f) => `${tenant}/properties/${id}/${f.name}`);
-  if (paths.length === 0) return [];
-  const { data: signed } = await admin.storage.from(BUCKET).createSignedUrls(paths, 3600);
-  return (signed ?? []).map((s) => s.signedUrl).filter((u): u is string => Boolean(u));
 }
 
 /**
@@ -819,6 +789,10 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     return <main style={{ maxWidth: 640, margin: '10vh auto', padding: 24, textAlign: 'center' }}><h1>Site temporairement indisponible</h1><p>Merci de revenir ultérieurement.</p></main>;
   }
 
+  // A tenant has one site type online; only then does the micropage take over.
+  const micropage = await loadMicropage(tenant, sp);
+  if (micropage) return <MicropageView page={micropage} sp={sp} />;
+
   const { data: name } = await supabase.rpc('haven_public_tenant', { target: tenant });
   if (!name) notFound();
   const tenantName = name as string;
@@ -894,8 +868,9 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     return (await admin.storage.from(BUCKET).createSignedUrl(p, 3600)).data?.signedUrl ?? '';
   };
   const [logoUrl, agentPhotoUrl, uploadedHeroImageUrl, uploadedHeroVideoUrl] = await Promise.all([sign(meta.logo), sign(meta.agentPhoto), sign(meta.heroImage), sign(meta.heroVideo)]);
-  const heroImageUrl = uploadedHeroImageUrl || design?.heroPosterUrl || '';
-  const heroVideoUrl = uploadedHeroVideoUrl || design?.heroVideoUrl || '';
+  const { image: heroImageUrl, video: heroVideoUrl } = resolveHeroMedia(
+    { heroImage: uploadedHeroImageUrl, heroVideo: uploadedHeroVideoUrl }, design,
+  );
   let body: React.ReactNode;
 
   if (view === 'detail') {
@@ -1062,6 +1037,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
                   <option>Condo</option>
                   <option>Townhouse</option>
                   <option>Appartement</option>
+                  {['Villa', 'Terrain'].filter((type) => allProps.some((p) => p.type === type)).map((type) => <option key={type}>{type}</option>)}
                 </select>
               </label>
               <label>

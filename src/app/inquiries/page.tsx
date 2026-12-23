@@ -8,7 +8,7 @@ import { PageHead, Card, Empty } from '../../lib/ui/primitives';
 import { Ico } from '../../lib/ui/icons';
 import { dateFmt } from '../../lib/ui/format';
 import { deleteInquiry, setInquiryStatus } from './actions';
-import { KINDS, INQUIRY_STATUSES } from './constants';
+import { KINDS, INQUIRY_STATUSES, requestSummary } from './constants';
 import { InquiryForm, type LeadOption, type PropertyOption } from './inquiry-form';
 
 export const metadata: Metadata = { title: 'Demandes — Haven' };
@@ -21,6 +21,7 @@ type Row = {
   message: string;
   lead_id: string;
   property_id: string | null;
+  details: unknown;
 };
 
 const statusColor: Record<string, string> = { Nouvelle: '#c0262d', 'En cours': '#b7791f', Traitée: '#1a7f37' };
@@ -42,7 +43,7 @@ export default async function InquiriesPage({ searchParams }: PageProps<'/inquir
 
   let inqQuery = supabase
     .from('inquiries')
-    .select('id, created_at, kind, status, message, lead_id, property_id')
+    .select('id, created_at, kind, status, message, lead_id, property_id, details')
     .order('created_at', { ascending: false });
   if (safeQ) inqQuery = inqQuery.ilike('message', `%${safeQ}%`);
   if (validKind) inqQuery = inqQuery.eq('kind', kind);
@@ -126,7 +127,10 @@ export default async function InquiriesPage({ searchParams }: PageProps<'/inquir
                 {inquiries.map((i) => (
                   <tr key={i.id}>
                     <td>{dateFmt(i.created_at)}</td>
-                    <td>{i.kind}</td>
+                    <td>
+                      {i.kind}
+                      {requestSummary(i.details) ? <div className="tiny muted">{requestSummary(i.details)}</div> : null}
+                    </td>
                     <td>
                       <form action={setInquiryStatus} className="inline">
                         <span

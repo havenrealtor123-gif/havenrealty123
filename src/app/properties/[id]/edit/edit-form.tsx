@@ -3,6 +3,7 @@
 import { useActionState } from 'react';
 import { updateProperty, type PropertyState } from '../../actions';
 import { TYPES } from '../../constants';
+import { LocationFields, type LocationValues } from '../../location-fields';
 
 const initial: PropertyState = {};
 const statuses = ['Brouillon', 'Actif', 'Sous contrat', 'Vendu', 'Loué', 'Archivé'];
@@ -28,7 +29,10 @@ export type PropertyValues = {
   bedrooms: number | null;
   baths: number | null;
   description: string;
-};
+  title: string;
+  neighborhood: string;
+  rooms: number | null;
+} & LocationValues;
 
 export function PropertyEditForm({
   property,
@@ -45,6 +49,10 @@ export function PropertyEditForm({
     <form id="property-edit" action={action} className="stack">
       <input type="hidden" name="id" value={property.id} />
       <div className="form-grid">
+        <div className="form-field full">
+          <label htmlFor="pe-title">Titre de l’annonce (facultatif)</label>
+          <input id="pe-title" name="title" maxLength={120} placeholder="Villa lumineuse avec jardin" defaultValue={property.title} />
+        </div>
         <div className="form-field">
           <label htmlFor="pe-address">Adresse *</label>
           <input id="pe-address" name="address" required defaultValue={property.address} />
@@ -52,6 +60,10 @@ export function PropertyEditForm({
         <div className="form-field">
           <label htmlFor="pe-city">Ville *</label>
           <input id="pe-city" name="city" required defaultValue={property.city} />
+        </div>
+        <div className="form-field">
+          <label htmlFor="pe-neighborhood">Quartier</label>
+          <input id="pe-neighborhood" name="neighborhood" maxLength={80} defaultValue={property.neighborhood} />
         </div>
         <div className="form-field">
           <label htmlFor="pe-state">État / région</label>
@@ -97,6 +109,10 @@ export function PropertyEditForm({
           <input id="pe-surface" name="surface" type="number" min={0} step="1" defaultValue={property.surface ?? ''} />
         </div>
         <div className="form-field">
+          <label htmlFor="pe-rooms">Pièces</label>
+          <input id="pe-rooms" name="rooms" type="number" min={0} step="1" defaultValue={property.rooms ?? ''} />
+        </div>
+        <div className="form-field">
           <label htmlFor="pe-bedrooms">Chambres</label>
           <input id="pe-bedrooms" name="bedrooms" type="number" min={0} step="1" defaultValue={property.bedrooms ?? ''} />
         </div>
@@ -109,6 +125,10 @@ export function PropertyEditForm({
           <textarea id="pe-description" name="description" rows={4} defaultValue={property.description} />
         </div>
       </div>
+
+      <hr className="divider" />
+      <h2>Localisation publique</h2>
+      <LocationFields value={property} />
 
       {state.error ? <p style={{ color: '#c0262d', margin: '4px 0 0' }}>{state.error}</p> : null}
     </form>

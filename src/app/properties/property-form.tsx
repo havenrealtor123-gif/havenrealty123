@@ -6,6 +6,7 @@ import { Ico } from '../../lib/ui/icons';
 import { Card } from '../../lib/ui/primitives';
 import { addProperty, type PropertyState } from './actions';
 import { STATUSES, TYPES } from './constants';
+import { LocationFields } from './location-fields';
 
 const initial: PropertyState = {};
 
@@ -28,6 +29,10 @@ export function PropertyForm({ currency, unit }: { currency: string; unit: strin
       <div className="stack">
         <Card title="Informations principales">
           <div className="form-grid">
+            <div className="form-field full">
+              <label htmlFor="pf-title">Titre de l’annonce (facultatif)</label>
+              <input id="pf-title" name="title" maxLength={120} placeholder="Villa lumineuse avec jardin" />
+            </div>
             <div className="form-field">
               <label htmlFor="pf-address">Adresse *</label>
               <input id="pf-address" name="address" required />
@@ -35,6 +40,10 @@ export function PropertyForm({ currency, unit }: { currency: string; unit: strin
             <div className="form-field">
               <label htmlFor="pf-city">Ville *</label>
               <input id="pf-city" name="city" required />
+            </div>
+            <div className="form-field">
+              <label htmlFor="pf-neighborhood">Quartier</label>
+              <input id="pf-neighborhood" name="neighborhood" maxLength={80} />
             </div>
             <div className="form-field">
               <label htmlFor="pf-state">État / région</label>
@@ -70,6 +79,10 @@ export function PropertyForm({ currency, unit }: { currency: string; unit: strin
               <input id="pf-surface" name="surface" type="number" min={0} step="1" />
             </div>
             <div className="form-field">
+              <label htmlFor="pf-rooms">Pièces</label>
+              <input id="pf-rooms" name="rooms" type="number" min={0} step="1" />
+            </div>
+            <div className="form-field">
               <label htmlFor="pf-bedrooms">Chambres</label>
               <input id="pf-bedrooms" name="bedrooms" type="number" min={0} step="1" defaultValue={3} />
             </div>
@@ -92,6 +105,9 @@ export function PropertyForm({ currency, unit }: { currency: string; unit: strin
               <textarea id="pf-description" name="description" rows={4} />
             </div>
           </div>
+        </Card>
+        <Card title="Localisation publique">
+          <LocationFields />
         </Card>
       </div>
 

@@ -17,7 +17,7 @@ export async function GET() {
     const db = createAdminClient();
 
     const [tpl, ver, sites, tenants] = await Promise.all([
-      db.from('templates').select('id,name,description'),
+      db.from('templates').select('id,name,description').eq('kind', 'website'),
       db.from('template_versions').select('template_id,version,renderer,minimum_plan,section_order,status,created_at'),
       db.from('sites').select('tenant_id,template_id,template_version'),
       db.from('tenants').select('id,company,name,website'),

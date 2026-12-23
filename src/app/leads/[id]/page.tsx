@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
+import { requestSummary } from '../../inquiries/constants';
 import { createClient } from '../../../lib/supabase/server';
 import { AppShell } from '../../../components/app-shell';
 import { getShellData } from '../../../lib/ui/shell-data';
@@ -95,14 +96,14 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
   const [tasksRes, apptRes, inqRes, leadsRes, propsRes] = await Promise.all([
     supabase.from('tasks').select('id, title, due, done, priority').eq('lead_id', id).order('due', { ascending: true, nullsFirst: false }),
     supabase.from('appointments').select('id, title, starts_at, done').eq('lead_id', id).order('starts_at', { ascending: false }),
-    supabase.from('inquiries').select('id, kind, message, created_at, property_id').eq('lead_id', id).order('created_at', { ascending: false }),
+    supabase.from('inquiries').select('id, kind, message, created_at, property_id, details').eq('lead_id', id).order('created_at', { ascending: false }),
     supabase.from('leads').select('id, name').order('name'),
     supabase.from('properties').select('id, address, city, price').order('address'),
   ]);
   const allLeads = (leadsRes.data ?? []) as { id: string; name: string }[];
   const tasks = (tasksRes.data ?? []) as { id: string; title: string; due: string | null; done: boolean; priority: string }[];
   const appointments = (apptRes.data ?? []) as { id: string; title: string; starts_at: string; done: boolean }[];
-  const inquiries = (inqRes.data ?? []) as { id: string; kind: string; message: string; created_at: string; property_id: string | null }[];
+  const inquiries = (inqRes.data ?? []) as { id: string; kind: string; message: string; created_at: string; property_id: string | null; details: unknown }[];
   const properties = (propsRes.data ?? []) as { id: string; address: string; city: string; price: number }[];
 
   // Dynamic lists kept in `details` (see actions.ts).
@@ -382,6 +383,7 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
                       <div className="small muted">
                         {prop ? prop.address : 'Contact général'} · {dateFmt(q.created_at)}
                       </div>
+                      {requestSummary(q.details) ? <div className="small">{requestSummary(q.details)}</div> : null}
                       <p style={{ whiteSpace: 'pre-wrap', margin: '6px 0 0' }}>{q.message}</p>
                       {prop ? (
                         <Link className="btn ghost" href={`/properties/${prop.id}`} style={{ marginTop: 8 }}>

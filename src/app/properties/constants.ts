@@ -4,5 +4,6 @@
 export const STATUSES = ['Actif', 'Sous contrat', 'Brouillon', 'Vendu', 'Loué', 'Archivé'];
 export const TRANSACTIONS = ['Vente', 'Location'];
 
-// Property type, matching the prototype (Maison / Condo / Townhouse / Appartement).
-export const TYPES = ['Maison', 'Condo', 'Townhouse', 'Appartement'];
+// Property type, matching the prototype (Maison / Condo / Townhouse / Appartement),
+// plus Villa and Terrain.
+export const TYPES = ['Maison', 'Condo', 'Townhouse', 'Appartement', 'Villa', 'Terrain'];

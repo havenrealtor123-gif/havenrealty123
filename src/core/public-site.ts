@@ -1,6 +1,7 @@
 import { getStudio, mediaURL, fonts, views, type Entry, type SiteConfig, type NavItem } from './demo';
 import { sections } from './catalog';
 import { paletteText } from './palette';
+import { resolveHeroMedia } from './hero-media';
 export { mediaURL } from './demo';
 
 export const previewKey = (token: string) => 'haven-studio-preview:' + token;
@@ -142,23 +143,31 @@ export function applyPresentation(site: SiteConfig, context: { tenant: string; r
       if (description) description.textContent = copy[1];
     }
     if (hero && site.version.layout === 'modern' && !hero.querySelector('.haven-hero-search')) hero.querySelector('.hw-hero-content')?.append(search(context.link('properties'), context.tenant));
-    const image = mediaURL(site.heroImage || design?.heroPosterUrl || '');
-    const video = mediaURL(site.heroVideo || design?.heroVideoUrl || '');
-    const media = hero?.querySelector<HTMLVideoElement>('video');
-    if (hero && media && (image || video)) {
+    const { image, video } = resolveHeroMedia(
+      { heroImage: mediaURL(site.heroImage), heroVideo: mediaURL(site.heroVideo) },
+      { heroPosterUrl: mediaURL(design?.heroPosterUrl || ''), heroVideoUrl: mediaURL(design?.heroVideoUrl || '') },
+    );
+    if (hero && (image || video)) {
+      const current = hero.querySelector<HTMLVideoElement | HTMLImageElement>('video, .haven-hero-image');
       if (video) {
+        const media = current instanceof HTMLVideoElement ? current : document.createElement('video');
+        media.autoplay = true; media.muted = true; media.loop = true; media.playsInline = true;
         media.src = video;
-        if (image) media.poster = image;
+        media.poster = image;
+        if (media !== current) {
+          if (current) current.replaceWith(media);
+          else hero.prepend(media);
+        }
       } else {
-        const replacement = document.createElement('img');
+        const replacement = current instanceof HTMLImageElement ? current : document.createElement('img');
         replacement.className = 'haven-hero-image'; replacement.alt = ''; replacement.src = image;
-        media.replaceWith(replacement);
+        if (replacement !== current) {
+          if (current) current.replaceWith(replacement);
+          else hero.prepend(replacement);
+        }
         hero.querySelector('.hw-video-control')?.remove();
       }
       hero.querySelector('.hw-hero-caption')?.remove();
-    } else if (hero && image && !video) {
-      const existing = hero.querySelector<HTMLImageElement>('.haven-hero-image');
-      if (existing) existing.src = image;
     }
   }
 

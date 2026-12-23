@@ -28,7 +28,7 @@ export async function GET() {
     const ctx = await context();
     if (!ctx) return Response.json({ error: 'Accès refusé.' }, { status: 403 });
     const [models, versions, site, revisions] = await Promise.all([
-      ctx.userDb.from('templates').select('id,name,description'),
+      ctx.userDb.from('templates').select('id,name,description').eq('kind', 'website'),
       ctx.userDb.from('template_versions').select('template_id,version,renderer,minimum_plan,section_order,design,status,created_at').eq('status', 'published'),
       ctx.userDb.from('sites').select('draft,published,template_id,template_version').eq('tenant_id', ctx.tenantId).maybeSingle(),
       ctx.userDb.from('site_revisions').select('id,content,created_at,template_id,template_version').eq('tenant_id', ctx.tenantId).order('id', { ascending: false }).limit(20),
@@ -65,7 +65,7 @@ export async function POST(request: Request) {
     if (!template || !isLayout(template.renderer)) throw new Error('Version de modèle introuvable.');
     if (body.action === 'publish' && (template.status !== 'published' || plans.indexOf(ctx.plan as typeof plans[number]) < plans.indexOf(template.minimum_plan))) throw new Error('Ce modèle n’est pas publié ou n’est pas disponible pour votre offre.');
     const safeDraft = { ...body.draft, model, version: { number: version, layout: template.renderer, minimum: template.minimum_plan, order: template.section_order, design: template.design, status: template.status === 'published' ? 'Publié' : 'Archivé' } };
-    const { data: existing, error: siteError } = await ctx.admin.from('sites').select('draft,template_id,template_version').eq('tenant_id', ctx.tenantId).maybeSingle();
+    const { data: existing, error: siteError } = await ctx.admin.from('sites').select('draft,template_id,template_version,site_type').eq('tenant_id', ctx.tenantId).maybeSingle();
     if (siteError) throw siteError;
     if (!existing) {
       const { error } = await ctx.admin.from('sites').insert({ tenant_id: ctx.tenantId, slug: ctx.tenantId, draft: safeDraft });
@@ -122,6 +122,11 @@ export async function POST(request: Request) {
       };
       const { error: syncError } = await ctx.admin.from('tenants').update({ website: next }).eq('id', ctx.tenantId);
       if (syncError) throw syncError;
+      // Publishing the full website puts it back online; the micropage is kept.
+      if (existing?.site_type === 'micropage') {
+        const { error: typeError } = await ctx.userDb.rpc('haven_set_site_type', { target: ctx.tenantId, kind: 'website' });
+        if (typeError) throw typeError;
+      }
     }
     return Response.json({ ok: true });
   } catch (error) { return failure(error); }
