@@ -14,8 +14,9 @@ const home = `${base}/vitrine/${tenant}`;
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     async function open(view = '') {
-      await page.goto(home + (view ? `?view=${view}` : ''));
-      await expect(page.locator('#app')).toHaveAttribute('data-haven-selection-enabled', 'false');
+      await page.goto(home + (view ? `?view=${view}` : ''), { waitUntil: 'networkidle' });
+      // Only set on a tenant with Studio texts; a public page must never have it on.
+      await expect(page.locator('#app')).not.toHaveAttribute('data-haven-selection-enabled', 'true');
     }
     await open();
     const editorialModule = ts.transpileModule(fs.readFileSync('src/core/public-site.ts', 'utf8'), {
