@@ -38,7 +38,7 @@ export const EN: Record<string, string> = {
   'Contactez votre agent : de nouveaux biens arrivent régulièrement.': 'Contact your agent: new properties are added regularly.',
   'Ce bien n’est plus disponible': 'This property is no longer available',
   'Il est peut-être vendu, loué ou retiré de la vente.': 'It may have been sold, rented or withdrawn.',
-  '{title}, photo {i} sur {n}': '{title}, photo {i} of {n}', 'Afficher la photo {i}': 'Show photo {i}', 'Carte : {name}': 'Map: {name}',
+  '{title}, photo {i} sur {n}': '{title}, photo {i} of {n}', 'Afficher la photo {i}': 'Show photo {i}', 'Agrandir la photo': 'Enlarge the photo', Zoomer: 'Zoom in', 'Dézoomer': 'Zoom out', 'Carte : {name}': 'Map: {name}',
   'Ceci est un aperçu : aucune demande n’a été envoyée.': 'This is a preview: no request was sent.',
   'Envoi impossible. Vérifiez votre connexion et réessayez.': 'Could not send. Check your connection and try again.',
   'Merci !': 'Thank you!', Fermer: 'Close', 'Site web': 'Website', 'Bien concerné': 'Property', 'Choisissez un bien': 'Choose a property',

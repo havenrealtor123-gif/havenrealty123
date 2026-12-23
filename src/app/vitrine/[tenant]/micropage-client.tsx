@@ -6,23 +6,6 @@ import { translator, type Lang } from '../../../core/i18n';
 import { REASONS, SELLER_REASONS } from '../../../core/micropage';
 import { submitRequest } from './micropage-actions';
 
-export function MicropageGallery({ photos, title, lang }: { photos: string[]; title: string; lang: Lang }) {
-  const tr = translator(lang);
-  const [current, setCurrent] = useState(0);
-  return (
-    <div className="mp-shots">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <div><img src={photos[current]} alt={photos.length > 1 ? tr('{title}, photo {i} sur {n}', { title, i: current + 1, n: photos.length }) : title} /></div>
-      {photos.length > 1 ? photos.map((photo, index) => (
-        <button type="button" key={photo} aria-label={tr('Afficher la photo {i}', { i: index + 1 })} aria-pressed={index === current} onClick={() => setCurrent(index)}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photo} alt="" loading="lazy" />
-        </button>
-      )) : null}
-    </div>
-  );
-}
-
 export function MicropageMap(props: { latitude: number; longitude: number; exact: boolean; label: string; lang: Lang }) {
   const [failed, setFailed] = useState(false);
   return failed ? null : <div className="mp-map" role="group" aria-label={translator(props.lang)('Carte : {name}', { name: props.label })}><LocationMap latitude={props.latitude} longitude={props.longitude} exact={props.exact} onFail={() => setFailed(true)} /></div>;
