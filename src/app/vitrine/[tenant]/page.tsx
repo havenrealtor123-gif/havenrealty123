@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { PublishedSiteContent } from '../../../components/published-site-content';
 import { StudioLivePreview } from '../../../components/studio-live-preview';
 import { paletteText } from '../../../core/palette';
+import { resolveHeroMedia } from '../../../core/hero-media';
 import { createClient } from '../../../lib/supabase/server';
 import { createAdminClient } from '../../../lib/supabase/admin';
 import { submitContact } from './actions';
@@ -894,8 +895,9 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     return (await admin.storage.from(BUCKET).createSignedUrl(p, 3600)).data?.signedUrl ?? '';
   };
   const [logoUrl, agentPhotoUrl, uploadedHeroImageUrl, uploadedHeroVideoUrl] = await Promise.all([sign(meta.logo), sign(meta.agentPhoto), sign(meta.heroImage), sign(meta.heroVideo)]);
-  const heroImageUrl = uploadedHeroImageUrl || design?.heroPosterUrl || '';
-  const heroVideoUrl = uploadedHeroVideoUrl || design?.heroVideoUrl || '';
+  const { image: heroImageUrl, video: heroVideoUrl } = resolveHeroMedia(
+    { heroImage: uploadedHeroImageUrl, heroVideo: uploadedHeroVideoUrl }, design,
+  );
   let body: React.ReactNode;
 
   if (view === 'detail') {
