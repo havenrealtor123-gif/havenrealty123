@@ -7,6 +7,7 @@ import { plans, type Plan } from '../../core/catalog';
 import { groupAreas, isMicropageLayout, MICROPAGE_LAYOUTS, listingTitle, placeLabel, sanitizeMicropage, starterMicropage, type MicropageListing } from '../../core/micropage';
 import { listThumbs } from '../vitrine/[tenant]/listing-photos';
 import type { WebsiteConfig } from './constants';
+import { allFonts } from '../vitrine/[tenant]/micropage-fonts';
 import { MicropageEditor } from './micropage-editor';
 import { SwitchSite } from './switch-site';
 
@@ -107,6 +108,7 @@ export async function ModelsTab({ tenant, company, plan, config, canEdit, type }
           pending={Boolean(row?.published) && JSON.stringify(sanitizeMicropage(row?.published, tenant)) !== JSON.stringify(content)}
           media={media}
           models={choices}
+          fonts={allFonts}
           listings={listings.map((p) => ({ id: p.id, title: listingTitle(p), place: placeLabel(p) }))}
           areas={areas.map((area) => ({ key: area.key, name: area.name, count: area.listings.length, fallback: thumbs.get(area.listings[0].id) ?? '' }))}
         />

@@ -7,7 +7,8 @@ import {
 import { siteLang, tr } from './lang';
 import { listPhotos, listThumbs } from './listing-photos';
 import { one, signMedia, type Micropage, type Search } from './micropage-data';
-import { micropageFonts } from './micropage-fonts';
+import { themeVars } from '../../../core/micropage-theme';
+import { allFonts, micropageFonts } from './micropage-fonts';
 import { MicropageMap, MicropageRequests } from './micropage-client';
 import { MicropageGallery } from './micropage-gallery';
 
@@ -346,11 +347,13 @@ export async function MicropageView({ page, sp }: { page: Micropage; sp: Search 
     body = <Home t={{ ...base, thumbs }} featured={featured} areas={areas.map((area) => ({ ...area, url: media.get(area.image) || thumbs.get(area.listings[0].id) }))} />;
   }
 
+  const vars = themeVars(layout, content.theme);
+  const theme = Object.keys(vars).length ? (vars as CSSProperties) : undefined;
   return (
     <>
       <link rel="stylesheet" href="/assets/micropage/micropage.css" precedence="haven-micropage" />
       {siteLang() === 'en' ? <script dangerouslySetInnerHTML={{ __html: "document.documentElement.lang='en'" }} /> : null}
-      <div className={`mp ${micropageFonts[layout]}`} data-model={layout} lang={siteLang()}>
+      <div className={`mp ${page.preview || content.theme.font ? allFonts : micropageFonts[layout]}`} data-model={layout} data-font={content.theme.font || undefined} style={theme} lang={siteLang()}>
         {body}
         {view !== 'detail' ? (
           <nav className="mp-bar" aria-label={tr('Actions rapides')}>

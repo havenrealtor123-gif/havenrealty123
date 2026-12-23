@@ -122,6 +122,16 @@ try {
   assert.equal((await page()).content.name, 'Awa');
   await as('authenticated', other);
   assert.equal((await rows('select * from micropages')).length, 0);
+  // Colours and font: online at once, without publishing the texts being drafted.
+  const theme = { palette: 'ocean', font: 'lora' };
+  await assert.rejects(rows('select haven_save_micropage_theme($1,$2)', [a, theme]), /Access denied/);
+  await as('anon');
+  await assert.rejects(rows('select haven_save_micropage_theme($1,$2)', [a, theme]), /permission denied/);
+  await as('authenticated', owner);
+  await assert.rejects(rows("select haven_save_micropage_theme($1,'[]')", [a]), /Invalid theme/);
+  await rows('select haven_save_micropage_theme($1,$2)', [a, theme]);
+  assert.deepEqual((await page()).content, { name: 'Awa', theme });
+  assert.deepEqual((await rows('select draft from micropages'))[0].draft, { name: 'Brouillon', theme });
   console.log('PASS: micropage draft, publication, switch back and forth, isolation.');
 
   await as('');
