@@ -19,6 +19,7 @@ if (process.argv[2] === 'build') process.exit(spawnSync(process.execPath, [next,
 const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222';
 const ownerA = '33333333-3333-4333-8333-333333333333', ownerB = '44444444-4444-4444-8444-444444444444';
 const SECRET = { address: '99 impasse Confidentielle', lat: 9.654321, lng: -13.543219 };
+const MODELS = ['essentiel', 'immersion', 'carnet', 'riviera', 'mosaique'];
 const out = 'test-results/micropage'; fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
 
 const api = await startFakeSupabase(39880);
@@ -120,9 +121,9 @@ try {
   await step('modèles non publiés: rien n’apparaît dans le CRM', async () => { assert.match(await text(agentA, modeles), /Aucun modèle de micropage/); });
   await api.db.exec("update template_versions set status='published' where template_id like 'micropage-%'");
 
-  await step('2. trois modèles proposés dans l’onglet Micropage, cinq dans Site web complet', async () => {
+  await step('2. cinq modèles proposés dans l’onglet Micropage, cinq dans Site web complet', async () => {
     await agentA.goto(modeles);
-    assert.equal(await agentA.locator('.mpe-model.is-choice').count(), 3);
+    assert.equal(await agentA.locator('.mpe-model.is-choice').count(), 5);
     await agentA.screenshot({ path: `${out}/crm-micropage.png`, fullPage: true });
     await agentA.getByRole('link', { name: /Site web complet/ }).click();
     await agentA.waitForURL(/type=website/);
@@ -331,8 +332,8 @@ try {
   });
 
   await agentA.goto(modeles); await agentA.locator('.mpe-check', { hasText: 'Terrain' }).click(); await agentA.locator('.mpe-area', { hasText: 'Nongo' }).getByLabel('Visible').check(); await save(agentA);
-  await step('12. trois modèles × mobile, tablette, ordinateur: aucun débordement', async () => {
-    for (const model of ['essentiel', 'immersion', 'carnet']) for (const width of [360, 390, 820, 1440]) for (const view of ['', '&view=properties', '&view=detail&id=villa']) {
+  await step('12. cinq modèles × mobile, tablette, ordinateur: aucun débordement', async () => {
+    for (const model of MODELS) for (const width of [360, 390, 820, 1440]) for (const view of ['', '&view=properties', '&view=detail&id=villa']) {
       await agentA.setViewportSize({ width, height: 900 }); await agentA.goto(`${home}?apercu=micropage&modele=${model}${view}`); await agentA.locator(`.mp[data-model=${model}]`).waitFor(); await agentA.evaluate(() => document.fonts.ready);
       const size = await agentA.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); assert.ok(size[0] <= size[1], `${model} ${width} ${view}: ${size}`);
       const wide = await agentA.evaluate(() => [...document.querySelectorAll('.mp h1,.mp h2,.mp h3,.mp-big,.mp-btn')].filter((e) => e.offsetParent && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth) && !e.closest('.mp-reel')).map((e) => e.innerText)); assert.deepEqual(wide, [], `${model} ${width} ${view}`);
@@ -340,8 +341,8 @@ try {
       if (width !== 360) await agentA.screenshot({ path: `${out}/${model}-${width}${view.includes('detail') ? '-fiche' : view ? '-liste' : ''}.png`, fullPage: true });
     }
   });
-  await step('pages de liste: 3, 2 et 1 colonnes; barre mobile sur les 3 modèles', async () => {
-    for (const model of ['essentiel', 'immersion', 'carnet']) for (const [width, columns] of [[1440, 3], [820, 2], [390, 1]]) {
+  await step('pages de liste: 3, 2 et 1 colonnes; barre mobile sur les 5 modèles', async () => {
+    for (const model of MODELS) for (const [width, columns] of [[1440, 3], [820, 2], [390, 1]]) {
       await agentA.setViewportSize({ width, height: 900 });
       for (const q of ['&view=properties', '&view=properties&secteur=kindia']) { await agentA.goto(`${home}?apercu=micropage&modele=${model}${q}`); assert.equal((await agentA.locator('.mp-page .mp-list').evaluate((e) => getComputedStyle(e).gridTemplateColumns)).split(' ').length, columns, `${model} ${width} ${q}`); }
       if (width === 1440) await agentA.screenshot({ path: `${out}/secteur-${model}.png` });
@@ -350,11 +351,36 @@ try {
       if (width === 390) { assert.deepEqual(await bar.locator('a').allInnerTexts(), ['Appeler', 'WhatsApp', 'Visite']); await agentA.screenshot({ path: `${out}/barre-${model}.png` }); await agentA.evaluate(() => scrollTo(0, 1e6)); const [foot, b] = [await agentA.locator('.mp-foot').boundingBox(), await bar.boundingBox()]; assert.ok(foot.y + foot.height <= b.y, 'la barre ne cache pas le bas de page'); await bar.getByText('Visite').click(); await agentA.getByRole('dialog').waitFor(); }
     }
   });
-  await step('fiche: photo en plein écran, zoom, déplacement, navigation, fermeture (3 modèles, souris et clavier)', async () => {
+  await step('Riviera et Mosaïque: 1 à 8 biens à la une sans trou, contacts complets, contenu minimal', async () => {
+    const [{ draft }] = await rows('select draft from micropages where tenant_id=$1', [A]);
+    for (let i = 1; i <= 8; i++) await add(A, `une${i}`, { title: `Bien ${i}`, neighborhood: `Quartier ${i}` });
+    for (const model of ['riviera', 'mosaique']) {
+      for (let n = 1; n <= 8; n++) {
+        await rows("update micropages set draft = jsonb_set(draft, '{featured}', $2::jsonb) where tenant_id=$1", [A, JSON.stringify(Array.from({ length: n }, (_, i) => `une${i + 1}`))]);
+        for (const width of [390, 820, 1100, 1440]) {
+          await agentA.setViewportSize({ width, height: 900 }); await agentA.goto(`${home}?apercu=micropage&modele=${model}`);
+          assert.equal(await agentA.locator('.mp-list .mp-card').count(), n);
+          const size = await agentA.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); assert.ok(size[0] <= size[1], `${model} ${n} ${width}`);
+          if (model === 'mosaique' && width !== 390) assert.ok(await agentA.locator('.mp-list').evaluate((e) => { const box = e.getBoundingClientRect(), rows = {}; for (const c of e.children) { const r = c.getBoundingClientRect(); rows[Math.round(r.top)] = Math.max(rows[Math.round(r.top)] ?? 0, r.right); } return Object.values(rows).every((right) => Math.abs(right - box.right) < 2); }), `rangées pleines: ${n} biens, ${width}`);
+        }
+      }
+      const actions = await agentA.locator('.mp-id a:visible').allInnerTexts(); for (const label of ['Voir tous les biens disponibles', 'Programmer une visite', 'Me contacter', 'Appeler', 'WhatsApp', 'Enregistrer mon contact']) assert.equal(actions.filter((x) => x.trim() === label).length, 1, `${model}: ${label}`);
+      await agentA.setViewportSize({ width: 390, height: 844 }); const all = (await agentA.locator('.mp a:visible').allInnerTexts()).map((x) => x.trim()); for (const label of ['Programmer une visite', 'Me contacter', 'Enregistrer mon contact', 'Appeler', 'Visite']) assert.equal(all.filter((x) => x === label).length, 1, `${model} mobile: ${label}`);
+      await rows("update micropages set draft = draft || $2::jsonb where tenant_id=$1", [A, JSON.stringify({ name: 'Cabinet Immobilier Internationalement-Reconnu de Conakry', intro: '', photo: '', phone: '', whatsapp: '', figure: { value: '', label: '' }, testimonials: [] })]);
+      for (const width of [360, 820, 1440]) {
+        await agentA.setViewportSize({ width, height: 900 }); await agentA.goto(`${home}?apercu=micropage&modele=${model}`); await agentA.evaluate(() => document.fonts.ready);
+        const size = await agentA.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); assert.ok(size[0] <= size[1]); assert.ok(await agentA.locator('.mp h1').evaluate((e) => e.scrollWidth <= e.clientWidth + 1), 'nom long'); assert.equal(await agentA.locator('.mp-pair').count(), 0);
+        await agentA.screenshot({ path: `${out}/${model}-${width}-minimal.png`, fullPage: true });
+      }
+      await rows('update micropages set draft=$2 where tenant_id=$1', [A, draft]);
+    }
+    await rows("delete from properties where tenant_id=$1 and id like 'une%'", [A]);
+  });
+  await step('fiche: photo en plein écran, zoom, déplacement, navigation, fermeture (5 modèles, souris et clavier)', async () => {
     const extra = await sharp({ create: { width: 350, height: 600, channels: 3, background: '#9a6bb0' } }).jpeg().toBuffer();
     for (const n of [2, 3]) api.files.set(`haven-media/${A}/properties/villa/${n}.jpg`, { bytes: extra, mime: 'image/jpeg', id: `villa${n}`, created: '2026-12-01' });
     await agentA.setViewportSize({ width: 1440, height: 900 });
-    for (const model of ['essentiel', 'immersion', 'carnet']) {
+    for (const model of MODELS) {
       await agentA.goto(`${home}?apercu=micropage&modele=${model}&view=detail&id=villa`);
       const d = agentA.locator('.mp-view'), img = d.locator('img'), scale = () => img.evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).a), x = () => img.evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).e);
       const opener = agentA.getByRole('button', { name: 'Agrandir la photo' });
@@ -394,10 +420,11 @@ try {
   });
   // Thumbnails of the model picker: node tests/micropage.mjs thumbs
   if (process.argv[2] === 'thumbs') {
+    const wanted = MODELS.filter((model) => !process.argv[3] || process.argv.slice(3).includes(model));
     api.files.clear();
     await rows("update micropages set draft = draft || '{\"name\":\"Votre nom\",\"intro\":\"Votre agent immobilier, à votre écoute.\",\"photo\":\"\"}' where tenant_id=$1", [A]);
     await agentA.setViewportSize({ width: 420, height: 560 });
-    for (const model of ['essentiel', 'immersion', 'carnet']) { await agentA.goto(`${home}?apercu=micropage&modele=${model}`); await agentA.evaluate(() => document.fonts.ready); await sharp(await agentA.screenshot()).webp({ quality: 82 }).toFile(`public/assets/micropage/${model}.webp`); }
+    for (const model of wanted) { await agentA.goto(`${home}?apercu=micropage&modele=${model}`); await agentA.evaluate(() => document.fonts.ready); await sharp(await agentA.screenshot()).webp({ quality: 82 }).toFile(`public/assets/micropage/${model}.webp`); }
   }
   await step('CRM utilisable sur mobile', async () => { await agentA.setViewportSize({ width: 390, height: 844 }); await agentA.goto(modeles); await agentA.screenshot({ path: `${out}/crm-mobile.png`, fullPage: true }); const size = await agentA.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); assert.ok(size[0] <= size[1], String(size)); });
   await step('aucune erreur JavaScript dans le navigateur', async () => { assert.deepEqual([...new Set(problems)], []); });

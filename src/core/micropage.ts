@@ -4,7 +4,7 @@
 
 import { formatPrice, formatSurface, translator, type Lang } from './i18n';
 
-export const MICROPAGE_LAYOUTS = ['essentiel', 'immersion', 'carnet'] as const;
+export const MICROPAGE_LAYOUTS = ['essentiel', 'immersion', 'carnet', 'riviera', 'mosaique'] as const;
 export type MicropageLayout = (typeof MICROPAGE_LAYOUTS)[number];
 export const isMicropageLayout = (value: unknown): value is MicropageLayout =>
   typeof value === 'string' && (MICROPAGE_LAYOUTS as readonly string[]).includes(value);

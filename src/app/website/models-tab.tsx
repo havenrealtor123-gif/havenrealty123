@@ -4,7 +4,7 @@ import { createAdminClient } from '../../lib/supabase/admin';
 import { Badge, Card } from '../../lib/ui/primitives';
 import { Ico } from '../../lib/ui/icons';
 import { plans, type Plan } from '../../core/catalog';
-import { groupAreas, isMicropageLayout, listingTitle, placeLabel, sanitizeMicropage, starterMicropage, type MicropageListing } from '../../core/micropage';
+import { groupAreas, isMicropageLayout, MICROPAGE_LAYOUTS, listingTitle, placeLabel, sanitizeMicropage, starterMicropage, type MicropageListing } from '../../core/micropage';
 import { listThumbs } from '../vitrine/[tenant]/listing-photos';
 import type { WebsiteConfig } from './constants';
 import { MicropageEditor } from './micropage-editor';
@@ -91,7 +91,8 @@ export async function ModelsTab({ tenant, company, plan, config, canEdit, type }
     listThumbs(admin, tenant, areas.map((area) => area.listings[0].id)),
   ]);
   const media = Object.fromEntries((signed?.data ?? []).flatMap((item) => (item.path && item.signedUrl ? [[item.path, item.signedUrl]] : [])));
-  const choices = models.filter((model) => model.kind === 'micropage' && isMicropageLayout(model.layout));
+  const choices = models.filter((model) => model.kind === 'micropage' && isMicropageLayout(model.layout))
+    .sort((a, b) => (MICROPAGE_LAYOUTS as readonly string[]).indexOf(a.layout) - (MICROPAGE_LAYOUTS as readonly string[]).indexOf(b.layout));
   return (
     <>
       {tabs}
