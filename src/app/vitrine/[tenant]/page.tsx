@@ -10,6 +10,9 @@ import { createClient } from '../../../lib/supabase/server';
 import { createAdminClient } from '../../../lib/supabase/admin';
 import { submitContact } from './actions';
 import { listPhotos, listThumbs } from './listing-photos';
+import { formatPrice, formatSurface, translate } from '../../../core/i18n';
+import { localeFrom, type AgentLocale } from '../../../lib/ui/format';
+import { browserLang, initLang, siteLang, tr } from './lang';
 import { loadMicropage, MicropageView } from './micropage';
 import { FavoriteButton, FavCount, FavoritesGrid, Gallery, MenuToggle, StorefrontOverlays } from './storefront-client';
 
@@ -61,6 +64,7 @@ type Property = {
   bedrooms: number | null;
   type: string;
   description: string;
+  locale: AgentLocale; // currency and unit the agent enters amounts in
 };
 
 const BUCKET = 'haven-media';
@@ -166,9 +170,8 @@ const FAQ: [string, string][] = [
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-const eur = (n: number) =>
-  new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(Number(n) || 0);
-const priceLabel = (p: Property) => eur(p.price) + (p.transaction === 'Location' ? ' / mois' : '');
+const priceLabel = (p: Property) => formatPrice(Number(p.price) || 0, p.locale.currency, siteLang()) + (p.transaction === 'Location' ? tr(' / mois') : '');
+const currencySymbol = (currency: string) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency, currencyDisplay: 'narrowSymbol' }).formatToParts(0).find((part) => part.type === 'currency')?.value ?? currency;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
 const brandSvg =
   '<svg viewBox="0 0 42 42" fill="none"><path d="M4 35V13L21 3l17 10v22H25V20h-8v15Z" stroke="currentColor" stroke-width="2"/><path d="M4 13l17 10 17-10M21 3v20" stroke="#b78d48" stroke-width="2"/></svg>';
@@ -182,21 +185,23 @@ const initials = (s: string) =>
 
 export async function generateMetadata({ params }: PageProps<'/vitrine/[tenant]'>): Promise<Metadata> {
   const { tenant } = await params;
+  const lang = await browserLang();
+  const tr = (text: string) => translate(lang, text);
   const supabase = await createClient();
   const admin = createAdminClient();
   const { data: access } = await admin.from('sites').select('suspended').eq('tenant_id', tenant).maybeSingle();
   if (access?.suspended) {
-    return { title: 'Site temporairement indisponible — Haven' };
+    return { title: tr('Site temporairement indisponible — Haven') };
   }
   const { data } = await supabase.rpc('haven_public_site_meta', { target: tenant });
   const meta = (data ?? null) as SiteMeta | null;
-  if (!meta) return { title: 'Nos biens — Haven' };
+  if (!meta) return { title: tr('Nos biens — Haven') };
   const { data: micropage } = await supabase.rpc('haven_public_micropage', { target: tenant });
   const published = (micropage as { content?: unknown } | null)?.content;
   const agent = published ? sanitizeMicropage(published, tenant) : null;
   if (agent) return { title: agent.name || meta.title, description: agent.intro || undefined };
   return {
-    title: meta.seoTitle.trim() || `${meta.title} — Nos biens`,
+    title: meta.seoTitle.trim() || `${meta.title}${tr(' — Nos biens')}`,
     description: meta.seoDescription.trim() || undefined,
   };
 }
@@ -241,16 +246,16 @@ function Specs({ p, big = false }: { p: Property; big?: boolean }) {
     <div className={big ? 'hw-specs big' : 'hw-specs'}>
       {p.bedrooms != null ? (
         <span>
-          <Ico name="bed" /> {p.bedrooms} {big ? 'chambres' : 'ch.'}
+          <Ico name="bed" /> {p.bedrooms} {big ? tr(siteLang() === 'en' && p.bedrooms === 1 ? 'chambre' : 'chambres') : tr('ch.')}
         </span>
       ) : null}
       {p.surface != null ? (
         <span>
-          <Ico name="size" /> {p.surface} m²
+          <Ico name="size" /> {formatSurface(p.surface, p.locale.unit, siteLang())}
         </span>
       ) : null}
       <span>
-        <Ico name="building" /> {p.type}
+        <Ico name="building" /> {tr(p.type)}
       </span>
     </div>
   );
@@ -273,7 +278,7 @@ function Banner({ eyebrow, title, desc, home }: { eyebrow: string; title: string
         <span className="hw-eyebrow">{eyebrow}</span>
         <h1>{title}</h1>
         {desc ? <p>{desc}</p> : null}
-        <a href={home}>Accueil</a> <span> / {title}</span>
+        <a href={home}>{tr('Accueil')}</a> <span> / {title}</span>
       </div>
     </section>
   );
@@ -284,7 +289,7 @@ function PropertyCard({ p, tenant, thumb, contact }: { p: Property; tenant: stri
   return (
     <article className="hw-property" data-fav-id={p.id}>
       <div className="hw-property-image">
-        <a href={detail} aria-label={`Voir ${p.address}`}>
+        <a href={detail} aria-label={tr('Voir {name}', { name: p.address })}>
           {thumb ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={thumb} alt={p.address} />
@@ -292,8 +297,8 @@ function PropertyCard({ p, tenant, thumb, contact }: { p: Property; tenant: stri
             <Editorial />
           )}
         </a>
-        <span className="hw-tag">{p.transaction === 'Location' ? 'À louer' : 'À vendre'}</span>
-        <FavoriteButton tenant={tenant} id={p.id} />
+        <span className="hw-tag">{p.transaction === 'Location' ? tr('À louer') : tr('À vendre')}</span>
+        <FavoriteButton tenant={tenant} id={p.id} lang={siteLang()} />
       </div>
       <div className="hw-property-body">
         <span className="hw-location">
@@ -306,7 +311,7 @@ function PropertyCard({ p, tenant, thumb, contact }: { p: Property; tenant: stri
         <div className="hw-property-bottom">
           <strong>{priceLabel(p)}</strong>
           <a className="hw-text-link" href={detail}>
-            Détails <Ico name="arrow" />
+            {tr('Détails')} <Ico name="arrow" />
           </a>
         </div>
       </div>
@@ -342,40 +347,40 @@ function Header({ tenant, title, meta, logo, navigation }: { tenant: string; tit
     <header className="hw-header">
       <div className="hw-top hw-wrap">
         <Brand home={home} title={title} logo={logo} />
-        <MenuToggle />
-        <nav className="hw-nav" aria-label="Navigation principale">
-          {menu.length ? menu.map((item, index) => item.children?.length ? <details key={`${item.view}-${index}`}><summary>{item.label} <span>⌄</span></summary><div>{item.children.filter(child => typeof child.label === 'string' && typeof child.view === 'string' && /^[a-z]+$/.test(child.view)).map((child, childIndex) => <a key={childIndex} href={`${home}?view=${encodeURIComponent(child.view)}${child.href && /^(transaction=(Vente|Location)|layout=list)$/.test(child.href) ? '&' + child.href : ''}`}>{child.label}</a>)}</div></details> : <a key={`${item.view}-${index}`} href={item.view === 'home' ? home : `${home}?view=${encodeURIComponent(item.view)}`}>{item.label}</a>) : <>
-          <a href={home}>Accueil</a>
+        <MenuToggle lang={siteLang()} />
+        <nav className="hw-nav" aria-label={tr('Navigation principale')}>
+          {menu.length ? menu.map((item, index) => item.children?.length ? <details key={`${item.view}-${index}`}><summary>{tr(item.label)} <span>⌄</span></summary><div>{item.children.filter(child => typeof child.label === 'string' && typeof child.view === 'string' && /^[a-z]+$/.test(child.view)).map((child, childIndex) => <a key={childIndex} href={`${home}?view=${encodeURIComponent(child.view)}${child.href && /^(transaction=(Vente|Location)|layout=list)$/.test(child.href) ? '&' + child.href : ''}`}>{tr(child.label)}</a>)}</div></details> : <a key={`${item.view}-${index}`} href={item.view === 'home' ? home : `${home}?view=${encodeURIComponent(item.view)}`}>{tr(item.label)}</a>) : <>
+          <a href={home}>{tr('Accueil')}</a>
           <details>
             <summary>
-              Propriétés <span>⌄</span>
+              {tr('Propriétés')} <span>⌄</span>
             </summary>
             <div>
-              <a href={props}>Toutes les propriétés</a>
-              <a href={`${props}&transaction=Vente`}>Acheter</a>
-              <a href={`${props}&transaction=Location`}>Louer</a>
-              <a href={`${props}&layout=list`}>Vue liste</a>
-              <a href={`${home}?view=featured`}>Biens en vedette</a>
+              <a href={props}>{tr('Toutes les propriétés')}</a>
+              <a href={`${props}&transaction=Vente`}>{tr('Acheter')}</a>
+              <a href={`${props}&transaction=Location`}>{tr('Louer')}</a>
+              <a href={`${props}&layout=list`}>{tr('Vue liste')}</a>
+              <a href={`${home}?view=featured`}>{tr('Biens en vedette')}</a>
             </div>
           </details>
-          <a href={`${home}?view=services`}>Services</a>
-          <a href={`${home}?view=about`}>À propos</a>
+          <a href={`${home}?view=services`}>{tr('Services')}</a>
+          <a href={`${home}?view=about`}>{tr('À propos')}</a>
           <details>
             <summary>
-              Découvrir <span>⌄</span>
+              {tr('Découvrir')} <span>⌄</span>
             </summary>
             <div>
-              <a href={`${home}?view=neighborhoods`}>Quartiers</a>
-              <a href={`${home}?view=testimonials`}>Témoignages</a>
-              <a href={`${home}?view=blog`}>Blog</a>
-              <a href={`${home}?view=faq`}>FAQ</a>
+              <a href={`${home}?view=neighborhoods`}>{tr('Quartiers')}</a>
+              <a href={`${home}?view=testimonials`}>{tr('Témoignages')}</a>
+              <a href={`${home}?view=blog`}>{tr('Blog')}</a>
+              <a href={`${home}?view=faq`}>{tr('FAQ')}</a>
             </div>
           </details>
-          {meta.contact ? <a href={`${home}?view=contact`} data-contact-trigger>Contact</a> : null}
+          {meta.contact ? <a href={`${home}?view=contact`} data-contact-trigger>{tr('Contact')}</a> : null}
           </>}
         </nav>
         <div className="hw-header-actions">
-          <a className="hw-fav-link" href={`${home}?view=favorites`} aria-label="Mes favoris">
+          <a className="hw-fav-link" href={`${home}?view=favorites`} aria-label={tr('Mes favoris')}>
             <Ico name="heart" />
             <FavCount tenant={tenant} />
           </a>
@@ -398,15 +403,15 @@ function Footer({ meta, tenant, city, logo }: { meta: SiteMeta; tenant: string; 
       <section className="hw-cta">
         <div className="hw-wrap hw-cta-inner">
           <div>
-            <span className="hw-eyebrow">FAISONS CONNAISSANCE</span>
+            <span className="hw-eyebrow">{tr('FAISONS CONNAISSANCE')}</span>
             <h2>
-              Et si votre prochaine adresse
+              {tr('Et si votre prochaine adresse')}
               <br />
-              commençait ici ?
+              {tr('commençait ici ?')}
             </h2>
           </div>
           <a className="hw-btn gold" href={meta.contact ? `${home}?view=contact` : props} data-contact-trigger={meta.contact ? '' : undefined}>
-            {meta.contact ? 'Contactez-moi' : 'Découvrir les biens'} <span aria-hidden="true">↗</span>
+            {meta.contact ? tr('Contactez-moi') : tr('Découvrir les biens')} <span aria-hidden="true">↗</span>
           </a>
         </div>
       </section>
@@ -414,22 +419,22 @@ function Footer({ meta, tenant, city, logo }: { meta: SiteMeta; tenant: string; 
         <div className="hw-footer-grid">
           <div>
             <Brand home={home} title={meta.title} logo={logo} />
-            <p>{meta.bio || 'Un accompagnement immobilier à votre mesure.'}</p>
+            <p>{tr(meta.bio) || tr('Un accompagnement immobilier à votre mesure.')}</p>
           </div>
           <div>
-            <h4>Explorer</h4>
-            <a href={props}>Les propriétés</a>
-            <a href={`${home}?view=services`}>Nos services</a>
-            <a href={`${home}?view=about`}>Votre agent</a>
+            <h4>{tr('Explorer')}</h4>
+            <a href={props}>{tr('Les propriétés')}</a>
+            <a href={`${home}?view=services`}>{tr('Nos services')}</a>
+            <a href={`${home}?view=about`}>{tr('Votre agent')}</a>
           </div>
           <div>
-            <h4>Informations</h4>
-            {meta.contact ? <a href={`${home}?view=contact`} data-contact-trigger>Contact</a> : null}
-            <a href={`${home}?view=faq`}>Questions fréquentes</a>
-            <a href={`${home}?view=favorites`}>Mes favoris</a>
+            <h4>{tr('Informations')}</h4>
+            {meta.contact ? <a href={`${home}?view=contact`} data-contact-trigger>{tr('Contact')}</a> : null}
+            <a href={`${home}?view=faq`}>{tr('Questions fréquentes')}</a>
+            <a href={`${home}?view=favorites`}>{tr('Mes favoris')}</a>
           </div>
           <div>
-            <h4>Restons en contact</h4>
+            <h4>{tr('Restons en contact')}</h4>
             {meta.phone ? <a href={`tel:${meta.phone.replace(/[^+\d]/g, '')}`}>{meta.phone}</a> : null}
             {meta.email ? <a href={`mailto:${meta.email}`}>{meta.email}</a> : null}
             {city ? <p>{city}</p> : null}
@@ -439,7 +444,7 @@ function Footer({ meta, tenant, city, logo }: { meta: SiteMeta; tenant: string; 
           <span>
             © {new Date().getFullYear()} {meta.title}
           </span>
-          <span>Propulsé par Haven</span>
+          <span>{tr('Propulsé par Haven')}</span>
         </div>
       </footer>
     </>
@@ -458,8 +463,8 @@ function ServicesGrid() {
             <span>0{i + 1}</span>
             <Ico name={ic} />
           </div>
-          <h3>{n}</h3>
-          <p>{d}</p>
+          <h3>{tr(n)}</h3>
+          <p>{tr(d)}</p>
         </article>
       ))}
     </div>
@@ -470,22 +475,22 @@ function AboutBlock({ meta, title, heroCity, home, agentPhotoUrl }: { meta: Site
   return (
     <section className="hw-section hw-wrap hw-about" id="about">
       <div>
-        <span className="hw-eyebrow">VOTRE PARTENAIRE IMMOBILIER</span>
-        <h2>Un accompagnement à la hauteur de votre projet.</h2>
-        <p>{meta.bio || 'Je vous accompagne à chaque étape de votre projet immobilier, avec attention et transparence.'}</p>
+        <span className="hw-eyebrow">{tr('VOTRE PARTENAIRE IMMOBILIER')}</span>
+        <h2>{tr('Un accompagnement à la hauteur de votre projet.')}</h2>
+        <p>{tr(meta.bio) || tr('Je vous accompagne à chaque étape de votre projet immobilier, avec attention et transparence.')}</p>
         <div className="hw-actions">
           <a className="hw-btn outline" href={`${home}?view=properties`}>
-            Voir les biens <span aria-hidden="true">↗</span>
+            {tr('Voir les biens')} <span aria-hidden="true">↗</span>
           </a>
           {meta.contact ? (
             <a className="hw-btn gold" href={`${home}?view=contact`} data-contact-trigger>
-              Me contacter <span aria-hidden="true">↗</span>
+              {tr('Me contacter')} <span aria-hidden="true">↗</span>
             </a>
           ) : null}
         </div>
         <div className="hw-agent-signature">
           <strong>{title}</strong>
-          <span>Agent immobilier{heroCity ? ` · ${heroCity}` : ''}</span>
+          <span>{tr('Agent immobilier')}{heroCity ? ` · ${heroCity}` : ''}</span>
         </div>
       </div>
       <div className="hw-agent-frame">
@@ -493,8 +498,8 @@ function AboutBlock({ meta, title, heroCity, home, agentPhotoUrl }: { meta: Site
           // eslint-disable-next-line @next/next/no-img-element
           <img className="hw-agent-photo" src={agentPhotoUrl} alt={title} />
         ) : (
-          <div className="hw-agent-placeholder" aria-label="Photo de l’agent non fournie">
-            <span>Photo de l’agent à personnaliser</span>
+          <div className="hw-agent-placeholder" aria-label={tr('Photo de l’agent non fournie')}>
+            <span>{tr('Photo de l’agent à personnaliser')}</span>
           </div>
         )}
       </div>
@@ -504,10 +509,10 @@ function AboutBlock({ meta, title, heroCity, home, agentPhotoUrl }: { meta: Site
 
 function Milestones({ total, cityCount }: { total: number; cityCount: number }) {
   const items: [string, string | number, string][] = [
-    ['home', total, 'Biens disponibles'],
-    ['pin', cityCount, 'Secteurs couverts'],
-    ['shield', '100%', 'Accompagnement personnalisé'],
-    ['heart', '01', 'Interlocuteur dédié'],
+    ['home', total, tr('Biens disponibles')],
+    ['pin', cityCount, tr('Secteurs couverts')],
+    ['shield', '100%', tr('Accompagnement personnalisé')],
+    ['heart', '01', tr('Interlocuteur dédié')],
   ];
   return (
     <div className="hw-milestones">
@@ -540,9 +545,9 @@ function Featured({
   return (
     <section className="hw-section hw-wrap">
       <SectionHead
-        eyebrow="SÉLECTION IMMOBILIÈRE"
-        title="Propriétés en vedette"
-        desc="Découvrez les biens sélectionnés et publiés par votre agent."
+        eyebrow={tr('SÉLECTION IMMOBILIÈRE')}
+        title={tr('Propriétés en vedette')}
+        desc={tr('Découvrez les biens sélectionnés et publiés par votre agent.')}
       />
       {featured.length ? (
         <div className="hw-featured">
@@ -560,18 +565,20 @@ function Featured({
           <div className="hw-empty-icon">
             <Ico name="home" />
           </div>
-          <h3>Aucune annonce disponible pour le moment.</h3>
-          <p>Les annonces apparaissent ici dès que l’agent les publie dans Haven CRM.</p>
+          <h3>{tr('Aucune annonce disponible pour le moment.')}</h3>
+          <p>{tr('Les annonces apparaissent ici dès que l’agent les publie dans Haven CRM.')}</p>
         </div>
       )}
       <div className="hw-center">
         <a className="hw-btn outline" href={`${home}?view=properties`}>
-          Toutes les propriétés <span aria-hidden="true">↗</span>
+          {tr('Toutes les propriétés')} <span aria-hidden="true">↗</span>
         </a>
       </div>
     </section>
   );
 }
+
+const areaCount = (n: number) => `${n}${siteLang() === 'en' && n === 1 ? ' property · Explore ↗' : tr(' biens · Explorer ↗')}`;
 
 function Neighborhoods({
   cities,
@@ -588,9 +595,9 @@ function Neighborhoods({
   return (
     <section className="hw-section hw-wrap">
       <SectionHead
-        eyebrow="TROUVEZ VOTRE QUARTIER"
-        title="Des lieux où il fait bon vivre"
-        desc="Explorez les secteurs couverts par votre agent immobilier."
+        eyebrow={tr('TROUVEZ VOTRE QUARTIER')}
+        title={tr('Des lieux où il fait bon vivre')}
+        desc={tr('Explorez les secteurs couverts par votre agent immobilier.')}
       />
       <div className="hw-neighborhood-grid">
         {cities.slice(0, 5).map((c) => {
@@ -607,7 +614,7 @@ function Neighborhoods({
               )}
               <div>
                 <h3>{c}</h3>
-                <span>{allProps.filter((p) => p.city === c).length} biens · Explorer ↗</span>
+                <span>{areaCount(allProps.filter((p) => p.city === c).length)}</span>
               </div>
             </a>
           );
@@ -622,15 +629,15 @@ function Work() {
     <section className="hw-section hw-cream">
       <div className="hw-wrap">
         <SectionHead
-          eyebrow="UN PARCOURS SIMPLE"
-          title="Comment ça marche ?"
-          desc="Un premier échange, des solutions concrètes et un accompagnement jusqu’à la signature."
+          eyebrow={tr('UN PARCOURS SIMPLE')}
+          title={tr('Comment ça marche ?')}
+          desc={tr('Un premier échange, des solutions concrètes et un accompagnement jusqu’à la signature.')}
         />
         <div className="hw-work-grid">
           {[
-            ['calendar', 'Premier rendez-vous'],
-            ['search', 'Trouver le bon bien'],
-            ['check', 'Concrétiser votre projet'],
+            ['calendar', tr('Premier rendez-vous')],
+            ['search', tr('Trouver le bon bien')],
+            ['check', tr('Concrétiser votre projet')],
           ].map(([ic, n], i) => (
             <div key={n}>
               <span className="hw-step">0{i + 1}</span>
@@ -648,16 +655,16 @@ function Reviews() {
   return (
     <section className="hw-section hw-sand">
       <div className="hw-wrap">
-        <SectionHead eyebrow="NOS ENGAGEMENTS" title="Une relation qui fait la différence" />
+        <SectionHead eyebrow={tr('NOS ENGAGEMENTS')} title={tr('Une relation qui fait la différence')} />
         <div className="hw-review-grid">
           {REVIEWS.map(([n, d]) => (
             <article key={n}>
               <span className="hw-stars" aria-hidden="true">
                 ★★★★★
               </span>
-              <h3>{n}</h3>
-              <p>{d}</p>
-              <small>Engagement de service</small>
+              <h3>{tr(n)}</h3>
+              <p>{tr(d)}</p>
+              <small>{tr('Engagement de service')}</small>
             </article>
           ))}
         </div>
@@ -669,19 +676,19 @@ function Reviews() {
 function Blog({ home }: { home: string }) {
   return (
     <section className="hw-section hw-wrap">
-      <SectionHead eyebrow="CONSEILS IMMOBILIERS" title="Le journal immobilier" />
+      <SectionHead eyebrow={tr('CONSEILS IMMOBILIERS')} title={tr('Le journal immobilier')} />
       <div className="hw-blog-grid">
         {ARTICLES.map((a, i) => (
           <article key={a.t}>
             <Editorial />
             <div>
-              <span className="hw-eyebrow">{a.k}</span>
+              <span className="hw-eyebrow">{tr(a.k)}</span>
               <h3>
-                <a href={`${home}?view=article&post=${i}`} data-article-trigger={i}>{a.t}</a>
+                <a href={`${home}?view=article&post=${i}`} data-article-trigger={i}>{tr(a.t)}</a>
               </h3>
-              <p>{a.body[0]}</p>
+              <p>{tr(a.body[0])}</p>
               <a className="hw-text-link" href={`${home}?view=article&post=${i}`} data-article-trigger={i}>
-                Lire l’article <Ico name="arrow" />
+                {tr('Lire l’article')} <Ico name="arrow" />
               </a>
             </div>
           </article>
@@ -710,9 +717,9 @@ function ContactSection({
   return (
     <section id="contact" className="hw-section hw-wrap hw-contact">
       <div>
-        <span className="hw-eyebrow">UN PREMIER ÉCHANGE</span>
-        <h2>Comment puis-je vous aider ?</h2>
-        {meta.bio ? <p>{meta.bio}</p> : <p>Votre agent est à votre écoute pour votre projet immobilier.</p>}
+        <span className="hw-eyebrow">{tr('UN PREMIER ÉCHANGE')}</span>
+        <h2>{tr('Comment puis-je vous aider ?')}</h2>
+        {meta.bio ? <p>{tr(meta.bio)}</p> : <p>{tr('Votre agent est à votre écoute pour votre projet immobilier.')}</p>}
         {meta.phone ? (
           <p>
             <Ico name="phone" /> <a href={`tel:${meta.phone.replace(/[^+\d]/g, '')}`}>{meta.phone}</a>
@@ -725,12 +732,12 @@ function ContactSection({
         ) : null}
       </div>
       <div className="hw-detail-box">
-        <h3>Envoyer une demande</h3>
+        <h3>{tr('Envoyer une demande')}</h3>
         {sentOk ? (
-          <p className="hw-notice">Merci, votre message a bien été envoyé. L’agence vous recontactera rapidement.</p>
+          <p className="hw-notice">{tr('Merci, votre message a bien été envoyé. L’agence vous recontactera rapidement.')}</p>
         ) : null}
-        {errCode === 'champs' ? <p className="hw-notice">Merci d’indiquer votre nom, un email valide et un message.</p> : null}
-        {errCode === '1' ? <p className="hw-notice">Une erreur est survenue. Réessayez.</p> : null}
+        {errCode === 'champs' ? <p className="hw-notice">{tr('Merci d’indiquer votre nom, un email valide et un message.')}</p> : null}
+        {errCode === '1' ? <p className="hw-notice">{tr('Une erreur est survenue. Réessayez.')}</p> : null}
         <form action={submitContact} className="hw-detail-buttons" style={{ gap: 12 }}>
           <input type="hidden" name="tenant" value={tenant} />
           <input
@@ -741,19 +748,19 @@ function ContactSection({
             aria-hidden="true"
             style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, opacity: 0 }}
           />
-          <input name="name" placeholder="Votre nom" required className="hw-field" />
-          <input name="email" type="email" placeholder="Votre email" required className="hw-field" />
-          <input name="phone" placeholder="Votre téléphone (facultatif)" className="hw-field" />
+          <input name="name" placeholder={tr('Votre nom')} required className="hw-field" />
+          <input name="email" type="email" placeholder={tr('Votre email')} required className="hw-field" />
+          <input name="phone" placeholder={tr('Votre téléphone (facultatif)')} className="hw-field" />
           <select name="kind" defaultValue={preselect ? 'Visite' : 'Contact'} className="hw-field">
             {kinds.map((k) => (
               <option key={k} value={k}>
-                {k}
+                {tr(k)}
               </option>
             ))}
           </select>
           {properties.length > 0 ? (
             <select name="property" defaultValue={preselect} className="hw-field">
-              <option value="">Demande générale (aucun bien précis)</option>
+              <option value="">{tr('Demande générale (aucun bien précis)')}</option>
               {properties.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.address} — {p.city}
@@ -761,9 +768,9 @@ function ContactSection({
               ))}
             </select>
           ) : null}
-          <textarea name="message" placeholder="Votre message" required rows={4} maxLength={2000} className="hw-field" />
+          <textarea name="message" placeholder={tr('Votre message')} required rows={4} maxLength={2000} className="hw-field" />
           <button type="submit" className="hw-btn gold">
-            Envoyer ma demande <span aria-hidden="true">↗</span>
+            {tr('Envoyer ma demande')} <span aria-hidden="true">↗</span>
           </button>
         </form>
       </div>
@@ -781,12 +788,13 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
   const sent = one(sp.sent);
   const errCode = one(sp.error);
   const bien = one(sp.bien);
+  const lang = await initLang(typeof sp.studio === 'string');
 
   const supabase = await createClient();
   const admin = createAdminClient();
   const { data: access } = await admin.from('sites').select('suspended').eq('tenant_id', tenant).maybeSingle();
   if (access?.suspended) {
-    return <main style={{ maxWidth: 640, margin: '10vh auto', padding: 24, textAlign: 'center' }}><h1>Site temporairement indisponible</h1><p>Merci de revenir ultérieurement.</p></main>;
+    return <main style={{ maxWidth: 640, margin: '10vh auto', padding: 24, textAlign: 'center' }}><h1>{tr('Site temporairement indisponible')}</h1><p>{tr('Merci de revenir ultérieurement.')}</p></main>;
   }
 
   // A tenant has one site type online; only then does the micropage take over.
@@ -804,7 +812,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     return (
       <main style={{ maxWidth: 640, margin: '0 auto', padding: 24, fontFamily: 'system-ui, sans-serif' }}>
         <h1 style={{ marginBottom: 8 }}>{tenantName}</h1>
-        <p style={{ color: '#666' }}>Ce site est actuellement désactivé. Revenez bientôt.</p>
+        <p style={{ color: '#666' }}>{tr('Ce site est actuellement désactivé. Revenez bientôt.')}</p>
       </main>
     );
   }
@@ -855,7 +863,9 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
   const home = `/vitrine/${tenant}`;
 
   const { data: listData } = await supabase.rpc('haven_public_listings', { target: tenant });
-  const allProps = (listData ?? []) as Property[];
+  const { data: place } = await supabase.rpc('haven_public_locale', { target: tenant });
+  const agentLocale = localeFrom((place as { currency?: string } | null)?.currency, (place as { country?: string } | null)?.country);
+  const allProps = ((listData ?? []) as Omit<Property, 'locale'>[]).map((p): Property => ({ ...p, locale: agentLocale }));
   const cities = [...new Set(allProps.map((p) => p.city).filter(Boolean))];
   // The agent's own city (from their profile) is the storefront's primary area;
   // fall back to the first listing city only when the profile has none.
@@ -879,10 +889,10 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     if (!p) {
       body = (
         <>
-          <Banner eyebrow="ANNONCE" title="Ce bien n’est pas disponible" desc="Il est peut-être vendu ou n’est plus publié." home={home} />
+          <Banner eyebrow={tr('ANNONCE')} title={tr('Ce bien n’est pas disponible')} desc={tr('Il est peut-être vendu ou n’est plus publié.')} home={home} />
           <div className="hw-section hw-wrap">
             <a className="hw-btn gold" href={`${home}?view=properties`}>
-              Retour aux propriétés <span aria-hidden="true">↗</span>
+              {tr('Retour aux propriétés')} <span aria-hidden="true">↗</span>
             </a>
           </div>
         </>
@@ -891,11 +901,11 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
       const photos = await listPhotos(admin, tenant, p.id);
       body = (
         <>
-          <Banner eyebrow="DÉTAIL DE LA PROPRIÉTÉ" title={p.address} desc={p.city} home={home} />
+          <Banner eyebrow={tr('DÉTAIL DE LA PROPRIÉTÉ')} title={p.address} desc={p.city} home={home} />
           <section className="hw-section hw-wrap hw-detail">
             <div>
               {photos.length ? (
-                <Gallery photos={photos} alt={p.address} />
+                <Gallery photos={photos} alt={p.address} lang={siteLang()} />
               ) : (
                 <div className="hw-gallery">
                   <div className="hw-gallery-main">
@@ -904,11 +914,11 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
                 </div>
               )}
               <div className="hw-detail-description">
-                <span className="hw-eyebrow">À PROPOS DE CE BIEN</span>
-                <h2>Découvrez la propriété</h2>
-                <p>{p.description || 'Description détaillée disponible sur demande auprès de votre agent.'}</p>
+                <span className="hw-eyebrow">{tr('À PROPOS DE CE BIEN')}</span>
+                <h2>{tr('Découvrez la propriété')}</h2>
+                <p>{p.description || tr('Description détaillée disponible sur demande auprès de votre agent.')}</p>
                 <Specs p={p} big />
-                <h3>Localisation</h3>
+                <h3>{tr('Localisation')}</h3>
                 <p>
                   {p.address}, {p.city}
                 </p>
@@ -916,25 +926,25 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
             </div>
             <aside className="hw-detail-side">
               <div className="hw-detail-box">
-                <span className="hw-eyebrow">{p.transaction === 'Location' ? 'À LOUER' : 'À VENDRE'}</span>
+                <span className="hw-eyebrow">{p.transaction === 'Location' ? tr('À LOUER') : tr('À VENDRE')}</span>
                 <h2>{priceLabel(p)}</h2>
                 <p>{p.address}</p>
                 <div className="hw-detail-buttons">
                   {meta.visits ? (
                     <a className="hw-btn gold" href={`${home}?view=contact&bien=${encodeURIComponent(p.id)}`} data-contact-trigger data-contact-property={p.id}>
-                      Demander une visite <span aria-hidden="true">↗</span>
+                      {tr('Demander une visite')} <span aria-hidden="true">↗</span>
                     </a>
                   ) : null}
                   {meta.contact ? (
                     <a className="hw-btn outline" href={`${home}?view=contact&bien=${encodeURIComponent(p.id)}`} data-contact-trigger data-contact-property={p.id}>
-                      Contacter mon agent <span aria-hidden="true">↗</span>
+                      {tr('Contacter mon agent')} <span aria-hidden="true">↗</span>
                     </a>
                   ) : null}
-                  <FavoriteButton tenant={tenant} id={p.id} variant="detail" />
+                  <FavoriteButton tenant={tenant} id={p.id} variant="detail" lang={siteLang()} />
                 </div>
               </div>
               <div className="hw-detail-box">
-                <span className="hw-eyebrow">VOTRE AGENT</span>
+                <span className="hw-eyebrow">{tr('VOTRE AGENT')}</span>
                 <div className="hw-detail-agent">
                   {agentPhotoUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -942,7 +952,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
                   ) : <span className="hw-initials">{initials(title)}</span>}
                   <div>
                     <h3>{title}</h3>
-                    <p>{heroCity || 'Agent immobilier'}</p>
+                    <p>{heroCity || tr('Agent immobilier')}</p>
                   </div>
                 </div>
                 {meta.phone ? (
@@ -1007,9 +1017,9 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     body = (
       <>
         <Banner
-          eyebrow="NOTRE CATALOGUE"
-          title={isFeatured ? 'Biens en vedette' : 'Trouvez votre prochain bien'}
-          desc="Des propriétés sélectionnées pour vous."
+          eyebrow={tr('NOTRE CATALOGUE')}
+          title={isFeatured ? tr('Biens en vedette') : tr('Trouvez votre prochain bien')}
+          desc={tr('Des propriétés sélectionnées pour vous.')}
           home={home}
         />
         <section className="hw-wrap hw-section hw-listing">
@@ -1018,54 +1028,54 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
               <input type="hidden" name="view" value="properties" />
               <input type="hidden" name="layout" value={display === 'list' ? 'list' : ''} />
               <label>
-                Ville ou adresse
-                <input name="q" defaultValue={one(sp.q)} placeholder="Ville, adresse…" />
+                {tr('Ville ou adresse')}
+                <input name="q" defaultValue={one(sp.q)} placeholder={tr('Ville, adresse…')} />
               </label>
               <label>
-                Transaction
+                {tr('Transaction')}
                 <select name="transaction" defaultValue={fTransaction}>
-                  <option value="">Toutes</option>
-                  <option>Vente</option>
-                  <option>Location</option>
+                  <option value="">{tr('Toutes')}</option>
+                  <option value="Vente">{tr('Vente')}</option>
+                  <option value="Location">{tr('Location')}</option>
                 </select>
               </label>
               <label>
-                Type
+                {tr('Type')}
                 <select name="type" defaultValue={fType}>
-                  <option value="">Tous</option>
-                  <option>Maison</option>
-                  <option>Condo</option>
-                  <option>Townhouse</option>
-                  <option>Appartement</option>
-                  {['Villa', 'Terrain'].filter((type) => allProps.some((p) => p.type === type)).map((type) => <option key={type}>{type}</option>)}
+                  <option value="">{tr('Tous')}</option>
+                  <option value="Maison">{tr('Maison')}</option>
+                  <option value="Condo">{tr('Condo')}</option>
+                  <option value="Townhouse">{tr('Townhouse')}</option>
+                  <option value="Appartement">{tr('Appartement')}</option>
+                  {['Villa', 'Terrain'].filter((type) => allProps.some((p) => p.type === type)).map((type) => <option key={type} value={type}>{tr(type)}</option>)}
                 </select>
               </label>
               <label>
-                Prix max (€)
-                <input type="number" min="0" name="max" defaultValue={one(sp.max)} placeholder="Sans limite" />
+                {tr('Prix max ({currency})', { currency: currencySymbol(agentLocale.currency) })}
+                <input type="number" min="0" name="max" defaultValue={one(sp.max)} placeholder={tr('Sans limite')} />
               </label>
               <label>
-                Trier
+                {tr('Trier')}
                 <select name="sort" defaultValue={sort}>
-                  <option value="recent">Plus récents</option>
-                  <option value="low">Prix croissant</option>
-                  <option value="high">Prix décroissant</option>
+                  <option value="recent">{tr('Plus récents')}</option>
+                  <option value="low">{tr('Prix croissant')}</option>
+                  <option value="high">{tr('Prix décroissant')}</option>
                 </select>
               </label>
               <button className="hw-btn gold" type="submit">
-                <Ico name="search" /> Rechercher
+                <Ico name="search" /> {tr('Rechercher')}
               </button>
             </form>
           ) : null}
           <div className="hw-list-toolbar">
-            <span>{list.length} bien(s) trouvé(s)</span>
+            <span>{list.length}{siteLang() === 'en' && list.length === 1 ? ' property found' : tr(' bien(s) trouvé(s)')}</span>
             {!isFeatured ? (
               <div>
                 <a className="hw-view-btn" aria-pressed={display === 'grid'} href={qstr({ layout: '' })}>
-                  Grille
+                  {tr('Grille')}
                 </a>
                 <a className="hw-view-btn" aria-pressed={display === 'list'} href={qstr({ layout: 'list' })}>
-                  Liste
+                  {tr('Liste')}
                 </a>
               </div>
             ) : null}
@@ -1076,10 +1086,10 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
                 <div className="hw-empty-icon">
                   <Ico name="home" />
                 </div>
-                <h3>Aucun bien correspondant.</h3>
-                <p>Modifiez les filtres ou découvrez toutes les propriétés.</p>
+                <h3>{tr('Aucun bien correspondant.')}</h3>
+                <p>{tr('Modifiez les filtres ou découvrez toutes les propriétés.')}</p>
                 <a className="hw-btn outline" href={`${home}?view=properties`}>
-                  Toutes les propriétés <span aria-hidden="true">↗</span>
+                  {tr('Toutes les propriétés')} <span aria-hidden="true">↗</span>
                 </a>
               </div>
             ) : (
@@ -1091,7 +1101,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
           {!isFeatured && list.length > shown ? (
             <div className="hw-center hw-more">
               <a className="hw-btn outline" href={qstr({ shown: shown + 9 })}>
-                Afficher davantage <span aria-hidden="true">↗</span>
+                {tr('Afficher davantage')} <span aria-hidden="true">↗</span>
               </a>
             </div>
           ) : null}
@@ -1102,9 +1112,9 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     const thumbs = await listThumbs(admin, tenant, allProps.map((p) => p.id));
     body = (
       <>
-        <Banner eyebrow="VOTRE SÉLECTION" title="Mes favoris" desc="Les biens que vous avez enregistrés sur ce navigateur." home={home} />
+        <Banner eyebrow={tr('VOTRE SÉLECTION')} title={tr('Mes favoris')} desc={tr('Les biens que vous avez enregistrés sur ce navigateur.')} home={home} />
         <section className="hw-wrap hw-section hw-listing">
-          <FavoritesGrid tenant={tenant}>
+          <FavoritesGrid tenant={tenant} lang={siteLang()}>
             {allProps.map((p) => (
               <PropertyCard key={p.id} p={p} tenant={tenant} thumb={thumbs.get(p.id)} contact={meta.contact} />
             ))}
@@ -1115,7 +1125,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
   } else if (view === 'services') {
     body = (
       <>
-        <Banner eyebrow="SERVICES" title="Un accompagnement à chaque étape" desc="Acheter, vendre, louer ou préparer votre financement." home={home} />
+        <Banner eyebrow={tr('SERVICES')} title={tr('Un accompagnement à chaque étape')} desc={tr('Acheter, vendre, louer ou préparer votre financement.')} home={home} />
         <section className="hw-section hw-wrap">
           <div className="hw-service-detail">
             {SERVICES.map(([ic, n, d], index) => (
@@ -1125,16 +1135,16 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
                   <span className="hw-service-detail-icon"><Ico name={ic} /></span>
                 </div>
                 <div className="hw-service-detail-copy">
-                  <h2>{n}</h2>
-                  <p>{d}</p>
+                  <h2>{tr(n)}</h2>
+                  <p>{tr(d)}</p>
                 </div>
                 {meta.contact ? (
                   <a className="hw-service-detail-link" href={`${home}?view=contact`} data-contact-trigger>
-                    Parlons-en <span aria-hidden="true">↗</span>
+                    {tr('Parlons-en')} <span aria-hidden="true">↗</span>
                   </a>
                 ) : (
                   <a className="hw-service-detail-link" href={`${home}?view=properties`}>
-                    Voir les annonces <span aria-hidden="true">↗</span>
+                    {tr('Voir les annonces')} <span aria-hidden="true">↗</span>
                   </a>
                 )}
               </article>
@@ -1147,7 +1157,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
   } else if (view === 'about') {
     body = (
       <>
-        <Banner eyebrow="À PROPOS" title="Rencontrez votre agent" desc="Un partenaire de confiance pour votre projet immobilier." home={home} />
+        <Banner eyebrow={tr('À PROPOS')} title={tr('Rencontrez votre agent')} desc={tr('Un partenaire de confiance pour votre projet immobilier.')} home={home} />
         <AboutBlock meta={meta} title={title} heroCity={heroCity} home={home} agentPhotoUrl={agentPhotoUrl} />
         <Milestones total={allProps.length} cityCount={cities.length} />
         <Work />
@@ -1157,21 +1167,21 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     const areaImages = await cityThumbs(admin, tenant, cities.slice(0, 5), allProps);
     body = (
       <>
-        <Banner eyebrow="QUARTIERS" title="Explorez nos secteurs" home={home} />
+        <Banner eyebrow={tr('QUARTIERS')} title={tr('Explorez nos secteurs')} home={home} />
         <Neighborhoods cities={cities} allProps={allProps} home={home} images={areaImages} />
       </>
     );
   } else if (view === 'testimonials') {
     body = (
       <>
-        <Banner eyebrow="TÉMOIGNAGES" title="La confiance au cœur de nos échanges" home={home} />
+        <Banner eyebrow={tr('TÉMOIGNAGES')} title={tr('La confiance au cœur de nos échanges')} home={home} />
         <Reviews />
       </>
     );
   } else if (view === 'blog') {
     body = (
       <>
-        <Banner eyebrow="BLOG" title="Le journal immobilier" desc="Conseils et idées pour votre projet." home={home} />
+        <Banner eyebrow={tr('BLOG')} title={tr('Le journal immobilier')} desc={tr('Conseils et idées pour votre projet.')} home={home} />
         <Blog home={home} />
       </>
     );
@@ -1180,26 +1190,26 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     const a = ARTICLES[idx];
     body = a ? (
       <>
-        <Banner eyebrow={a.k} title={a.t} desc="Le journal immobilier" home={home} />
+        <Banner eyebrow={tr(a.k)} title={tr(a.t)} desc={tr('Le journal immobilier')} home={home} />
         <article className="hw-wrap hw-section hw-article">
           <Editorial />
           {a.body.map((para, j) => (
             <div key={j}>
-              <h2>{['Préparer votre projet', 'Comparer vos options', 'Passer à l’action'][j] ?? 'En pratique'}</h2>
-              <p>{para}</p>
+              <h2>{[tr('Préparer votre projet'), tr('Comparer vos options'), tr('Passer à l’action')][j] ?? tr('En pratique')}</h2>
+              <p>{tr(para)}</p>
             </div>
           ))}
           <a className="hw-btn outline" href={`${home}?view=blog`}>
-            Retour au journal <span aria-hidden="true">↗</span>
+            {tr('Retour au journal')} <span aria-hidden="true">↗</span>
           </a>
         </article>
       </>
     ) : (
       <>
-        <Banner eyebrow="BLOG" title="Article introuvable" home={home} />
+        <Banner eyebrow={tr('BLOG')} title={tr('Article introuvable')} home={home} />
         <section className="hw-wrap hw-section">
           <a className="hw-btn gold" href={`${home}?view=blog`}>
-            Retour au journal <span aria-hidden="true">↗</span>
+            {tr('Retour au journal')} <span aria-hidden="true">↗</span>
           </a>
         </section>
       </>
@@ -1209,32 +1219,32 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     const thumbs = await listThumbs(admin, tenant, featured.map((p) => p.id));
     body = (
       <>
-        <Banner eyebrow="PROJETS" title="Des projets de vie" desc="Découvrez les biens en cours de commercialisation." home={home} />
+        <Banner eyebrow={tr('PROJETS')} title={tr('Des projets de vie')} desc={tr('Découvrez les biens en cours de commercialisation.')} home={home} />
         <Featured featured={featured} thumbs={thumbs} tenant={tenant} contact={meta.contact} home={home} />
       </>
     );
   } else if (view === 'privacy') {
     body = (
       <>
-        <Banner eyebrow="CONFIDENTIALITÉ" title="Vos données" desc="Les informations transmises via ce site servent uniquement à traiter votre demande." home={home} />
+        <Banner eyebrow={tr('CONFIDENTIALITÉ')} title={tr('Vos données')} desc={tr('Les informations transmises via ce site servent uniquement à traiter votre demande.')} home={home} />
         <article className="hw-wrap hw-section hw-article">
-          <p>Vos coordonnées sont utilisées par l’agent pour répondre à votre demande immobilière. Elles ne sont pas publiées sur le site. Pour toute question relative à vos données, utilisez le formulaire de contact.</p>
-          {meta.contact ? <a className="hw-btn gold" href={`${home}?view=contact`} data-contact-trigger>Nous contacter <span aria-hidden="true">↗</span></a> : null}
+          <p>{tr('Vos coordonnées sont utilisées par l’agent pour répondre à votre demande immobilière. Elles ne sont pas publiées sur le site. Pour toute question relative à vos données, utilisez le formulaire de contact.')}</p>
+          {meta.contact ? <a className="hw-btn gold" href={`${home}?view=contact`} data-contact-trigger>{tr('Nous contacter')} <span aria-hidden="true">↗</span></a> : null}
         </article>
       </>
     );
   } else if (view === 'faq') {
     body = (
       <>
-        <Banner eyebrow="QUESTIONS FRÉQUENTES" title="Toutes vos questions" desc="Les réponses aux questions les plus courantes." home={home} />
+        <Banner eyebrow={tr('QUESTIONS FRÉQUENTES')} title={tr('Toutes vos questions')} desc={tr('Les réponses aux questions les plus courantes.')} home={home} />
         <section className="hw-section hw-wrap hw-faq">
           {FAQ.map(([q, a]) => (
             <details key={q}>
               <summary>
-                {q}
+                {tr(q)}
                 <span>+</span>
               </summary>
-              <p>{a}</p>
+              <p>{tr(a)}</p>
             </details>
           ))}
         </section>
@@ -1243,7 +1253,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
   } else if (view === 'contact') {
     body = (
       <>
-        <Banner eyebrow="CONTACT" title="Parlons de votre projet" desc="Votre agent est à votre écoute." home={home} />
+        <Banner eyebrow={tr('CONTACT')} title={tr('Parlons de votre projet')} desc={tr('Votre agent est à votre écoute.')} home={home} />
         {meta.contact ? (
           <ContactSection
             meta={meta}
@@ -1255,7 +1265,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
           />
         ) : (
           <section className="hw-section hw-wrap">
-            <p>Les formulaires de contact sont actuellement désactivés par l’agent.</p>
+            <p>{tr('Les formulaires de contact sont actuellement désactivés par l’agent.')}</p>
           </section>
         )}
       </>
@@ -1305,24 +1315,24 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
             <span className="hw-hero-agent">
               {title} {heroCity ? <i /> : null} {heroCity}
             </span>
-            <h1>{heroH1}</h1>
-            <p>{heroSub}</p>
+            <h1>{tr(heroH1)}</h1>
+            <p>{tr(heroSub)}</p>
             <div className="hw-actions hw-hero-actions">
               {meta.contact ? (
                 <a className="hw-btn gold" href={`${home}?view=contact`} data-contact-trigger>
-                  Contactez-moi <span aria-hidden="true">↗</span>
+                  {tr('Contactez-moi')} <span aria-hidden="true">↗</span>
                 </a>
               ) : null}
               <a className="hw-btn white-outline" href={`${home}?view=properties`}>
-                Voir les propriétés <span aria-hidden="true">↗</span>
+                {tr('Voir les propriétés')} <span aria-hidden="true">↗</span>
               </a>
             </div>
             {layout === 'modern' ? (
               <form className="haven-hero-search" method="get" action={home}>
                 <input type="hidden" name="view" value="properties" />
-                <input name="q" placeholder="Ville, adresse ou mot-clé" aria-label="Ville, adresse ou mot-clé" />
+                <input name="q" placeholder={tr('Ville, adresse ou mot-clé')} aria-label={tr('Ville, adresse ou mot-clé')} />
                 <button className="hw-btn gold" type="submit">
-                  Rechercher
+                  {tr('Rechercher')}
                 </button>
               </form>
             ) : null}
@@ -1362,11 +1372,11 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
              desktop row, leaving a lot of empty space; let them fit their content. */
           '@media(max-width:760px){.hw-site .hw-service{min-height:0}.hw-site .hw-service p{min-height:0}}'}
       </style>
-      <script dangerouslySetInnerHTML={{ __html: "document.body.classList.add('hw-site')" }} />
-      <div id="app" data-site-title={title} data-haven-layout={layout} data-haven-hero-align={design?.heroAlign} data-haven-custom-palette={hex(palette.primary ?? '') || hex(palette.secondary ?? '') ? 'true' : undefined} style={appStyle}>
+      <script dangerouslySetInnerHTML={{ __html: "document.body.classList.add('hw-site')" + (lang === 'en' ? ";document.documentElement.lang='en'" : '') }} />
+      <div id="app" lang={lang === 'en' ? 'en' : undefined} data-site-title={title} data-haven-layout={layout} data-haven-hero-align={design?.heroAlign} data-haven-custom-palette={hex(palette.primary ?? '') || hex(palette.secondary ?? '') ? 'true' : undefined} style={appStyle}>
         <Header tenant={tenant} title={title} meta={meta} logo={logoUrl} navigation={publishedStudio?.navigation} />
         {design?.customCss && <style>{design.customCss}</style>}
-        <main id="hw-main">{pageCopy && (pageCopy.title || pageCopy.intro) && <section className="hw-section hw-wrap"><h1>{pageCopy.title}</h1><p>{pageCopy.intro}</p></section>}{body}</main>
+        <main id="hw-main">{pageCopy && (pageCopy.title || pageCopy.intro) && <section className="hw-section hw-wrap"><h1>{tr(pageCopy.title)}</h1><p>{tr(pageCopy.intro)}</p></section>}{body}</main>
         <Footer meta={meta} tenant={tenant} city={heroCity} logo={logoUrl} />
         <StorefrontOverlays
           tenant={tenant}
@@ -1374,9 +1384,10 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
           contact={meta.contact}
           visits={meta.visits}
           sellers={meta.sellers}
-          articles={ARTICLES}
+          articles={ARTICLES.map((a) => ({ k: tr(a.k), t: tr(a.t), body: a.body.map((text) => tr(text)) }))}
+          lang={siteLang()}
         />
-        {typeof sp.studio !== 'string' && publishedStudio?.content && <PublishedSiteContent content={publishedStudio.content} view={view} />}
+        {typeof sp.studio !== 'string' && publishedStudio?.content && <PublishedSiteContent content={publishedStudio.content} view={view} translated={lang !== 'fr'} />}
         {typeof sp.studio === 'string' && <StudioLivePreview tenant={tenant} token={sp.studio} view={view} />}
       </div>
     </>

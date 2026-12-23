@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import { chromium } from '@playwright/test';
 import sharp from 'sharp';
+import languages from './languages.cjs';
 import { PUBLIC_KEY, SECRET_KEY, startFakeSupabase } from './fake-supabase.mjs';
 
 const API = 'http://127.0.0.1:39880', BASE = 'http://127.0.0.1:39874';
@@ -74,6 +75,47 @@ try {
     await visitor.goto(home);
     assert.equal(await visitor.locator('.mp').count(), 0);
     assert.equal(await visitor.locator('link[href*="micropage.css"]').count(), 0);
+  });
+  // English visitor: no French source text may remain, outside what the agent wrote.
+  const english = await session({ locale: 'en-US' });
+  const french = Object.entries(languages.EN).filter(([fr, en]) => fr.trim() !== en.trim() && !['Location', 'Description'].includes(fr)).map(([fr]) => fr.trim());
+  const leftovers = async (page) => {
+    const texts = await page.evaluate(() => { const out = []; const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n = walk.nextNode(); n; n = walk.nextNode()) if (!n.parentElement.closest('script,style')) out.push(n.textContent.trim()); for (const e of document.querySelectorAll('[aria-label],[placeholder],[alt],[title]')) for (const a of ['aria-label', 'placeholder', 'alt', 'title']) if (e.getAttribute(a)) out.push(e.getAttribute(a).trim()); return out.filter(Boolean); });
+    return [...new Set(texts.filter((x) => french.includes(x) || / m²|chambres?\b|\bbiens?\b|\bmois\b/.test(x)))];
+  };
+  await step('anglais: les 5 sites complets, toutes les pages, sans texte français restant', async () => {
+    const [{ website }] = await rows('select website from tenants where id=$1', [A]);
+    for (const layout of ['prestige', 'luxury', 'modern', 'minimal', 'corporate']) {
+      await rows("update tenants set website = website || jsonb_build_object('layout', $2::text) where id=$1", [A, layout]);
+      for (const view of ['', 'properties', 'featured', 'detail&id=maison', 'detail&id=x', 'services', 'about', 'neighborhoods', 'testimonials', 'blog', 'article&post=1', 'article&post=9', 'projects', 'privacy', 'faq', 'contact', 'favorites']) {
+        await english.goto(`${home}${view ? `?view=${view}` : ''}`); await english.locator(`#app[data-haven-layout=${layout}][lang=en]`).waitFor();
+        assert.deepEqual(await leftovers(english), [], `${layout} ${view}`);
+      }
+      await english.goto(home); await english.screenshot({ path: `${out}/en-${layout}.png`, fullPage: true });
+    }
+    await rows('update tenants set website=$2 where id=$1', [A, website]);
+    assert.equal(await english.evaluate(() => document.documentElement.lang), 'en');
+  });
+  await step('anglais: SQ FT, filtres et fenêtre de contact du site complet', async () => {
+    const list = await text(english, `${home}?view=properties`); assert.match(list, /2,583 SQ FT/); assert.match(list, /4 bd/);
+    await english.locator('select[name=type]').selectOption({ label: 'House' }); await english.locator('select[name=transaction]').selectOption({ label: 'For sale' }); await english.getByRole('button', { name: 'Search' }).click(); await english.waitForURL(/type=Maison/);
+    assert.equal(await english.locator('.hw-property').count(), 1);
+    await english.locator('[data-contact-trigger]:visible').first().click(); await english.getByRole('dialog').waitFor(); assert.deepEqual(await leftovers(english), []);
+    assert.deepEqual(await english.getByRole('dialog').locator('option').evaluateAll((o) => o.map((e) => [e.value, e.textContent])), [['Contact', 'Contact'], ['Visite', 'Visit'], ['Vente / estimation', 'Selling / valuation']]);
+  });
+  await step('textes modifiés dans le Studio conservés, menu par défaut traduit', async () => {
+    const published = { navigation: [{ view: 'home', label: 'Accueil' }, { view: 'about', label: 'Mon histoire' }], content: { 'home:hero:subtitle': 'Mon sous-titre', ['footer:text:Explorer:0']: 'Mes liens', ['footer:text:Informations:0']: 'Informations' } };
+    await rows('update sites set published=$2 where tenant_id=$1', [A, JSON.stringify(published)]);
+    for (const [page, start] of [[english, 'Home'], [visitor, 'Accueil']]) {
+      await page.goto(home); await page.getByText('Mes liens').waitFor(); await page.getByText('Mon sous-titre').waitFor();
+      assert.deepEqual((await page.locator('.hw-nav > a').allInnerTexts()).map((x) => x.toLowerCase()), [start.toLowerCase(), 'mon histoire']);
+      assert.ok((await page.locator('.hw-footer h4').allTextContents()).includes(page === english ? 'Information' : 'Informations'));
+    }
+    await rows('update sites set published=null where tenant_id=$1', [A]).catch(() => rows("update sites set published='{}' where tenant_id=$1", [A]));
+  });
+  await step('langue: allemand vers anglais, français par défaut sans préférence', async () => {
+    const get = async (lang) => (await fetch(home, { headers: lang ? { 'accept-language': lang } : {} })).text();
+    assert.match(await get('de-DE'), /Contact me/); assert.match(await get('fr-CA,en;q=0.5'), /Contactez-moi/); assert.match(await get(''), /Contactez-moi/);
   });
   await step('modèles non publiés: rien n’apparaît dans le CRM', async () => { assert.match(await text(agentA, modeles), /Aucun modèle de micropage/); });
   await api.db.exec("update template_versions set status='published' where template_id like 'micropage-%'");
@@ -253,6 +295,16 @@ try {
     const admin = await agentB.request.get(`${BASE}/api/admin/templates`); const body = await admin.text(); assert.equal(admin.status(), 200, body); assert.ok(body.includes('Prestige') && !body.includes('micropage-'), body.slice(0, 200));
     await api.db.query('delete from platform_members where user_id=$1', [ownerB]);
   });
+  await step('anglais: micropage, liste, secteur, fiche, formulaires', async () => {
+    for (const view of ['', '?view=properties', '?view=properties&secteur=kindia', '?view=detail&id=maison', '?view=detail&id=x']) { await english.goto(home + view); await english.locator('.mp[lang=en]').waitFor(); assert.deepEqual(await leftovers(english), [], view); }
+    assert.match(await text(english, `${home}?view=properties`), /2,583 SQ FT/); assert.match(await text(english, `${home}?view=properties&secteur=kindia`), /Properties in Kindia[\s\S]*8,611 SQ FT/);
+    await api.db.exec('delete from public_form_hits');
+    await english.goto(`${home}?view=detail&id=maison`); await english.getByRole('link', { name: 'Schedule a visit' }).first().click(); let d = english.getByRole('dialog'); assert.deepEqual(await leftovers(english), []); await d.getByRole('button', { name: 'Close' }).click();
+    await english.locator('[data-mp-open=contact]:visible').first().click(); d = english.getByRole('dialog');
+    await d.getByLabel('Your project').selectOption({ label: 'Valuation' }); await d.getByLabel('Name').fill('John'); await d.getByLabel('Email').fill('john@example.com'); await d.getByLabel('Phone').fill('+1 555 010 0100'); await d.getByLabel('Message').fill('Hello'); await d.getByRole('checkbox').check(); await english.waitForTimeout(1600);
+    await d.getByRole('button', { name: 'Send my request' }).click(); await d.getByText('Your request has been sent').waitFor();
+    assert.equal((await rows("select 1 from inquiries where kind='Vente / estimation' and details->>'reason'='Estimation' and message='Hello'")).length, 1, 'le CRM garde les valeurs françaises');
+  });
   await step('un agent ne peut pas modifier la micropage d’un autre', async () => {
     const token = await (await fetch(`${API}/auth/v1/token?grant_type=password`, { method: 'POST', body: JSON.stringify({ email: 'bilal@example.com', password: 'Motdepasse1!' }) })).json();
     for (const [fn, body] of [['haven_save_micropage', { target: A, content: { name: 'pirate' } }], ['haven_set_site_type', { target: A, kind: 'website' }], ['haven_publish_micropage', { target: A, model: 'micropage-carnet' }]]) assert.equal((await fetch(`${API}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: PUBLIC_KEY, authorization: `Bearer ${token.access_token}` }, body: JSON.stringify(body) })).status, 403, fn);
@@ -286,6 +338,16 @@ try {
       const wide = await agentA.evaluate(() => [...document.querySelectorAll('.mp h1,.mp h2,.mp h3,.mp-big,.mp-btn')].filter((e) => e.offsetParent && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth) && !e.closest('.mp-reel')).map((e) => e.innerText)); assert.deepEqual(wide, [], `${model} ${width} ${view}`);
       if (view.includes('detail') && width !== 360) { await agentA.locator('.mp-map').scrollIntoViewIfNeeded(); await agentA.locator('.maplibregl-canvas').waitFor(); await agentA.waitForTimeout(500); await agentA.evaluate(() => scrollTo(0, 0)); }
       if (width !== 360) await agentA.screenshot({ path: `${out}/${model}-${width}${view.includes('detail') ? '-fiche' : view ? '-liste' : ''}.png`, fullPage: true });
+    }
+  });
+  await step('pages de liste: 3, 2 et 1 colonnes; barre mobile sur les 3 modèles', async () => {
+    for (const model of ['essentiel', 'immersion', 'carnet']) for (const [width, columns] of [[1440, 3], [820, 2], [390, 1]]) {
+      await agentA.setViewportSize({ width, height: 900 });
+      for (const q of ['&view=properties', '&view=properties&secteur=kindia']) { await agentA.goto(`${home}?apercu=micropage&modele=${model}${q}`); assert.equal((await agentA.locator('.mp-page .mp-list').evaluate((e) => getComputedStyle(e).gridTemplateColumns)).split(' ').length, columns, `${model} ${width} ${q}`); }
+      if (width === 1440) await agentA.screenshot({ path: `${out}/secteur-${model}.png` });
+      await agentA.goto(`${home}?apercu=micropage&modele=${model}`); const bar = agentA.locator('.mp-bar');
+      assert.equal(await bar.isVisible(), width < 1040, `${model} ${width}`);
+      if (width === 390) { assert.deepEqual(await bar.locator('a').allInnerTexts(), ['Appeler', 'WhatsApp', 'Visite']); await agentA.screenshot({ path: `${out}/barre-${model}.png` }); await agentA.evaluate(() => scrollTo(0, 1e6)); const [foot, b] = [await agentA.locator('.mp-foot').boundingBox(), await bar.boundingBox()]; assert.ok(foot.y + foot.height <= b.y, 'la barre ne cache pas le bas de page'); await bar.getByText('Visite').click(); await agentA.getByRole('dialog').waitFor(); }
     }
   });
   // Thumbnails of the model picker: node tests/micropage.mjs thumbs

@@ -4,6 +4,7 @@ import {
   areaName, featuredListings, groupAreas, listingFacts, listingPrice, listingTitle, phoneLink, placeLabel,
   SOCIALS, whatsappLink, type Area, type MicropageListing,
 } from '../../../core/micropage';
+import { siteLang, tr } from './lang';
 import { listPhotos, listThumbs } from './listing-photos';
 import { one, signMedia, type Micropage, type Search } from './micropage-data';
 import { micropageFonts } from './micropage-fonts';
@@ -33,6 +34,11 @@ const ICONS: Record<string, string> = {
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   card: '<rect x="5" y="3" width="15" height="18" rx="2"/><circle cx="12.500" cy="10" r="2.500"/><path d="M8.500 17a4 4 0 0 1 8 0M3 8h2M3 12h2M3 16h2"/>',
   save: '<path d="M12 4v11M8 11l4 4 4-4M5 20h14"/>',
+  type: '<path d="M3 11l9-7 9 7M5.500 9.500V20h13V9.500M10 20v-6h4v6"/>',
+  size: '<path d="M3 16.500L16.500 3 21 7.500 7.500 21zM7 12.500l2 2M10 9.500l2.500 2.500M13 6.500l2 2"/>',
+  rooms: '<path d="M4 20h16M7 20V4h10v16M13.500 12v.01"/>',
+  bed: '<path d="M3 19v-7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v7M3 16h18M5 10V6a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v4M8 10V8h8v2"/>',
+  bath: '<path d="M3 12h18v2a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM6 12V6a2 2 0 0 1 4 0M8.500 6h3M7 19l-1 2M17 19l1 2"/>',
   star: '<path d="M12 3l2.700 5.700 6.300.800-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.8z"/>',
 };
 const Ico = ({ name }: { name: string }) => <svg viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[name] }} />;
@@ -68,7 +74,7 @@ function Action({ icon, label, href, end = 'next', main = false, open, property,
 }
 
 const Visit = ({ t, main, property }: { t: Tools; main?: boolean; property?: string }) => t.page.visits ? (
-  <Action icon="calendar" label="Programmer une visite" main={main} open="visite" property={property}
+  <Action icon="calendar" label={tr('Programmer une visite')} main={main} open="visite" property={property}
     href={t.link({ view: 'contact', form: 'visite', ...(property ? { bien: property } : {}) })} />
 ) : null;
 
@@ -76,8 +82,8 @@ function Contacts({ t, property, call = true }: { t: Tools; property?: string; c
   const { content, contact } = t.page;
   return (
     <>
-      {contact ? <Action icon="mail" label="Me contacter" open="contact" property={property} href={t.link({ view: 'contact', ...(property ? { bien: property } : {}) })} /> : null}
-      {call && phoneLink(content.phone) ? <Action icon="phone" label="Appeler" href={phoneLink(content.phone)} /> : null}
+      {contact ? <Action icon="mail" label={tr('Me contacter')} open="contact" property={property} href={t.link({ view: 'contact', ...(property ? { bien: property } : {}) })} /> : null}
+      {call && phoneLink(content.phone) ? <Action icon="phone" label={tr('Appeler')} href={phoneLink(content.phone)} /> : null}
       {whatsappLink(content.whatsapp) ? <Action icon="whatsapp" label="WhatsApp" end="go" href={whatsappLink(content.whatsapp)} /> : null}
     </>
   );
@@ -85,19 +91,19 @@ function Contacts({ t, property, call = true }: { t: Tools; property?: string; c
 
 const Vcard = ({ t }: { t: Tools }) => {
   const query = new URLSearchParams(t.page.previewQuery).toString();
-  return <Action icon="card" label="Enregistrer mon contact" end="save" download href={`/vitrine/${t.page.tenant}/contact${query ? `?${query}` : ''}`} />;
+  return <Action icon="card" label={tr('Enregistrer mon contact')} end="save" download href={`/vitrine/${t.page.tenant}/contact${query ? `?${query}` : ''}`} />;
 };
 
 function Social({ t }: { t: Tools }) {
   const { content } = t.page;
   const items = [
-    { icon: 'phone', label: 'Téléphone', href: phoneLink(content.phone) },
+    { icon: 'phone', label: tr('Téléphone'), href: phoneLink(content.phone) },
     { icon: 'whatsapp', label: 'WhatsApp', href: whatsappLink(content.whatsapp) },
     ...SOCIALS.map(({ key, label }) => ({ icon: key as string, label: label as string, href: content.socials[key] })),
   ].filter((item) => item.href);
   if (!items.length) return null;
   return (
-    <nav className="mp-social" aria-label="Me joindre">
+    <nav className="mp-social" aria-label={tr('Me joindre')}>
       {items.map((item) => (
         <a key={item.icon} href={item.href} aria-label={item.label} target={item.href.startsWith('https:') ? '_blank' : undefined} rel="noreferrer">
           <Ico name={item.icon} />
@@ -115,7 +121,7 @@ function Identity({ t }: { t: Tools }) {
       {content.intro ? <p className="mp-lines">{content.intro}</p> : null}
     </div>
   );
-  const all = <Action icon="home" label="Voir tous les biens disponibles" end="go" main href={t.link({ view: 'properties' })} />;
+  const all = <Action icon="home" label={tr('Voir tous les biens disponibles')} end="go" main href={t.link({ view: 'properties' })} />;
   if (layout === 'immersion') return (
     <header className="mp-id">
       <div className="mp-portrait"><Portrait photo={t.photo || t.cover} name={content.name} /></div>
@@ -143,13 +149,13 @@ function Identity({ t }: { t: Tools }) {
 function Listing({ t, p, lead = false }: { t: Tools; p: MicropageListing; lead?: boolean }) {
   return (
     <a className={lead ? 'mp-card is-lead' : 'mp-card'} href={t.link({ view: 'detail', id: p.id })}>
-      <span className="mp-pic"><Img src={t.thumbs.get(p.id)} /><span className="mp-tag">{p.transaction === 'Location' ? 'À louer' : 'À vendre'}</span></span>
+      <span className="mp-pic"><Img src={t.thumbs.get(p.id)} /><span className="mp-tag">{p.transaction === 'Location' ? tr('À louer') : tr('À vendre')}</span></span>
       <span className="mp-info">
-        <h3>{listingTitle(p)}</h3>
+        <h3>{listingTitle(p, siteLang())}</h3>
         <span className="mp-place">{placeLabel(p)}</span>
-        <span className="mp-facts">{listingFacts(p, t.page.locale.unit).map((fact) => <span key={fact.label}>{fact.short}</span>)}</span>
+        <span className="mp-facts">{listingFacts(p, t.page.locale.unit, siteLang()).map((fact) => <span key={fact.icon} title={fact.label}><Ico name={fact.icon} />{fact.icon === 'type' ? null : <span className="mp-sr">{fact.label}{siteLang() === 'en' ? ': ' : ' : '}</span>}{fact.value}</span>)}</span>
         {p.description ? <span className="mp-desc">{p.description}</span> : null}
-        <span className="mp-price">{listingPrice(p, t.page.locale.currency)}</span>
+        <span className="mp-price">{listingPrice(p, t.page.locale.currency, siteLang())}</span>
       </span>
     </a>
   );
@@ -157,7 +163,7 @@ function Listing({ t, p, lead = false }: { t: Tools; p: MicropageListing; lead?:
 
 function Featured({ t, items }: { t: Tools; items: MicropageListing[] }) {
   if (t.page.layout === 'immersion') return (
-    <div className="mp-reel" tabIndex={0} role="group" aria-label="Biens à la une">{items.map((p) => <Listing key={p.id} t={t} p={p} />)}</div>
+    <div className="mp-reel" tabIndex={0} role="group" aria-label={tr('Biens à la une')}>{items.map((p) => <Listing key={p.id} t={t} p={p} />)}</div>
   );
   if (t.page.layout === 'carnet' && items.length > 1) return (
     <div className="mp-spread">
@@ -168,7 +174,7 @@ function Featured({ t, items }: { t: Tools; items: MicropageListing[] }) {
   return <div className="mp-list">{items.map((p) => <Listing key={p.id} t={t} p={p} lead={t.page.layout === 'carnet'} />)}</div>;
 }
 
-const count = (n: number) => `${n} bien${n > 1 ? 's' : ''}`;
+const count = (n: number) => tr(n > 1 ? '{n} biens' : '{n} bien', { n });
 
 function Home({ t, areas, featured }: { t: Tools; areas: (Area & { url?: string })[]; featured: MicropageListing[] }) {
   const { content, layout } = t.page;
@@ -178,10 +184,10 @@ function Home({ t, areas, featured }: { t: Tools; areas: (Area & { url?: string 
     <div className="mp-in">
       <Identity t={t} />
       <main className="mp-main">
-        {featured.length ? <section><h2>Biens à la une</h2><Featured t={t} items={featured} /></section> : null}
+        {featured.length ? <section><h2>{tr('Biens à la une')}</h2><Featured t={t} items={featured} /></section> : null}
         {areas.length ? (
           <section>
-            <h2>Explorez les secteurs couverts par votre agent immobilier</h2>
+            <h2>{tr('Explorez les secteurs couverts par votre agent immobilier')}</h2>
             <div className="mp-areas">
               {areas.map((area) => (
                 <a className="mp-area" key={area.key} href={t.link({ view: 'properties', secteur: area.key })}>
@@ -200,7 +206,7 @@ function Home({ t, areas, featured }: { t: Tools; areas: (Area & { url?: string 
             <div className="mp-quotes">
               {quotes.map((quote, index) => (
                 <figure className="mp-quote" key={index}>
-                  {quote.rating ? <span className="mp-stars" role="img" aria-label={`${quote.rating} sur 5`}>{Array.from({ length: quote.rating }, (_, i) => <Ico key={i} name="star" />)}</span> : null}
+                  {quote.rating ? <span className="mp-stars" role="img" aria-label={tr('{n} sur 5', { n: quote.rating })}>{Array.from({ length: quote.rating }, (_, i) => <Ico key={i} name="star" />)}</span> : null}
                   <blockquote className="mp-lines">{quote.text}</blockquote>
                   {quote.author || quote.role ? <figcaption className="mp-soft">{[quote.author, quote.role].filter(Boolean).join(', ')}</figcaption> : null}
                 </figure>
@@ -210,31 +216,31 @@ function Home({ t, areas, featured }: { t: Tools; areas: (Area & { url?: string 
         </div>
         {layout === 'essentiel' ? null : <div className="mp-stack mp-duo mp-wide"><Contacts t={t} /><Vcard t={t} /></div>}
         <div className="mp-narrow"><Vcard t={t} /></div>
-        <p className="mp-foot">Créé avec Haven</p>
+        <p className="mp-foot">{tr('Créé avec Haven')}</p>
       </main>
     </div>
   );
 }
 
 const Top = ({ t, to, label }: { t: Tools; to?: Query; label: string }) => (
-  <nav className="mp-back" aria-label="Navigation"><a href={t.link(to)}><Ico name="back" />{label}</a><a href={t.link()}>{t.page.content.name}</a></nav>
+  <nav className="mp-back" aria-label={tr('Navigation')}><a href={t.link(to)}><Ico name="back" />{label}</a><a href={t.link()}>{t.page.content.name}</a></nav>
 );
 
 function Listings({ t, areas, selected }: { t: Tools; areas: Area[]; selected?: Area }) {
   const items = selected ? selected.listings : t.page.listings;
   return (
     <div className="mp-page">
-      <Top t={t} label="Accueil" />
+      <Top t={t} label={tr('Accueil')} />
       <main className="mp-main">
-        <h1>{selected ? `Biens à ${selected.name}` : 'Tous les biens disponibles'}</h1>
+        <h1>{selected ? tr('Biens à {name}', { name: selected.name }) : tr('Tous les biens disponibles')}</h1>
         {areas.length > 1 ? (
-          <nav className="mp-chips" aria-label="Secteurs">
-            <a href={t.link({ view: 'properties' })} aria-current={selected ? undefined : 'true'}>Tous ({t.page.listings.length})</a>
+          <nav className="mp-chips" aria-label={tr('Secteurs')}>
+            <a href={t.link({ view: 'properties' })} aria-current={selected ? undefined : 'true'}>{tr('Tous ({n})', { n: t.page.listings.length })}</a>
             {areas.map((area) => <a key={area.key} href={t.link({ view: 'properties', secteur: area.key })} aria-current={area.key === selected?.key ? 'true' : undefined}>{area.name} ({area.listings.length})</a>)}
           </nav>
         ) : null}
         {items.length ? <div className="mp-list">{items.map((p) => <Listing key={p.id} t={t} p={p} />)}</div> : (
-          <div className="mp-empty"><h2>Aucun bien disponible pour le moment</h2><p className="mp-soft">Contactez votre agent : de nouveaux biens arrivent régulièrement.</p></div>
+          <div className="mp-empty"><h2>{tr('Aucun bien disponible pour le moment')}</h2><p className="mp-soft">{tr('Contactez votre agent : de nouveaux biens arrivent régulièrement.')}</p></div>
         )}
       </main>
     </div>
@@ -243,22 +249,22 @@ function Listings({ t, areas, selected }: { t: Tools; areas: Area[]; selected?: 
 
 function Detail({ t, p, photos }: { t: Tools; p: MicropageListing; photos: string[] }) {
   const { content, locale } = t.page;
-  const title = listingTitle(p);
-  const place = `${p.transaction === 'Location' ? 'À louer' : 'À vendre'} · ${placeLabel(p)}`;
-  const price = listingPrice(p, locale.currency);
+  const title = listingTitle(p, siteLang());
+  const place = `${p.transaction === 'Location' ? tr('À louer') : tr('À vendre')} · ${placeLabel(p)}`;
+  const price = listingPrice(p, locale.currency, siteLang());
   return (
     <div className="mp-page">
-      <Top t={t} to={{ view: 'properties' }} label="Tous les biens" />
+      <Top t={t} to={{ view: 'properties' }} label={tr('Tous les biens')} />
       <div className="mp-detail">
         <main className="mp-main">
-          <MicropageGallery photos={photos.length ? photos : [FALLBACK]} title={title} />
+          <MicropageGallery lang={siteLang()} photos={photos.length ? photos : [FALLBACK]} title={title} />
           <div className="mp-ask mp-narrow"><h1>{title}</h1><span className="mp-soft">{place}</span><span className="mp-big">{price}</span><Visit t={t} main property={p.id} /></div>
-          <dl className="mp-specs">{listingFacts(p, locale.unit).map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>
-          {p.description ? <section><h2>Description</h2><p className="mp-soft mp-lines">{p.description}</p></section> : null}
+          <dl className="mp-specs">{listingFacts(p, locale.unit, siteLang()).map((fact) => <div key={fact.icon}><dt><Ico name={fact.icon} />{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>
+          {p.description ? <section><h2>{tr('Description')}</h2><p className="mp-soft mp-lines">{p.description}</p></section> : null}
           <section>
-            <h2>Localisation</h2>
+            <h2>{tr('Localisation')}</h2>
             <p>{[p.address, placeLabel(p)].filter(Boolean).join(', ')}</p>
-            {p.latitude !== null && p.longitude !== null ? <MicropageMap latitude={p.latitude} longitude={p.longitude} exact={p.location_mode === 'exact'} label={p.address ?? areaName(p)} /> : null}
+            {p.latitude !== null && p.longitude !== null ? <MicropageMap lang={siteLang()} latitude={p.latitude} longitude={p.longitude} exact={p.location_mode === 'exact'} label={p.address ?? areaName(p)} /> : null}
           </section>
         </main>
         <aside className="mp-ask">
@@ -291,13 +297,13 @@ export async function MicropageView({ page, sp }: { page: Micropage; sp: Search 
     const t: Tools = { ...base, thumbs: new Map() };
     body = current ? <Detail t={t} p={current} photos={await listPhotos(admin, tenant, current.id)} /> : (
       <div className="mp-page">
-        <Top t={t} label="Accueil" />
-        <main className="mp-empty"><h1>Ce bien n’est plus disponible</h1><p className="mp-soft">Il est peut-être vendu, loué ou retiré de la vente.</p><Action icon="home" label="Voir tous les biens disponibles" end="go" main href={link({ view: 'properties' })} /></main>
+        <Top t={t} label={tr('Accueil')} />
+        <main className="mp-empty"><h1>{tr('Ce bien n’est plus disponible')}</h1><p className="mp-soft">{tr('Il est peut-être vendu, loué ou retiré de la vente.')}</p><Action icon="home" label={tr('Voir tous les biens disponibles')} end="go" main href={link({ view: 'properties' })} /></main>
       </div>
     );
   } else if (view === 'properties' || view === 'featured') {
     const key = one(sp.secteur);
-    const selected = key ? allAreas.find((area) => area.key === key) ?? { key, name: 'ce secteur', city: '', image: '', hidden: true, listings: [] } : undefined;
+    const selected = key ? allAreas.find((area) => area.key === key) ?? { key, name: tr('ce secteur'), city: '', image: '', hidden: true, listings: [] } : undefined;
     const thumbs = await listThumbs(admin, tenant, (selected?.listings ?? listings).map((p) => p.id));
     body = <Listings t={{ ...base, thumbs }} areas={areas} selected={selected} />;
   } else {
@@ -311,22 +317,24 @@ export async function MicropageView({ page, sp }: { page: Micropage; sp: Search 
   return (
     <>
       <link rel="stylesheet" href="/assets/micropage/micropage.css" precedence="haven-micropage" />
-      <div className={`mp ${micropageFonts[layout]}`} data-model={layout}>
+      {siteLang() === 'en' ? <script dangerouslySetInnerHTML={{ __html: "document.documentElement.lang='en'" }} /> : null}
+      <div className={`mp ${micropageFonts[layout]}`} data-model={layout} lang={siteLang()}>
         {body}
-        {layout === 'immersion' && view !== 'detail' ? (
-          <nav className="mp-bar" aria-label="Actions rapides">
-            {phoneLink(content.phone) ? <a href={phoneLink(content.phone)}><Ico name="phone" />Appeler</a> : null}
+        {view !== 'detail' ? (
+          <nav className="mp-bar" aria-label={tr('Actions rapides')}>
+            {phoneLink(content.phone) ? <a href={phoneLink(content.phone)}><Ico name="phone" />{tr('Appeler')}</a> : null}
             {whatsappLink(content.whatsapp) ? <a href={whatsappLink(content.whatsapp)} target="_blank" rel="noreferrer"><Ico name="whatsapp" />WhatsApp</a> : null}
-            {page.visits ? <a href={link({ view: 'contact', form: 'visite' })} data-mp-open="visite"><Ico name="calendar" />Visite</a> : null}
+            {page.visits ? <a href={link({ view: 'contact', form: 'visite' })} data-mp-open="visite"><Ico name="calendar" />{tr('Visite')}</a> : null}
           </nav>
         ) : null}
         {page.contact ? (
           <MicropageRequests
+            lang={siteLang()}
             tenant={tenant}
             preview={page.preview}
             visits={page.visits}
             sellers={page.sellers}
-            listings={listings.map((p) => ({ id: p.id, label: p.title.trim() ? `${listingTitle(p)}, ${areaName(p)}` : listingTitle(p) }))}
+            listings={listings.map((p) => ({ id: p.id, label: p.title.trim() ? `${listingTitle(p, siteLang())}, ${areaName(p)}` : listingTitle(p, siteLang()) }))}
             initial={view === 'contact' ? { form: one(sp.form) === 'visite' && page.visits ? 'visite' : 'contact', property: current?.id ?? '' } : null}
           />
         ) : null}

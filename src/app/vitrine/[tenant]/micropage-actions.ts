@@ -3,6 +3,8 @@
 import { createHmac } from 'node:crypto';
 import { headers } from 'next/headers';
 import { createAdminClient } from '../../../lib/supabase/admin';
+import { translate } from '../../../core/i18n';
+import { browserLang } from './lang';
 import { REASONS, SELLER_REASONS } from '../../../core/micropage';
 
 export type RequestResult = { ok: boolean; text: string };
@@ -15,6 +17,11 @@ const SENT: RequestResult = { ok: true, text: 'Votre demande a bien été envoy�
  * wrapper adds the reason or slot, the consent and a per-visitor limit.
  */
 export async function submitRequest(formData: FormData): Promise<RequestResult> {
+  const [lang, result] = await Promise.all([browserLang(), handle(formData)]);
+  return { ...result, text: translate(lang, result.text) };
+}
+
+async function handle(formData: FormData): Promise<RequestResult> {
   const field = (name: string, max: number) => String(formData.get(name) ?? '').trim().slice(0, max);
   const tenant = field('tenant', 36);
   if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(tenant)) return fail('Envoi impossible. Rechargez la page.');

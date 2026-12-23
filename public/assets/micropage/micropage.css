@@ -94,9 +94,9 @@ body{margin:0}
 [data-model=immersion] .mp-figure strong{font-size:84px;font-weight:600}
 [data-model=immersion] .mp-figure .mp-soft{color:inherit}
 [data-model=immersion] .mp-stars{color:var(--main)}
-[data-model=immersion] .mp-bar{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:6px;position:fixed;z-index:5;left:12px;right:12px;bottom:12px;padding:6px;border-radius:99px;background:#fbf3f0;color:#2b1517}
-[data-model=immersion] .mp-bar>*{min-height:48px;border:0;border-radius:99px;background:none;display:flex;align-items:center;justify-content:center;gap:7px;font-weight:600;font-size:15px}
-[data-model=immersion] .mp-bar>:last-child{background:#2b1517;color:#fff}
+.mp .mp-bar{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:6px;position:fixed;z-index:5;left:12px;right:12px;bottom:12px;padding:6px;border-radius:99px;background:var(--bar);color:var(--bar-ink);box-shadow:0 6px 24px rgb(0 0 0/.18)}
+.mp .mp-bar>*{min-height:48px;border:0;border-radius:99px;background:none;display:flex;align-items:center;justify-content:center;gap:7px;font-weight:600;font-size:15px}
+.mp .mp-bar>[data-mp-open]{background:var(--bar-main);color:var(--bar-on)}
 
 /* carnet */
 [data-model=carnet] .mp-in{padding-top:24px}
@@ -184,7 +184,7 @@ body{margin:0}
   [data-model=immersion] .mp-main{padding:0 40px}
   [data-model=immersion] .mp-area{height:190px;flex-basis:200px}
   [data-model=immersion] .mp-area:first-child{flex-basis:55%}
-  [data-model=immersion] .mp-bar{left:50%;right:auto;translate:-50%;width:460px}
+  .mp .mp-bar{left:50%;right:auto;translate:-50%;width:460px}
   [data-model=carnet] .mp-in{width:min(100% - 64px,760px)}
   [data-model=carnet] .mp-head{grid-template-columns:220px 1fr;gap:32px}[data-model=carnet] h1{font-size:76px}
   [data-model=carnet] .mp-banner{height:220px;margin:0}
@@ -212,7 +212,7 @@ body{margin:0}
   [data-model=immersion] .mp-main{padding:56px 56px 72px;gap:64px}
   [data-model=immersion] .mp-reel{margin:0 -56px 0 0;padding:0 56px 12px 0;scroll-padding:0}
   [data-model=immersion] .mp-reel>.mp-card{flex-basis:380px}
-  [data-model=immersion] .mp-bar{display:none}
+  .mp .mp-bar{display:none}
   [data-model=immersion] .mp-duo{grid-template-columns:1fr 1fr;gap:10px}
   [data-model=essentiel] .mp-pair{grid-template-columns:1fr 1.5fr}
   [data-model=carnet] .mp-in{width:min(100% - 96px,1240px);gap:64px;padding-top:48px}
@@ -254,3 +254,22 @@ body{margin:0}
 /* without a photo, the initials stay clear of the name */
 [data-model=carnet] .mp-portrait .mp-initials{font-size:44px}
 [data-model=immersion] .mp-portrait .mp-initials{align-items:start;padding-top:12vh;font-size:88px}
+
+/* quick actions bar: same bar on phones and tablets for the three models */
+.mp{--bar:#fff;--bar-ink:#12211d;--bar-main:var(--main);--bar-on:var(--on)}
+.mp[data-model=immersion]{--bar:#fbf3f0;--bar-ink:#2b1517;--bar-main:#2b1517;--bar-on:#fff}
+.mp[data-model=carnet]{--bar:#fffdf7;--bar-ink:#20241f}
+[data-model=carnet] .mp-bar,[data-model=carnet] .mp-bar>*{border-radius:3px!important}
+@media(max-width:1039px){.mp-in{padding-bottom:96px!important}}
+
+/* icons of a listing's facts */
+.mp-facts>span{position:relative;display:inline-flex;align-items:center;gap:5px}
+.mp-facts svg{width:17px;height:17px;flex:none}
+.mp-specs dt{display:flex;align-items:center;gap:7px}.mp-specs dt svg{width:20px;height:20px;flex:none}
+.mp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* list pages: 1, 2 then 3 columns, whatever the number of listings */
+.mp .mp-page .mp-list{grid-template-columns:minmax(0,1fr)}
+@media(min-width:700px){.mp .mp-page .mp-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1040px){.mp .mp-page .mp-list{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:700px){.mp .mp-page .mp-card{grid-template-columns:minmax(0,1fr)}.mp[data-model=carnet] .mp-page .mp-pic{aspect-ratio:4/3}}
