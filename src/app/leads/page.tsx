@@ -73,6 +73,17 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
   const { data, count } = await query.range(from, from + PAGE_SIZE - 1);
   const leads = (data ?? []) as Row[];
 
+  // Latest website request of each lead shown: its type and the listing concerned.
+  const latest = new Map<string, string>();
+  if (leads.length) {
+    const { data: asked } = await supabase.from('inquiries').select('lead_id, kind, property_id, created_at').in('lead_id', leads.map((l) => l.id)).order('created_at', { ascending: false });
+    const rows = (asked ?? []) as { lead_id: string; kind: string; property_id: string | null }[];
+    const ids = [...new Set(rows.map((r) => r.property_id).filter((id): id is string => Boolean(id)))];
+    const { data: homes } = ids.length ? await supabase.from('properties').select('id, address').in('id', ids) : { data: [] };
+    const address = new Map(((homes ?? []) as { id: string; address: string }[]).map((h) => [h.id, h.address]));
+    for (const r of rows) if (!latest.has(r.lead_id)) latest.set(r.lead_id, [r.kind, r.property_id ? address.get(r.property_id) : ''].filter(Boolean).join(' · '));
+  }
+
   const total = count ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -157,7 +168,10 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
                     <td>{l.phone || '—'}</td>
                     <td>{l.email}</td>
                     <td className="strong">{money(l.budget, currency)}</td>
-                    <td>{l.source || '—'}</td>
+                    <td>
+                      {l.source || '—'}
+                      {latest.has(l.id) ? <div className="tiny muted">{latest.get(l.id)}</div> : null}
+                    </td>
                     <td>
                       <div className="score">
                         <span>{l.score}</span>

@@ -1,0 +1,336 @@
+import type { ReactNode } from 'react';
+import { createAdminClient } from '../../../lib/supabase/admin';
+import {
+  areaName, featuredListings, groupAreas, listingFacts, listingPrice, listingTitle, phoneLink, placeLabel,
+  SOCIALS, whatsappLink, type Area, type MicropageListing,
+} from '../../../core/micropage';
+import { listPhotos, listThumbs } from './listing-photos';
+import { one, signMedia, type Micropage, type Search } from './micropage-data';
+import { micropageFonts } from './micropage-fonts';
+import { MicropageGallery, MicropageMap, MicropageRequests } from './micropage-client';
+
+export { loadMicropage } from './micropage-data';
+
+/**
+ * The "Micropage" site type. Rendered on the server from the agent's published
+ * content and live listings; the three models share the same blocks and data and
+ * differ by their identity header, their featured layout and micropage.css.
+ */
+
+const ICONS: Record<string, string> = {
+  phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
+  whatsapp: '<path d="M3 21l1.7-4.6A8.5 8.5 0 1 1 8 19.5z"/><path d="M9 9.500c0 3 2.500 5.500 5.500 5.500l1-1.500-2-1-1 .8a5 5 0 0 1-1.800-1.800l.8-1-1-2z"/>',
+  facebook: '<circle cx="12" cy="12" r="9"/><path d="M12.500 21v-9.500a2.500 2.500 0 0 1 2.500-2.500h.5M9.500 13h5"/>',
+  instagram: '<rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="12" cy="12" r="3.500"/><path d="M16.500 7.500v.01"/>',
+  linkedin: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 11v5M8 8v.01M12 16v-5M16 16v-3a2 2 0 0 0-4 0"/>',
+  tiktok: '<path d="M13 4v10.500a3.500 3.500 0 1 1-3.500-3.500M13 4c.3 2.800 2 4.500 5 4.800"/>',
+  youtube: '<rect x="3" y="6" width="18" height="12" rx="4"/><path d="M10.500 9.500l4 2.500-4 2.500z"/>',
+  home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',
+  go: '<path d="M7 17L17 7M9 7h8v8"/>',
+  next: '<path d="M9 6l6 6-6 6"/>',
+  back: '<path d="M15 6l-6 6 6 6"/>',
+  calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  card: '<rect x="5" y="3" width="15" height="18" rx="2"/><circle cx="12.500" cy="10" r="2.500"/><path d="M8.500 17a4 4 0 0 1 8 0M3 8h2M3 12h2M3 16h2"/>',
+  save: '<path d="M12 4v11M8 11l4 4 4-4M5 20h14"/>',
+  star: '<path d="M12 3l2.700 5.700 6.300.800-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.8z"/>',
+};
+const Ico = ({ name }: { name: string }) => <svg viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[name] }} />;
+
+type Query = Record<string, string>;
+type Tools = {
+  page: Micropage;
+  link: (query?: Query) => string;
+  thumbs: Map<string, string>;
+  photo: string;
+  cover: string;
+};
+
+const FALLBACK = '/assets/website/architecture.svg';
+// eslint-disable-next-line @next/next/no-img-element
+const Img = ({ src, alt = '' }: { src?: string; alt?: string }) => <img src={src || FALLBACK} alt={alt} />;
+
+function Portrait({ photo, name }: { photo: string; name: string }) {
+  const initials = name.split(/\s+/).slice(0, 2).map((word) => word[0] ?? '').join('').toUpperCase();
+  return photo ? <Img src={photo} alt={name} /> : <span className="mp-initials" aria-hidden="true">{initials}</span>;
+}
+
+function Action({ icon, label, href, end = 'next', main = false, open, property, download }: {
+  icon: string; label: string; href: string; end?: string; main?: boolean; open?: 'visite' | 'contact'; property?: string; download?: boolean;
+}) {
+  const external = href.startsWith('https:');
+  return (
+    <a className={main ? 'mp-btn is-main' : 'mp-btn'} href={href} data-mp-open={open} data-mp-property={property}
+      download={download || undefined} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined}>
+      <Ico name={icon} /><span>{label}</span><Ico name={end} />
+    </a>
+  );
+}
+
+const Visit = ({ t, main, property }: { t: Tools; main?: boolean; property?: string }) => t.page.visits ? (
+  <Action icon="calendar" label="Programmer une visite" main={main} open="visite" property={property}
+    href={t.link({ view: 'contact', form: 'visite', ...(property ? { bien: property } : {}) })} />
+) : null;
+
+function Contacts({ t, property, call = true }: { t: Tools; property?: string; call?: boolean }) {
+  const { content, contact } = t.page;
+  return (
+    <>
+      {contact ? <Action icon="mail" label="Me contacter" open="contact" property={property} href={t.link({ view: 'contact', ...(property ? { bien: property } : {}) })} /> : null}
+      {call && phoneLink(content.phone) ? <Action icon="phone" label="Appeler" href={phoneLink(content.phone)} /> : null}
+      {whatsappLink(content.whatsapp) ? <Action icon="whatsapp" label="WhatsApp" end="go" href={whatsappLink(content.whatsapp)} /> : null}
+    </>
+  );
+}
+
+const Vcard = ({ t }: { t: Tools }) => {
+  const query = new URLSearchParams(t.page.previewQuery).toString();
+  return <Action icon="card" label="Enregistrer mon contact" end="save" download href={`/vitrine/${t.page.tenant}/contact${query ? `?${query}` : ''}`} />;
+};
+
+function Social({ t }: { t: Tools }) {
+  const { content } = t.page;
+  const items = [
+    { icon: 'phone', label: 'Téléphone', href: phoneLink(content.phone) },
+    { icon: 'whatsapp', label: 'WhatsApp', href: whatsappLink(content.whatsapp) },
+    ...SOCIALS.map(({ key, label }) => ({ icon: key as string, label: label as string, href: content.socials[key] })),
+  ].filter((item) => item.href);
+  if (!items.length) return null;
+  return (
+    <nav className="mp-social" aria-label="Me joindre">
+      {items.map((item) => (
+        <a key={item.icon} href={item.href} aria-label={item.label} target={item.href.startsWith('https:') ? '_blank' : undefined} rel="noreferrer">
+          <Ico name={item.icon} />
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+function Identity({ t }: { t: Tools }) {
+  const { content, layout } = t.page;
+  const who = (
+    <div className="mp-who">
+      <h1>{content.name}</h1>
+      {content.intro ? <p className="mp-lines">{content.intro}</p> : null}
+    </div>
+  );
+  const all = <Action icon="home" label="Voir tous les biens disponibles" end="go" main href={t.link({ view: 'properties' })} />;
+  if (layout === 'immersion') return (
+    <header className="mp-id">
+      <div className="mp-portrait"><Portrait photo={t.photo || t.cover} name={content.name} /></div>
+      {who}<Social t={t} />{all}
+      <div className="mp-stack mp-wide"><Visit t={t} /></div>
+    </header>
+  );
+  if (layout === 'carnet') return (
+    <header className="mp-id">
+      <div className="mp-banner"><Img src={t.cover} /></div>
+      <div className="mp-head"><div className="mp-portrait"><Portrait photo={t.photo} name={content.name} /></div>{who}</div>
+      <div className="mp-side"><Social t={t} />{all}<div className="mp-stack mp-wide"><Visit t={t} /></div></div>
+    </header>
+  );
+  return (
+    <header className="mp-id">
+      <div className="mp-cover"><Img src={t.cover} /></div>
+      <div className="mp-face"><Portrait photo={t.photo} name={content.name} /></div>
+      {who}<Social t={t} />{all}
+      <div className="mp-stack mp-wide"><Visit t={t} /><Contacts t={t} /><Vcard t={t} /></div>
+    </header>
+  );
+}
+
+function Listing({ t, p, lead = false }: { t: Tools; p: MicropageListing; lead?: boolean }) {
+  return (
+    <a className={lead ? 'mp-card is-lead' : 'mp-card'} href={t.link({ view: 'detail', id: p.id })}>
+      <span className="mp-pic"><Img src={t.thumbs.get(p.id)} /><span className="mp-tag">{p.transaction === 'Location' ? 'À louer' : 'À vendre'}</span></span>
+      <span className="mp-info">
+        <h3>{listingTitle(p)}</h3>
+        <span className="mp-place">{placeLabel(p)}</span>
+        <span className="mp-facts">{listingFacts(p, t.page.locale.unit).map((fact) => <span key={fact.label}>{fact.short}</span>)}</span>
+        {p.description ? <span className="mp-desc">{p.description}</span> : null}
+        <span className="mp-price">{listingPrice(p, t.page.locale.currency)}</span>
+      </span>
+    </a>
+  );
+}
+
+function Featured({ t, items }: { t: Tools; items: MicropageListing[] }) {
+  if (t.page.layout === 'immersion') return (
+    <div className="mp-reel" tabIndex={0} role="group" aria-label="Biens à la une">{items.map((p) => <Listing key={p.id} t={t} p={p} />)}</div>
+  );
+  if (t.page.layout === 'carnet' && items.length > 1) return (
+    <div className="mp-spread">
+      <Listing t={t} p={items[0]} lead />
+      <div className="mp-rows">{items.slice(1).map((p) => <Listing key={p.id} t={t} p={p} />)}</div>
+    </div>
+  );
+  return <div className="mp-list">{items.map((p) => <Listing key={p.id} t={t} p={p} lead={t.page.layout === 'carnet'} />)}</div>;
+}
+
+const count = (n: number) => `${n} bien${n > 1 ? 's' : ''}`;
+
+function Home({ t, areas, featured }: { t: Tools; areas: (Area & { url?: string })[]; featured: MicropageListing[] }) {
+  const { content, layout } = t.page;
+  const quotes = content.testimonials;
+  const hasFigure = Boolean(content.figure.value);
+  return (
+    <div className="mp-in">
+      <Identity t={t} />
+      <main className="mp-main">
+        {featured.length ? <section><h2>Biens à la une</h2><Featured t={t} items={featured} /></section> : null}
+        {areas.length ? (
+          <section>
+            <h2>Explorez les secteurs couverts par votre agent immobilier</h2>
+            <div className="mp-areas">
+              {areas.map((area) => (
+                <a className="mp-area" key={area.key} href={t.link({ view: 'properties', secteur: area.key })}>
+                  <span><Img src={area.url} /></span>
+                  <span><h3>{area.name}</h3><small>{count(area.listings.length)}</small></span>
+                </a>
+              ))}
+            </div>
+          </section>
+        ) : null}
+        {t.page.visits ? <div className="mp-narrow"><Visit t={t} main /></div> : null}
+        <div className={hasFigure && quotes.length ? 'mp-pair' : 'mp-pair is-single'}>
+          {hasFigure ? <div className="mp-figure"><strong>{content.figure.value}</strong><span className="mp-soft">{content.figure.label}</span></div> : null}
+          <div className="mp-stack mp-narrow"><Contacts t={t} /></div>
+          {quotes.length ? (
+            <div className="mp-quotes">
+              {quotes.map((quote, index) => (
+                <figure className="mp-quote" key={index}>
+                  {quote.rating ? <span className="mp-stars" role="img" aria-label={`${quote.rating} sur 5`}>{Array.from({ length: quote.rating }, (_, i) => <Ico key={i} name="star" />)}</span> : null}
+                  <blockquote className="mp-lines">{quote.text}</blockquote>
+                  {quote.author || quote.role ? <figcaption className="mp-soft">{[quote.author, quote.role].filter(Boolean).join(', ')}</figcaption> : null}
+                </figure>
+              ))}
+            </div>
+          ) : null}
+        </div>
+        {layout === 'essentiel' ? null : <div className="mp-stack mp-duo mp-wide"><Contacts t={t} /><Vcard t={t} /></div>}
+        <div className="mp-narrow"><Vcard t={t} /></div>
+        <p className="mp-foot">Créé avec Haven</p>
+      </main>
+    </div>
+  );
+}
+
+const Top = ({ t, to, label }: { t: Tools; to?: Query; label: string }) => (
+  <nav className="mp-back" aria-label="Navigation"><a href={t.link(to)}><Ico name="back" />{label}</a><a href={t.link()}>{t.page.content.name}</a></nav>
+);
+
+function Listings({ t, areas, selected }: { t: Tools; areas: Area[]; selected?: Area }) {
+  const items = selected ? selected.listings : t.page.listings;
+  return (
+    <div className="mp-page">
+      <Top t={t} label="Accueil" />
+      <main className="mp-main">
+        <h1>{selected ? `Biens à ${selected.name}` : 'Tous les biens disponibles'}</h1>
+        {areas.length > 1 ? (
+          <nav className="mp-chips" aria-label="Secteurs">
+            <a href={t.link({ view: 'properties' })} aria-current={selected ? undefined : 'true'}>Tous ({t.page.listings.length})</a>
+            {areas.map((area) => <a key={area.key} href={t.link({ view: 'properties', secteur: area.key })} aria-current={area.key === selected?.key ? 'true' : undefined}>{area.name} ({area.listings.length})</a>)}
+          </nav>
+        ) : null}
+        {items.length ? <div className="mp-list">{items.map((p) => <Listing key={p.id} t={t} p={p} />)}</div> : (
+          <div className="mp-empty"><h2>Aucun bien disponible pour le moment</h2><p className="mp-soft">Contactez votre agent : de nouveaux biens arrivent régulièrement.</p></div>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function Detail({ t, p, photos }: { t: Tools; p: MicropageListing; photos: string[] }) {
+  const { content, locale } = t.page;
+  const title = listingTitle(p);
+  const place = `${p.transaction === 'Location' ? 'À louer' : 'À vendre'} · ${placeLabel(p)}`;
+  const price = listingPrice(p, locale.currency);
+  return (
+    <div className="mp-page">
+      <Top t={t} to={{ view: 'properties' }} label="Tous les biens" />
+      <div className="mp-detail">
+        <main className="mp-main">
+          <MicropageGallery photos={photos.length ? photos : [FALLBACK]} title={title} />
+          <div className="mp-ask mp-narrow"><h1>{title}</h1><span className="mp-soft">{place}</span><span className="mp-big">{price}</span><Visit t={t} main property={p.id} /></div>
+          <dl className="mp-specs">{listingFacts(p, locale.unit).map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>
+          {p.description ? <section><h2>Description</h2><p className="mp-soft mp-lines">{p.description}</p></section> : null}
+          <section>
+            <h2>Localisation</h2>
+            <p>{[p.address, placeLabel(p)].filter(Boolean).join(', ')}</p>
+            {p.latitude !== null && p.longitude !== null ? <MicropageMap latitude={p.latitude} longitude={p.longitude} exact={p.location_mode === 'exact'} label={p.address ?? areaName(p)} /> : null}
+          </section>
+        </main>
+        <aside className="mp-ask">
+          <div className="mp-ask mp-wide mp-plain"><h1>{title}</h1><span className="mp-soft">{place}</span><span className="mp-big">{price}</span><Visit t={t} main property={p.id} /></div>
+          <Contacts t={t} property={p.id} />
+          <div className="mp-agent"><span><Portrait photo={t.photo} name={content.name} /></span><strong>{content.name}</strong></div>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+export async function MicropageView({ page, sp }: { page: Micropage; sp: Search }) {
+  const { tenant, content, listings, layout } = page;
+  const admin = createAdminClient();
+  const view = one(sp.view);
+  const link = (query: Query = {}) => {
+    const search = new URLSearchParams({ ...query, ...page.previewQuery }).toString();
+    return `/vitrine/${tenant}${search ? `?${search}` : ''}`;
+  };
+  const allAreas = groupAreas(listings, content.areas);
+  const areas = allAreas.filter((area) => !area.hidden);
+  const media = await signMedia([content.photo, content.cover, ...areas.map((area) => area.image)]);
+  const base = { page, link, photo: media.get(content.photo) ?? '', cover: media.get(content.cover) ?? '' };
+
+  const wantedId = one(sp.id) || one(sp.bien);
+  const current = listings.find((p) => p.id === wantedId);
+  let body: ReactNode;
+  if (view === 'detail') {
+    const t: Tools = { ...base, thumbs: new Map() };
+    body = current ? <Detail t={t} p={current} photos={await listPhotos(admin, tenant, current.id)} /> : (
+      <div className="mp-page">
+        <Top t={t} label="Accueil" />
+        <main className="mp-empty"><h1>Ce bien n’est plus disponible</h1><p className="mp-soft">Il est peut-être vendu, loué ou retiré de la vente.</p><Action icon="home" label="Voir tous les biens disponibles" end="go" main href={link({ view: 'properties' })} /></main>
+      </div>
+    );
+  } else if (view === 'properties' || view === 'featured') {
+    const key = one(sp.secteur);
+    const selected = key ? allAreas.find((area) => area.key === key) ?? { key, name: 'ce secteur', city: '', image: '', hidden: true, listings: [] } : undefined;
+    const thumbs = await listThumbs(admin, tenant, (selected?.listings ?? listings).map((p) => p.id));
+    body = <Listings t={{ ...base, thumbs }} areas={areas} selected={selected} />;
+  } else {
+    // Any other address of the full website (services, blog…) lands on the micropage home.
+    const featured = featuredListings(listings, content.featured);
+    const covers = areas.filter((area) => !media.get(area.image)).map((area) => area.listings[0].id);
+    const thumbs = await listThumbs(admin, tenant, [...new Set([...featured.map((p) => p.id), ...covers])]);
+    body = <Home t={{ ...base, thumbs }} featured={featured} areas={areas.map((area) => ({ ...area, url: media.get(area.image) || thumbs.get(area.listings[0].id) }))} />;
+  }
+
+  return (
+    <>
+      <link rel="stylesheet" href="/assets/micropage/micropage.css" precedence="haven-micropage" />
+      <div className={`mp ${micropageFonts[layout]}`} data-model={layout}>
+        {body}
+        {layout === 'immersion' && view !== 'detail' ? (
+          <nav className="mp-bar" aria-label="Actions rapides">
+            {phoneLink(content.phone) ? <a href={phoneLink(content.phone)}><Ico name="phone" />Appeler</a> : null}
+            {whatsappLink(content.whatsapp) ? <a href={whatsappLink(content.whatsapp)} target="_blank" rel="noreferrer"><Ico name="whatsapp" />WhatsApp</a> : null}
+            {page.visits ? <a href={link({ view: 'contact', form: 'visite' })} data-mp-open="visite"><Ico name="calendar" />Visite</a> : null}
+          </nav>
+        ) : null}
+        {page.contact ? (
+          <MicropageRequests
+            tenant={tenant}
+            preview={page.preview}
+            visits={page.visits}
+            sellers={page.sellers}
+            listings={listings.map((p) => ({ id: p.id, label: p.title.trim() ? `${listingTitle(p)}, ${areaName(p)}` : listingTitle(p) }))}
+            initial={view === 'contact' ? { form: one(sp.form) === 'visite' && page.visits ? 'visite' : 'contact', property: current?.id ?? '' } : null}
+          />
+        ) : null}
+      </div>
+    </>
+  );
+}
