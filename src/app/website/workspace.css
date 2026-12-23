@@ -77,3 +77,25 @@
 #content .mpe-frame[data-device=desktop] iframe { width:1280px; height:calc(min(680px,70vh) / .31); transform:scale(.31); transform-origin:0 0; }
 @media(max-width:1180px) { #content .mpe-grid { grid-template-columns:minmax(0,1fr); } #content .mpe-preview { position:static; } }
 @media(max-width:640px) { #content .v3-site-tabs a:last-child { grid-column:1/-1; } #content .mpe-bar { position:static; } }
+
+/* "Palette du site" */
+#content .mpe-sub { margin:22px 0 10px; font-size:15px; }
+#content .mpe-sub:first-of-type { margin-top:0; }
+#content .mpe-tones { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,165px),1fr)); gap:10px; }
+#content .mpe-tone { position:relative; display:grid; gap:3px; align-content:start; min-height:44px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; cursor:pointer; }
+#content .mpe-tone input { position:absolute; opacity:0; }
+#content .mpe-tone:has(:checked) { border-color:#318a80; box-shadow:0 0 0 2px #318a80; }
+#content .mpe-tone:has(:focus-visible) { outline:3px solid #318a80; outline-offset:3px; }
+#content .mpe-swatches { display:flex; height:34px; margin-bottom:5px; overflow:hidden; border-radius:7px; border:1px solid var(--line); }
+#content .mpe-swatches i { flex:1; }
+#content .mpe-swatches i:first-child { flex:1.6; }
+#content .mpe-sample { font-size:19px; line-height:1.25; }
+#content .mpe-colors { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr)); gap:14px; }
+#content .mpe-color { display:flex; gap:8px; }
+#content .mpe-color input { min-width:0; }
+#content .mpe-color input[type=color] { flex:none; width:52px; height:44px; padding:4px; border:1px solid var(--line); border-radius:9px; background:var(--panel); cursor:pointer; }
+#content .mpe-color input[aria-invalid=true] { border-color:#c0262d; }
+#content .mpe-colors + p { margin:12px 0 0; }
+#content .mpe-apply { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:22px; padding-top:16px; border-top:1px solid var(--line); }
+#content .mpe-see { display:none; }
+@media(max-width:1180px) { #content .mpe-see { display:inline-flex; } }

@@ -9,6 +9,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { chromium } from '@playwright/test';
 import sharp from 'sharp';
 import languages from './languages.cjs';
+import theming from './micropage-theme.cjs';
 import { PUBLIC_KEY, SECRET_KEY, startFakeSupabase } from './fake-supabase.mjs';
 
 const API = 'http://127.0.0.1:39880', BASE = 'http://127.0.0.1:39874';
@@ -417,6 +418,60 @@ try {
     await touch([[300, 420]], [[200, 420]], [[100, 420]]); await d.getByText('2 / 3').waitFor(); await touch([[100, 420]], [[200, 420]], [[300, 420]]); await d.getByText('1 / 3').waitFor();
     await phone.touchscreen.tap(195, 760); await d.waitFor({ state: 'detached' }); assert.ok(phone.url().includes('id=villa')); await phone.context().close();
     await visitor.goto(`${home}?view=detail&id=appart`); assert.equal(await visitor.locator('.mp-enlarge').count(), 0, 'pas de zoom sur l’image de remplacement');
+  });
+  await step('palette du site: aperçu avant enregistrement, puis visible en ligne sans publier les textes', async () => {
+    await agentA.setViewportSize({ width: 1440, height: 1000 }); await agentA.goto(modeles);
+    const [before] = await rows('select draft, published from micropages where tenant_id=$1', [A]); assert.ok(!before.published.theme?.palette);
+    const card = agentA.locator('.card', { has: agentA.getByRole('heading', { name: 'Palette du site' }) }).last(), frame = agentA.frameLocator('.mpe-frame iframe'), main = (page) => page.locator('.mp').evaluate((e) => getComputedStyle(e).getPropertyValue('--main').trim());
+    assert.deepEqual(await agentA.locator('.mpe-form .card h2').allInnerTexts().then((all) => all.slice(-2)), ['Témoignages', 'Palette du site']);
+    assert.equal(await card.locator('input[name=mpe-palette]').count(), 12); assert.equal(await card.locator('input[name=mpe-font]').count(), theming.FONTS.length + 1);
+    await frame.locator('.mp').waitFor(); const [origin, model] = [await main(frame), await frame.locator('.mp').getAttribute('data-model')];
+    await agentA.getByLabel('Introduction').fill('Texte pas encore publié.');
+    await card.getByText('Lagon', { exact: true }).click(); await card.getByText('Lora', { exact: true }).click();
+    const expected = theming.colorVars(model, theming.PALETTES.find((p) => p.id === 'lagon'));
+    assert.equal(await main(frame), expected['--main']); assert.match(await frame.locator('.mp h1').evaluate((e) => getComputedStyle(e).fontFamily), /Lora/);
+    await card.getByText('votre site n’a pas encore changé').waitFor(); await visitor.goto(home); assert.equal(await main(visitor), origin); assert.deepEqual((await rows('select draft, published from micropages where tenant_id=$1', [A]))[0], before);
+    await card.getByRole('button', { name: 'Annuler' }).click(); assert.equal(await main(frame), origin);
+    await card.getByText('Lagon', { exact: true }).click(); await card.getByText('Lora', { exact: true }).click(); await agentA.screenshot({ path: `${out}/crm-palette.png` });
+    await card.getByRole('button', { name: 'Enregistrer la palette' }).click(); await card.getByText('Elle est visible sur votre site.').waitFor();
+    await visitor.goto(home); assert.equal(await main(visitor), expected['--main']); assert.match(await visitor.locator('.mp h1').evaluate((e) => getComputedStyle(e).fontFamily), /Lora/);
+    assert.ok(!(await visitor.locator('body').innerText()).includes('pas encore publié')); assert.equal(await agentA.getByLabel('Introduction').inputValue(), 'Texte pas encore publié.');
+    const code = card.getByLabel('Couleur principale', { exact: true }); await code.fill('#12'); assert.equal(await code.getAttribute('aria-invalid'), 'true'); await code.fill('7a1fa2'); assert.ok(await card.getByRole('radio', { name: /Ma palette/ }).isChecked());
+    await card.getByRole('button', { name: 'Enregistrer la palette' }).click(); await card.getByText('Elle est visible sur votre site.').waitFor();
+    assert.deepEqual((await rows('select published from micropages where tenant_id=$1', [A]))[0].published.theme, { palette: 'custom', primary: '#7a1fa2', secondary: '#dcf2f0', accent: '#ff8a70', font: 'lora' });
+    await agentA.reload(); assert.ok(await card.getByRole('radio', { name: /Ma palette/ }).isChecked());
+    await card.getByText('Couleurs du modèle').click(); await card.getByText('Police du modèle').click(); await card.getByRole('button', { name: 'Enregistrer la palette' }).click(); await card.getByText('Elle est visible sur votre site.').waitFor();
+    await visitor.goto(home); assert.equal(await main(visitor), origin); assert.equal(await visitor.locator('.mp').getAttribute('style'), null);
+  });
+  await step('10 ambiances et 12 polices × 5 modèles: textes lisibles, aucun débordement', async () => {
+    const [{ draft }] = await rows('select draft from micropages where tenant_id=$1', [A]);
+    const weak = () => agentA.evaluate(() => {
+      const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      const rgba = (c) => { canvas.clearRect(0, 0, 1, 1); canvas.fillStyle = c; canvas.fillRect(0, 0, 1, 1); return [...canvas.getImageData(0, 0, 1, 1).data]; };
+      const lum = (c) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const bad = [];
+      for (const e of document.querySelectorAll('.mp *')) {
+        if (!e.checkVisibility() || e.closest('.mp-sr,.mp-map,dialog') || ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+        let ground = null, picture = false; for (let p = e; p && !ground; p = p.parentElement) { const s = getComputedStyle(p); const c = rgba(s.backgroundColor); if (c[3] === 255) ground = c.slice(0, 3); else if (s.backgroundImage !== 'none' || p.matches('[data-model=immersion] .mp-area,[data-model=immersion] .mp-id')) { picture = true; break; } }
+        if (picture || !ground) continue; const s = getComputedStyle(e), [x, y] = [lum(rgba(s.color).slice(0, 3)), lum(ground)], ratio = (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+        if (ratio < (parseFloat(s.fontSize) >= 24 ? 3 : 4.4)) bad.push(`${e.innerText.slice(0, 30)} ${ratio.toFixed(1)}`);
+      }
+      return [...new Set(bad)];
+    });
+    const fits = (label) => agentA.evaluate(() => [document.documentElement.scrollWidth <= innerWidth, [...document.querySelectorAll('.mp h1,.mp h2,.mp h3,.mp-big,.mp-btn,.mp-bar>*,.mp-price')].filter((e) => e.checkVisibility() && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1) && !e.closest('.mp-reel')).map((e) => e.innerText)]).then((r) => { if (!r[0] || r[1].length) wrong.push(`${label}: ${r[0] ? '' : 'page trop large '}${r[1].join(' | ')}`); });
+    const wrong = [], views = ['', '&view=properties', '&view=detail&id=villa'];
+    for (const model of MODELS) {
+      for (const palette of theming.PALETTES) {
+        await rows('update micropages set draft=$2 where tenant_id=$1', [A, { ...draft, theme: { palette: palette.id } }]);
+        for (const width of [390, 1440]) for (const view of views) { await agentA.setViewportSize({ width, height: 900 }); await agentA.goto(`${home}?apercu=micropage&modele=${model}${view}`); wrong.push(...(await weak()).map((x) => `${model} ${palette.name} ${width} ${view}: ${x}`)); if (!view) await agentA.screenshot({ path: `${out}/ambiance-${model}-${palette.id}-${width}.png` }); }
+      }
+      for (const font of theming.FONTS) {
+        await rows('update micropages set draft=$2 where tenant_id=$1', [A, { ...draft, theme: { font: font.id } }]);
+        for (const width of [360, 820, 1440]) for (const view of views) { await agentA.setViewportSize({ width, height: 900 }); await agentA.goto(`${home}?apercu=micropage&modele=${model}${view}`); await agentA.evaluate(() => document.fonts.ready); await fits(`${model} ${font.name} ${width} ${view}`); if (!view && width === 1440) await agentA.screenshot({ path: `${out}/police-${model}-${font.id}.png` }); }
+      }
+    }
+    await rows('update micropages set draft=$2 where tenant_id=$1', [A, draft]);
+    if (wrong.length) fs.writeFileSync('test-results/palette.txt', wrong.join('\n')); assert.deepEqual(wrong, []);
   });
   // Thumbnails of the model picker: node tests/micropage.mjs thumbs
   if (process.argv[2] === 'thumbs') {

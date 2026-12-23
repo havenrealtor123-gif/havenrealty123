@@ -5,6 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '../../lib/supabase/server';
 import { createAdminClient } from '../../lib/supabase/admin';
 import { cleanPhoto } from '../../lib/media/clean-photo';
+import { sanitizeTheme } from '../../core/micropage-theme';
 import { sanitizeMicropage, SOCIALS, type MicropageContent } from '../../core/micropage';
 
 const BUCKET = 'haven-media';
@@ -50,6 +51,21 @@ export async function saveMicropage(tenant: string, raw: MicropageContent): Prom
   if (error) return fail('Enregistrement impossible. Réessayez.');
   revalidatePath('/website');
   return { ok: true, content };
+}
+
+/** "Palette du site": saved at once in the draft and in the version already published. */
+export async function saveMicropageTheme(tenant: string, raw: MicropageContent): Promise<Saved> {
+  const supabase = await editor(tenant);
+  if (!supabase) return fail('Accès en lecture seule ou session expirée.');
+  const theme = sanitizeTheme(raw?.theme);
+  if (raw?.theme?.palette && !theme.palette) return fail('Choisissez trois couleurs valides, par exemple #12406b.');
+  const { data } = await supabase.from('micropages').select('draft').eq('tenant_id', tenant).maybeSingle();
+  // Never saved before: the first draft is written whole.
+  if (!data?.draft || !Object.keys(data.draft).length) return saveMicropage(tenant, raw);
+  const { error } = await supabase.rpc('haven_save_micropage_theme', { target: tenant, theme });
+  if (error) return fail('Enregistrement impossible. Réessayez.');
+  refresh(tenant);
+  return { ok: true, content: sanitizeMicropage({ ...data.draft, theme }, tenant) };
 }
 
 /** Save, publish and put the micropage online. The full website is kept. */

@@ -3,6 +3,7 @@
 // (public.micropages), never in tenants.website, whose merge drops unknown keys.
 
 import { formatPrice, formatSurface, translator, type Lang } from './i18n';
+import { EMPTY_THEME, sanitizeTheme, type MicropageTheme } from './micropage-theme';
 
 export const MICROPAGE_LAYOUTS = ['essentiel', 'immersion', 'carnet', 'riviera', 'mosaique'] as const;
 export type MicropageLayout = (typeof MICROPAGE_LAYOUTS)[number];
@@ -38,6 +39,7 @@ export type MicropageContent = {
   testimonials: Testimonial[];
   featured: string[]; // listing ids; empty = most recent
   areas: AreaSetting[]; // order, image and visibility overrides
+  theme: MicropageTheme;
 };
 
 export type MicropageListing = {
@@ -66,7 +68,7 @@ export const TESTIMONIALS_MAX = 12;
 export const EMPTY_MICROPAGE: MicropageContent = {
   templateId: '', name: '', intro: '', photo: '', cover: '', phone: '', whatsapp: '', email: '',
   socials: { facebook: '', instagram: '', linkedin: '', tiktok: '', youtube: '' },
-  figure: { value: '', label: '' }, testimonials: [], featured: [], areas: [],
+  figure: { value: '', label: '' }, testimonials: [], featured: [], areas: [], theme: EMPTY_THEME,
 };
 
 const record = (value: unknown): Record<string, unknown> =>
@@ -128,6 +130,7 @@ export function sanitizeMicropage(raw: unknown, tenant: string): MicropageConten
       const a = record(item);
       return { key: text(a.key, 170), image: ownMedia(a.image, tenant), hidden: a.hidden === true };
     }).filter((a) => a.key && !seen.has(a.key) && Boolean(seen.add(a.key))),
+    theme: sanitizeTheme(r.theme),
   };
 }
 

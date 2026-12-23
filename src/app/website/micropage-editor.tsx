@@ -4,8 +4,10 @@ import { useEffect, useRef, useState, useTransition, type ReactNode } from 'reac
 import { useRouter } from 'next/navigation';
 import { Badge, Card } from '../../lib/ui/primitives';
 import { Ico } from '../../lib/ui/icons';
-import { FEATURED_DEFAULT, FEATURED_MAX, SOCIALS, TESTIMONIALS_MAX, whatsappLink, type AreaSetting, type MicropageContent, type Testimonial } from '../../core/micropage';
-import { publishMicropage, saveMicropage, uploadMicropageMedia } from './micropage-actions';
+import { FEATURED_DEFAULT, FEATURED_MAX, SOCIALS, TESTIMONIALS_MAX, whatsappLink, type AreaSetting, type MicropageContent, type MicropageLayout, type Testimonial } from '../../core/micropage';
+import { themeVars, type MicropageTheme } from '../../core/micropage-theme';
+import { publishMicropage, saveMicropage, saveMicropageTheme, uploadMicropageMedia } from './micropage-actions';
+import { PaletteCard } from './micropage-palette';
 import { SwitchSite } from './switch-site';
 
 type Model = { id: string; name: string; description: string; layout: string; minimum: string; available: boolean };
@@ -15,9 +17,9 @@ function Field({ id, label, hint, children }: { id: string; label: string; hint?
   return <div className="form-field"><label htmlFor={id}>{label}</label>{children}{hint ? <span className="tiny muted">{hint}</span> : null}</div>;
 }
 
-export function MicropageEditor({ tenant, canEdit, online, publishedAt, initial, pending: initiallyPending, media, models, listings, areas }: {
+export function MicropageEditor({ tenant, canEdit, online, publishedAt, initial, pending: initiallyPending, media, models, fonts, listings, areas }: {
   tenant: string; canEdit: boolean; online: boolean; publishedAt: string | null; initial: MicropageContent; pending: boolean;
-  media: Record<string, string>; models: Model[]; listings: { id: string; title: string; place: string }[]; areas: AreaRow[];
+  media: Record<string, string>; models: Model[]; fonts: string; listings: { id: string; title: string; place: string }[]; areas: AreaRow[];
 }) {
   const router = useRouter();
   const [content, setContent] = useState(initial);
@@ -30,14 +32,21 @@ export function MicropageEditor({ tenant, canEdit, online, publishedAt, initial,
   const [refreshed, setRefreshed] = useState(0);
   const [busy, start] = useTransition();
   const edits = useRef(0);
+  const [savedTheme, setSavedTheme] = useState(initial.theme);
+  const [themeMessage, setThemeMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const painted = useRef<string[]>([]);
 
   const set = (patch: Partial<MicropageContent>) => { edits.current += 1; setContent((value) => ({ ...value, ...patch })); setDirty(true); setMessage(null); };
+  const themeChanged = JSON.stringify(content.theme) !== JSON.stringify(savedTheme);
+  const unsaved = dirty || themeChanged;
+  const setTheme = (theme: MicropageTheme) => { setThemeMessage(null); setContent((value) => ({ ...value, theme })); };
   useEffect(() => {
-    if (!dirty) return;
+    if (!unsaved) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  }, [unsaved]);
 
   const send = (publish: boolean) => start(async () => {
     const version = edits.current;
@@ -46,13 +55,23 @@ export function MicropageEditor({ tenant, canEdit, online, publishedAt, initial,
       if (!result.ok) { setMessage({ ok: false, text: result.error }); return; }
       // Copied media get a new path: keep showing them without another round trip.
       setUrls((known) => ({ ...known, [result.content.photo]: known[result.content.photo] ?? known[content.photo], [result.content.cover]: known[result.content.cover] ?? known[content.cover] }));
-      if (edits.current === version) { setContent(result.content); setDirty(false); }
+      if (edits.current === version) { setContent((now) => ({ ...result.content, theme: now.theme })); setDirty(false); }
+      setSavedTheme(result.content.theme); setThemeMessage(null);
       setChanged(!publish);
       setConfirming(false);
       setRefreshed((n) => n + 1);
       setMessage({ ok: true, text: publish ? 'Votre micropage est en ligne.' : 'Brouillon enregistré. Rien n’a changé en ligne.' });
       if (publish) router.refresh();
     } catch { setMessage({ ok: false, text: 'Connexion impossible. Réessayez.' }); }
+  });
+
+  const saveTheme = () => start(async () => {
+    try {
+      const result = await saveMicropageTheme(tenant, content);
+      if (!result.ok) { setThemeMessage({ ok: false, text: result.error }); return; }
+      setSavedTheme(result.content.theme);
+      setThemeMessage({ ok: true, text: online ? 'Palette enregistrée. Elle est visible sur votre site.' : 'Palette enregistrée. Elle sera visible dès que votre micropage sera en ligne.' });
+    } catch { setThemeMessage({ ok: false, text: 'Connexion impossible. Réessayez.' }); }
   });
 
   const upload = (file: File | undefined, apply: (path: string) => void) => {
@@ -97,6 +116,17 @@ export function MicropageEditor({ tenant, canEdit, online, publishedAt, initial,
   const pick = (id: string) => set({ featured: visibleFeatured.includes(id) ? visibleFeatured.filter((item) => item !== id) : [...visibleFeatured, id] });
   const model = models.find((item) => item.id === content.templateId) ?? models[0];
   const preview = `/vitrine/${tenant}?apercu=micropage&modele=${model.layout}`;
+  /** Paints the choices being made on the preview, before anything is saved. */
+  const paint = () => {
+    const page = frame.current?.contentDocument?.querySelector<HTMLElement>('.mp');
+    if (!page) return;
+    const vars = themeVars(model.layout as MicropageLayout, content.theme);
+    for (const name of new Set([...painted.current, ...Array.from(page.style).filter((name) => name.startsWith('--'))])) page.style.removeProperty(name);
+    for (const [name, value] of Object.entries(vars)) page.style.setProperty(name, value);
+    painted.current = Object.keys(vars);
+    if (content.theme.font) page.dataset.font = content.theme.font; else delete page.dataset.font;
+  };
+  useEffect(paint);
   const state = dirty ? 'Modifications non enregistrées' : !publishedAt && !online ? 'Brouillon, jamais publié' : changed ? 'Brouillon différent de la version publiée' : 'Tout est publié';
 
   return (
@@ -204,18 +234,20 @@ export function MicropageEditor({ tenant, canEdit, online, publishedAt, initial,
               </div>
             )) : <p className="muted">Aucun témoignage. La section reste masquée sur votre page.</p>}
           </Card>
+
+          <PaletteCard theme={content.theme} layout={model.layout as MicropageLayout} fonts={fonts} busy={busy} changed={themeChanged} online={online} message={themeMessage} onChange={setTheme} onSave={saveTheme} onCancel={() => setTheme(savedTheme)} />
         </fieldset>
 
-        <aside className="card pad mpe-preview">
+        <aside className="card pad mpe-preview" id="mpe-preview">
           <div className="card-head">
-            <div><h2>Aperçu</h2><p className="tiny muted">{dirty ? 'Enregistrez le brouillon pour actualiser l’aperçu.' : 'Dernier brouillon enregistré.'}</p></div>
+            <div><h2>Aperçu</h2><p className="tiny muted">{dirty ? 'Enregistrez le brouillon pour actualiser l’aperçu.' : themeChanged ? 'Couleurs et police en cours d’essai, pas encore enregistrées.' : 'Dernier brouillon enregistré.'}</p></div>
             <a className="btn v2-small" href={preview} target="_blank" rel="noreferrer"><Ico name="external" sm /> Ouvrir</a>
           </div>
           <div className="mpe-types" role="group" aria-label="Taille de l’aperçu">
             <button type="button" aria-pressed={device === 'mobile'} onClick={() => setDevice('mobile')}>Mobile</button>
             <button type="button" aria-pressed={device === 'desktop'} onClick={() => setDevice('desktop')}>Ordinateur</button>
           </div>
-          <div className="mpe-frame" data-device={device}><iframe key={`${model.layout}-${refreshed}`} src={preview} title="Aperçu de la micropage" /></div>
+          <div className="mpe-frame" data-device={device}><iframe ref={frame} onLoad={paint} key={`${model.layout}-${refreshed}`} src={preview} title="Aperçu de la micropage" /></div>
         </aside>
       </div>
     </div>
