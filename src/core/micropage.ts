@@ -1,0 +1,220 @@
+// Shared, framework-free rules for the "Micropage" site type: used by the public
+// page, the CRM editor and the tests. The content is stored in its own table
+// (public.micropages), never in tenants.website, whose merge drops unknown keys.
+
+export const MICROPAGE_LAYOUTS = ['essentiel', 'immersion', 'carnet'] as const;
+export type MicropageLayout = (typeof MICROPAGE_LAYOUTS)[number];
+export const isMicropageLayout = (value: unknown): value is MicropageLayout =>
+  typeof value === 'string' && (MICROPAGE_LAYOUTS as readonly string[]).includes(value);
+
+export const SOCIALS = [
+  { key: 'facebook', label: 'Facebook', hosts: ['facebook.com', 'fb.com'] },
+  { key: 'instagram', label: 'Instagram', hosts: ['instagram.com'] },
+  { key: 'linkedin', label: 'LinkedIn', hosts: ['linkedin.com'] },
+  { key: 'tiktok', label: 'TikTok', hosts: ['tiktok.com'] },
+  { key: 'youtube', label: 'YouTube', hosts: ['youtube.com', 'youtu.be'] },
+] as const;
+export type SocialKey = (typeof SOCIALS)[number]['key'];
+
+export const REASONS = ['Acheter', 'Louer', 'Vendre', 'Estimation', 'Autre'] as const;
+export const SELLER_REASONS = ['Vendre', 'Estimation'];
+
+export type Testimonial = { text: string; author: string; role: string; rating: number };
+export type AreaSetting = { key: string; image: string; hidden: boolean };
+
+export type MicropageContent = {
+  templateId: string;
+  name: string;
+  intro: string;
+  photo: string; // haven-media path
+  cover: string; // haven-media path
+  phone: string;
+  whatsapp: string;
+  email: string;
+  socials: Record<SocialKey, string>;
+  figure: { value: string; label: string };
+  testimonials: Testimonial[];
+  featured: string[]; // listing ids; empty = most recent
+  areas: AreaSetting[]; // order, image and visibility overrides
+};
+
+export type MicropageListing = {
+  id: string;
+  title: string;
+  address: string | null;
+  city: string;
+  neighborhood: string;
+  transaction: string;
+  type: string;
+  price: number;
+  surface: number | null;
+  rooms: number | null;
+  bedrooms: number | null;
+  baths: number | null;
+  description: string;
+  location_mode: 'exact' | 'area';
+  latitude: number | null;
+  longitude: number | null;
+};
+
+export const FEATURED_MAX = 8;
+export const FEATURED_DEFAULT = 4;
+export const TESTIMONIALS_MAX = 12;
+
+export const EMPTY_MICROPAGE: MicropageContent = {
+  templateId: '', name: '', intro: '', photo: '', cover: '', phone: '', whatsapp: '', email: '',
+  socials: { facebook: '', instagram: '', linkedin: '', tiktok: '', youtube: '' },
+  figure: { value: '', label: '' }, testimonials: [], featured: [], areas: [],
+};
+
+const record = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+const text = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+const list = (value: unknown) => (Array.isArray(value) ? value : []);
+
+/** A media path is only trusted inside the tenant's own folder, because the
+ * server signs it with a key that can read every folder. */
+export const ownMedia = (value: unknown, tenant: string) => {
+  const path = text(value, 300);
+  return path.startsWith(`${tenant}/`) && !path.includes('..') && !path.includes('//') ? path : '';
+};
+
+/** Accepts "https://instagram.com/x", "instagram.com/x" or "@x"; '' when it is not that network. */
+export function socialURL(key: SocialKey, raw: unknown): string {
+  const value = text(raw, 200);
+  if (!value) return '';
+  const network = SOCIALS.find((item) => item.key === key)!;
+  const handle = /^@?([\w.-]{2,60})$/.exec(value);
+  if (handle && !network.hosts.some((host) => value.toLowerCase().includes(host))) {
+    const prefix = key === 'linkedin' ? 'in/' : key === 'tiktok' || key === 'youtube' ? '@' : '';
+    return `https://www.${network.hosts[0]}/${prefix}${handle[1]}`;
+  }
+  try {
+    const url = new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`);
+    const host = url.hostname.toLowerCase();
+    if (url.username || url.password || !network.hosts.some((name) => host === name || host.endsWith(`.${name}`))) return '';
+    url.protocol = 'https:';
+    return url.href;
+  } catch {
+    return '';
+  }
+}
+
+export function sanitizeMicropage(raw: unknown, tenant: string): MicropageContent {
+  const r = record(raw);
+  const socials = record(r.socials);
+  const figure = record(r.figure);
+  const seen = new Set<string>();
+  return {
+    templateId: /^[a-z0-9]+(-[a-z0-9]+)*$/.test(text(r.templateId, 60)) ? text(r.templateId, 60) : '',
+    name: text(r.name, 90),
+    intro: text(r.intro, 400),
+    photo: ownMedia(r.photo, tenant),
+    cover: ownMedia(r.cover, tenant),
+    phone: text(r.phone, 40),
+    whatsapp: text(r.whatsapp, 40),
+    email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text(r.email, 160)) ? text(r.email, 160) : '',
+    socials: Object.fromEntries(SOCIALS.map(({ key }) => [key, socialURL(key, socials[key])])) as Record<SocialKey, string>,
+    figure: { value: text(figure.value, 12), label: text(figure.label, 80) },
+    testimonials: list(r.testimonials).slice(0, TESTIMONIALS_MAX).map((item) => {
+      const t = record(item);
+      const rating = Math.round(Number(t.rating));
+      return { text: text(t.text, 500), author: text(t.author, 80), role: text(t.role, 80), rating: rating >= 1 && rating <= 5 ? rating : 0 };
+    }).filter((t) => t.text),
+    featured: [...new Set(list(r.featured).filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 100))].slice(0, FEATURED_MAX),
+    areas: list(r.areas).slice(0, 60).map((item) => {
+      const a = record(item);
+      return { key: text(a.key, 170), image: ownMedia(a.image, tenant), hidden: a.hidden === true };
+    }).filter((a) => a.key && !seen.has(a.key) && Boolean(seen.add(a.key))),
+  };
+}
+
+/** First draft, filled from what the agent already entered for the full website. */
+export function starterMicropage(
+  site: { title: string; bio: string; agentPhoto: string; heroImage: string; publicPhone: string; publicEmail: string },
+  company: string,
+  tenant: string,
+): MicropageContent {
+  return sanitizeMicropage({
+    ...EMPTY_MICROPAGE,
+    name: site.title || company, intro: site.bio.slice(0, 400), photo: site.agentPhoto, cover: site.heroImage,
+    phone: site.publicPhone, whatsapp: site.publicPhone, email: site.publicEmail,
+  }, tenant);
+}
+
+const fold = (value: string) => value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+export type Area = { key: string; name: string; city: string; image: string; hidden: boolean; listings: MicropageListing[] };
+type Located = Pick<MicropageListing, 'city' | 'neighborhood'>;
+
+/** The area is the neighbourhood, or the city when none was entered. */
+export const areaName = (p: Located) => p.neighborhood.trim() || p.city.trim();
+export const areaKey = (p: Located) => [fold(p.city), fold(p.neighborhood)].filter(Boolean).join('.');
+export const placeLabel = (p: Located) => [...new Set([p.neighborhood.trim(), p.city.trim()].filter(Boolean))].join(', ');
+
+/** Areas exist only through published listings, so an empty one never shows. */
+export function groupAreas(listings: MicropageListing[], settings: AreaSetting[]): Area[] {
+  const map = new Map<string, Area>();
+  for (const p of listings) {
+    const key = areaKey(p);
+    if (!key) continue;
+    const setting = settings.find((item) => item.key === key);
+    const area = map.get(key) ?? { key, name: areaName(p), city: p.city.trim(), image: setting?.image ?? '', hidden: setting?.hidden ?? false, listings: [] };
+    area.listings.push(p);
+    map.set(key, area);
+  }
+  const rank = new Map(settings.map((item, index) => [item.key, index]));
+  return [...map.values()].sort((a, b) =>
+    (rank.get(a.key) ?? 999) - (rank.get(b.key) ?? 999) || b.listings.length - a.listings.length || a.name.localeCompare(b.name, 'fr'));
+}
+
+export function featuredListings(listings: MicropageListing[], ids: string[]): MicropageListing[] {
+  const chosen = ids.map((id) => listings.find((p) => p.id === id)).filter((p): p is MicropageListing => Boolean(p));
+  return chosen.length ? chosen : listings.slice(0, FEATURED_DEFAULT); // already newest first
+}
+
+/** Public title; the address is never used, even in "adresse exacte" mode. */
+export function listingTitle(p: Pick<MicropageListing, 'title' | 'type' | 'bedrooms'> & Located): string {
+  if (p.title.trim()) return p.title.trim();
+  const rooms = p.bedrooms && p.type !== 'Terrain' ? ` ${p.bedrooms} chambre${p.bedrooms > 1 ? 's' : ''}` : '';
+  const place = areaName(p);
+  return `${p.type}${rooms}${place ? `, ${place}` : ''}`;
+}
+
+export function listingPrice(p: Pick<MicropageListing, 'price' | 'transaction'>, currency: string): string {
+  let amount: string;
+  if (currency === 'XOF' || currency === 'XAF') amount = `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(p.price)} FCFA`;
+  else amount = new Intl.NumberFormat('fr-FR', { style: 'currency', currency, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(p.price);
+  return amount + (p.transaction === 'Location' ? ' / mois' : '');
+}
+
+const plural = (n: number, one: string, many: string) => `${new Intl.NumberFormat('fr-FR').format(n)} ${n > 1 ? many : one}`;
+export function listingFacts(p: MicropageListing, unit: string): { label: string; value: string; short: string }[] {
+  const facts = [{ label: 'Type', value: p.type, short: p.type }];
+  if (p.surface) facts.push({ label: 'Surface', value: `${p.surface} ${unit}`, short: `${p.surface} ${unit}` });
+  if (p.rooms) facts.push({ label: 'Pièces', value: String(p.rooms), short: plural(p.rooms, 'pièce', 'pièces') });
+  if (p.bedrooms && p.type !== 'Terrain') facts.push({ label: 'Chambres', value: String(p.bedrooms), short: `${p.bedrooms} ch.` });
+  if (p.baths && p.type !== 'Terrain') facts.push({ label: 'Salles de bain', value: String(p.baths), short: `${p.baths} sdb` });
+  return facts;
+}
+
+export const phoneLink = (value: string) => {
+  const digits = value.replace(/[^\d+]/g, '').replace(/(?!^)\+/g, '');
+  return digits.replace('+', '').length >= 6 ? `tel:${digits}` : '';
+};
+/** wa.me needs the international number, digits only. */
+export const whatsappLink = (value: string) => {
+  const digits = value.replace(/\D/g, '').replace(/^00/, '');
+  return digits.length >= 8 && !digits.startsWith('0') ? `https://wa.me/${digits}` : '';
+};
+
+const vcardText = (value: string) => value.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/([,;])/g, '\\$1');
+export function vcard(content: MicropageContent, url: string): string {
+  const parts = content.name.trim().split(/\s+/);
+  const last = parts.length > 1 ? parts.pop()! : '';
+  const lines = ['BEGIN:VCARD', 'VERSION:3.0', `N:${vcardText(last)};${vcardText(parts.join(' '))};;;`, `FN:${vcardText(content.name)}`, 'TITLE:Agent immobilier'];
+  if (phoneLink(content.phone)) lines.push(`TEL;TYPE=CELL,VOICE:${phoneLink(content.phone).slice(4)}`);
+  if (content.email) lines.push(`EMAIL;TYPE=INTERNET:${vcardText(content.email)}`);
+  lines.push(`URL:${url}`, 'END:VCARD');
+  return lines.join('\r\n') + '\r\n';
+}

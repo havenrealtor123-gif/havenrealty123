@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { createClient } from '../../lib/supabase/server';
 import { createAdminClient } from '../../lib/supabase/admin';
+import { cleanPhoto } from '../../lib/media/clean-photo';
 
 export type PhotoState = { error?: string; message?: string };
 
@@ -52,9 +53,13 @@ export async function uploadPropertyPhoto(_prev: PhotoState, formData: FormData)
 
   // Storage RLS can't see the user's auth.uid(), so upload with the service
   // role (server-only). Authorization was just enforced above.
+  let bytes: Uint8Array;
+  try { bytes = await cleanPhoto(new Uint8Array(await file.arrayBuffer()), file.type); }
+  catch { return { error: 'Cette image est illisible. Essaie un autre fichier.' }; }
+
   const admin = createAdminClient();
   const path = `${tenantId}/properties/${propertyId}/${crypto.randomUUID()}.${ext}`;
-  const { error } = await admin.storage.from(BUCKET).upload(path, file, { contentType: file.type });
+  const { error } = await admin.storage.from(BUCKET).upload(path, bytes, { contentType: file.type });
   if (error) return { error: error.message };
 
   revalidatePath(`/properties/${propertyId}/edit`);

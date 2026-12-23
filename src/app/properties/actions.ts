@@ -3,6 +3,8 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
+import { createAdminClient } from '../../lib/supabase/admin';
+import { cleanListingPhotos } from '../../lib/media/clean-photo';
 import { STATUSES, TRANSACTIONS, TYPES } from './constants';
 
 export type PropertyState = { error?: string; message?: string };
@@ -20,6 +22,14 @@ type PropertyFields = {
   bedrooms: number | null;
   baths: number | null;
   description: string;
+  title: string;
+  neighborhood: string;
+  rooms: number | null;
+  location_mode: 'exact' | 'area';
+  latitude: number | null;
+  longitude: number | null;
+  area_latitude: number | null;
+  area_longitude: number | null;
 };
 
 /** Read and validate the property form fields shared by add and update. */
@@ -51,7 +61,26 @@ function parseProperty(formData: FormData): { fields: PropertyFields } | { error
   if (bedrooms !== null && (!Number.isInteger(bedrooms) || bedrooms < 0)) return { error: 'Nombre de chambres invalide.' };
   if (baths !== null && (!Number.isFinite(baths) || baths < 0)) return { error: 'Nombre de salles de bain invalide.' };
 
-  return { fields: { address, city, state, zip, type, transaction, status, price, surface, bedrooms, baths, description } };
+  const title = String(formData.get('title') ?? '').trim();
+  const neighborhood = String(formData.get('neighborhood') ?? '').trim();
+  const roomsRaw = String(formData.get('rooms') ?? '').trim();
+  const rooms = roomsRaw === '' ? null : Number(roomsRaw);
+  if (title.length > 120) return { error: 'Le titre est limité à 120 caractères.' };
+  if (neighborhood.length > 80) return { error: 'Le quartier est limité à 80 caractères.' };
+  if (rooms !== null && (!Number.isInteger(rooms) || rooms < 0)) return { error: 'Nombre de pièces invalide.' };
+
+  // Two independent positions: the exact pin and the centre of the area.
+  const location_mode = formData.get('location_mode') === 'area' ? 'area' : 'exact';
+  const position = (latName: string, lngName: string): [number, number] | [null, null] => {
+    const lat = String(formData.get(latName) ?? '').trim(), lng = String(formData.get(lngName) ?? '').trim();
+    if (!lat || !lng) return [null, null];
+    const a = Number(lat), b = Number(lng);
+    return Math.abs(a) <= 90 && Math.abs(b) <= 180 ? [a, b] : [null, null];
+  };
+  const [latitude, longitude] = position('latitude', 'longitude');
+  const [area_latitude, area_longitude] = position('area_latitude', 'area_longitude');
+
+  return { fields: { address, city, state, zip, type, transaction, status, price, surface, bedrooms, baths, description, title, neighborhood, rooms, location_mode, latitude, longitude, area_latitude, area_longitude } };
 }
 
 type SupabaseServer = Awaited<ReturnType<typeof createClient>>;
@@ -124,6 +153,17 @@ export async function updateProperty(_prev: PropertyState, formData: FormData): 
   const wantPublished = String(formData.get('visibility') ?? '') === 'public';
   const canPublish = parsed.fields.status === 'Actif' || parsed.fields.status === 'Sous contrat';
   const patch: Record<string, unknown> = { ...parsed.fields, published: wantPublished && canPublish };
+
+  // Hiding the address also means hiding the GPS position photos may carry. Done
+  // before saving, and only for a listing this user can edit.
+  if (parsed.fields.location_mode === 'area') {
+    const { data: owned } = await supabase.from('properties').select('tenant_id').eq('id', id).maybeSingle();
+    const tenantId = (owned as { tenant_id?: string } | null)?.tenant_id;
+    if (!tenantId) return { error: 'Bien introuvable ou accès refusé.' };
+    const { data: allowed } = await supabase.rpc('haven_access', { target: tenantId, edit: true });
+    if (allowed !== true) return { error: 'Bien introuvable ou accès refusé.' };
+    if (!(await cleanListingPhotos(createAdminClient(), tenantId, id))) return { error: 'Une photo n’a pas pu être préparée pour masquer sa position. Supprimez-la ou réessayez.' };
+  }
 
   const { data: updated, error } = await supabase.from('properties').update(patch).eq('id', id).select('id').maybeSingle();
   if (error) return { error: error.message };
