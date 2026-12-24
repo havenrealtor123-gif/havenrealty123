@@ -99,7 +99,7 @@ export function LocationFields({ value }: { value?: LocationValues }) {
           <LocationMap key={mode} latitude={position.latitude} longitude={position.longitude} exact={mode === 'exact'}
             onMove={(latitude, longitude) => setPosition({ latitude, longitude })} onFail={() => setMessage('Carte indisponible. Les coordonnées restent enregistrées.')} />
         </div>
-      ) : <p className="small muted" style={{ margin: 0 }}>Sans position, la carte n’apparaît pas sur votre site.</p>}
+      ) : <p className="small muted" style={{ margin: 0 }}>{mode === 'exact' ? 'Sans position exacte, la carte de votre site montre la zone approximative de la ville.' : 'Le centre du secteur sera cherché à l’enregistrement.'}</p>}
     </div>
   );
 }

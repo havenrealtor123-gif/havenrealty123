@@ -38,7 +38,7 @@ export function MicropageSearch({ lang, action, keep, criteria, places, currency
     window.location.assign(`${action}?${query}`);
   };
   const atLeast = (name: string, label: string, value: number) => (
-    <label className="mp-f">{label}
+    <label className="mp-f is-rooms">{label}
       <select name={name} defaultValue={value || ''}>
         <option value="">{tr('Indifférent')}</option>
         {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}+</option>)}
@@ -85,7 +85,7 @@ export function MicropageSearch({ lang, action, keep, criteria, places, currency
           </div>
         </details>
         {error ? <p className="mp-status" role="alert" id={`${id}-error`}>{error}</p> : null}
-        <button className="mp-btn is-main mp-go"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500" /><path d="M16 16l5 5" /></svg><span>{tr('Rechercher les biens')}</span><i /></button>
+        <button className="mp-btn is-main mp-go"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500" /><path d="M16 16l5 5" /></svg><span>{compact ? tr('Rechercher') : tr('Rechercher les biens')}</span></button>
       </div>
     </form>
   );
