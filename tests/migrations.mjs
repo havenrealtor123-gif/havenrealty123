@@ -143,6 +143,12 @@ try {
   const exposed = JSON.stringify([area, await rows('select * from haven_public_listings($1)', [a]), await rows("select haven_public_site('agence-a')")]);
   assert.ok(!/1 rue A|9\.50912|13\.71221/.test(exposed), exposed);
   assert.equal((await rows('select * from haven_public_micropage_listings($1)', [a])).length, 1);
+  await as(''); await db.exec(`update properties set zip='99123', state='Conakry', features='{piscine}' where tenant_id='${a}' and id='pub'`);
+  await assert.rejects(rows("update properties set features='{inconnu}' where id='pub'"), /check constraint/);
+  await as('anon');
+  const [found, ...rest] = await rows('select * from haven_public_search_listings($1)', [a]);
+  assert.equal(rest.length, 0); assert.deepEqual([found.id, found.address, found.zip, found.state, found.features], ['pub', null, null, 'Conakry', ['piscine']]);
+  assert.ok(!/1 rue A|9\.50912|13\.71221|99123/.test(JSON.stringify(found)));
   console.log('PASS: "secteur" mode never exposes the address or exact position, on any site type.');
 
   const send = (who, email, extra = {}) => rows("select haven_public_request($1,$2,'Koffi',$3,'Bonjour','+225','pub','Visite',$4) as r", [a, who, email, extra]);

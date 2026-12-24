@@ -25,6 +25,20 @@ export const EN: Record<string, string> = {
   ' / mois': ' / month', Localisation: 'Location', Description: 'Description',
 
   // --- Micropages
+  // Property search
+  'Trouvez votre bien': 'Find your property', 'Critères de recherche': 'Search criteria', Projet: 'Project',
+  Lieu: 'Location', 'Ville, code postal, quartier ou adresse': 'City, ZIP code, neighborhood or address',
+  'Type de bien': 'Property type', 'Tous les types': 'All types', 'Prix min. ({currency})': 'Min. price ({currency})', 'Prix max. ({currency})': 'Max. price ({currency})',
+  Indifférent: 'Any', 'Filtres avancés': 'Advanced filters', 'Surface minimum ({unit})': 'Minimum living area ({unit})', Caractéristiques: 'Property features',
+  Piscine: 'Swimming pool', Garage: 'Garage', Jardin: 'Garden', 'Bord de l’eau': 'Waterfront', 'Construction neuve': 'New construction', Cheminée: 'Fireplace', 'Visite libre': 'Open house', 'Plain-pied': 'Single story',
+  'Rechercher les biens': 'Search properties', 'Le prix minimum dépasse le prix maximum.': 'The minimum price is higher than the maximum price.',
+  'Trier par': 'Sort by', 'Plus grande surface': 'Largest area',
+  '{n} bien trouvé': '{n} property found', '{n} biens trouvés': '{n} properties found', 'Effacer les filtres': 'Clear filters', Filtres: 'Filters', 'Filtres ({n})': 'Filters ({n})',
+  'Aucun bien ne correspond à votre recherche': 'No property matches your search', 'Modifiez ou effacez les filtres, ou contactez votre agent.': 'Change or clear the filters, or contact your agent.',
+  'Afficher la carte': 'Show the map', 'Afficher la liste': 'Show the list', 'Carte des biens': 'Map of the properties', 'Carte indisponible pour le moment.': 'The map is unavailable at the moment.',
+  'Secteur approximatif': 'Approximate area', 'Zoom avant': 'Zoom in', 'Zoom arrière': 'Zoom out', 'Résultats de recherche': 'Search results',
+  '{n} bien sans position précisée ne figure que dans la liste.': '{n} property without a set position appears in the list only.', '{n} biens sans position précisée ne figurent que dans la liste.': '{n} properties without a set position appear in the list only.',
+  Pages: 'Pages', Précédent: 'Previous', Suivant: 'Next', 'Page {n} sur {total}': 'Page {n} of {total}',
   'Votre agent immobilier': 'Your real estate agent',
   'Programmer une visite': 'Schedule a visit', 'Me contacter': 'Contact me', Appeler: 'Call', WhatsApp: 'WhatsApp', Visite: 'Visit',
   'Enregistrer mon contact': 'Save my contact', Téléphone: 'Phone', 'Me joindre': 'Reach me',
@@ -180,9 +194,11 @@ export const sourcesOf = (text: string): string[] => SOURCES.get(text) ?? [];
 const SQ_FT = 10.7639;
 /** Surface in the visitor's unit: square metres in French, SQ FT in English.
  * `unit` is the one the agent enters surfaces in. */
+export const shownSurface = (value: number, unit: 'm²' | 'ft²', lang: Lang): number =>
+  lang === 'en' ? Math.round(unit === 'ft²' ? value : value * SQ_FT) : unit === 'ft²' ? Math.round(value / SQ_FT) : value;
 export function formatSurface(value: number, unit: 'm²' | 'ft²', lang: Lang): string {
-  if (lang === 'en') return `${new Intl.NumberFormat('en-US').format(Math.round(unit === 'ft²' ? value : value * SQ_FT))} SQ FT`;
-  return `${unit === 'ft²' ? Math.round(value / SQ_FT) : value} m²`;
+  const shown = shownSurface(value, unit, lang);
+  return lang === 'en' ? `${new Intl.NumberFormat('en-US').format(shown)} SQ FT` : `${shown} m²`;
 }
 
 /** Price in the agent's currency, written the visitor's way. Amounts are never converted. */
@@ -190,4 +206,13 @@ export function formatPrice(value: number, currency: string, lang: Lang): string
   const locale = lang === 'en' ? 'en-US' : 'fr-FR';
   if (currency === 'XOF' || currency === 'XAF') return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value)} FCFA`;
   return new Intl.NumberFormat(locale, { style: 'currency', currency, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(value);
+}
+
+/** Short price for a map pin: "$1.2M", "2,5 Md FCFA". */
+export function shortPrice(value: number, currency: string, lang: Lang): string {
+  if (value < 10000) return formatPrice(value, currency, lang); // rents: never rounded
+  const locale = lang === 'en' ? 'en-US' : 'fr-FR';
+  const short = { notation: 'compact', maximumFractionDigits: value < 1e6 ? 1 : 2 } as const;
+  if (currency === 'XOF' || currency === 'XAF') return `${new Intl.NumberFormat(locale, short).format(value)} FCFA`;
+  return new Intl.NumberFormat(locale, { ...short, style: 'currency', currency, currencyDisplay: 'narrowSymbol' }).format(value);
 }

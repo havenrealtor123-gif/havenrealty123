@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
 import { createAdminClient } from '../../lib/supabase/admin';
 import { cleanListingPhotos } from '../../lib/media/clean-photo';
+import { FEATURES } from '../../core/listing-search';
 import { STATUSES, TRANSACTIONS, TYPES } from './constants';
 
 export type PropertyState = { error?: string; message?: string };
@@ -30,6 +31,7 @@ type PropertyFields = {
   longitude: number | null;
   area_latitude: number | null;
   area_longitude: number | null;
+  features: string[];
 };
 
 /** Read and validate the property form fields shared by add and update. */
@@ -80,7 +82,10 @@ function parseProperty(formData: FormData): { fields: PropertyFields } | { error
   const [latitude, longitude] = position('latitude', 'longitude');
   const [area_latitude, area_longitude] = position('area_latitude', 'area_longitude');
 
-  return { fields: { address, city, state, zip, type, transaction, status, price, surface, bedrooms, baths, description, title, neighborhood, rooms, location_mode, latitude, longitude, area_latitude, area_longitude } };
+  const chosen = formData.getAll('features');
+  const features = FEATURES.map((item) => item.code as string).filter((code) => chosen.includes(code));
+
+  return { fields: { features, address, city, state, zip, type, transaction, status, price, surface, bedrooms, baths, description, title, neighborhood, rooms, location_mode, latitude, longitude, area_latitude, area_longitude } };
 }
 
 type SupabaseServer = Awaited<ReturnType<typeof createClient>>;

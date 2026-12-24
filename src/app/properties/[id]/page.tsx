@@ -14,6 +14,7 @@ import { deleteProperty, togglePublish } from '../actions';
 import { PropertyGallery } from '../property-gallery';
 import { PropertyStatusSelect } from '../property-status-select';
 import { ScheduleVisit } from './schedule-visit';
+import { featureLabels } from '../../../core/listing-search';
 
 export const metadata: Metadata = { title: 'Fiche propriété — Haven' };
 
@@ -38,6 +39,7 @@ type Property = {
   views: number;
   favorites: number;
   history: { text: string; at: string }[] | null;
+  features: string[];
 };
 
 export default async function PropertyDetailPage({ params }: PageProps<'/properties/[id]'>) {
@@ -50,7 +52,7 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
   const { data } = await supabase
     .from('properties')
     .select(
-      'tenant_id, id, address, city, state, zip, type, transaction, status, price, surface, bedrooms, baths, description, published, views, favorites, history',
+      'tenant_id, id, address, city, state, zip, type, transaction, status, price, surface, bedrooms, baths, description, published, views, favorites, history, features',
     )
     .eq('id', id)
     .maybeSingle();
@@ -87,6 +89,7 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
     ['Surface', surface(p.surface, unit)],
     ['Chambres', p.bedrooms != null ? String(p.bedrooms) : '—'],
     ['Salles de bain', p.baths != null ? String(p.baths) : '—'],
+    ...(p.features?.length ? [['Équipements', featureLabels(p.features).join(', ')] as [string, string]] : []),
     ['Ville', p.city],
     ['Code postal', p.zip || '—'],
     ['État / région', p.state || '—'],

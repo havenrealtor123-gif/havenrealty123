@@ -212,6 +212,72 @@ try {
     const direct = await (await fetch(`${API}/rest/v1/rpc/haven_public_micropage_listings`, { method: 'POST', headers: { apikey: PUBLIC_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ target: A }) })).text();
     assert.ok(direct.includes('Villa au calme') && !direct.includes('Confidentielle') && !direct.includes('9.6543'));
   });
+  // --- Property search
+  const cards = (page) => page.locator('.mp-card h3').allInnerTexts();
+  await step('recherche: formulaire de l’accueil, page de résultats, retour depuis la fiche', async () => {
+    await rows("update properties set features='{piscine,garage}', zip='00224' where id='maison'"); await rows("update properties set features='{piscine}', zip='99999' where id='villa'");
+    await visitor.goto(home); const form = visitor.getByRole('search');
+    assert.equal(await form.getByLabel('Acheter').isChecked(), true);
+    await form.getByLabel('Lieu').fill('conakry'); await form.getByLabel('Chambres').selectOption('3'); await form.getByText('Filtres avancés').click(); await form.getByLabel('Piscine').check();
+    await visitor.screenshot({ path: `${out}/recherche-accueil.png` });
+    await form.getByRole('button', { name: 'Rechercher les biens' }).click(); await visitor.waitForURL(/view=properties/);
+    assert.ok(!/prix_min|surface|tri=/.test(visitor.url()), visitor.url());
+    assert.equal(await visitor.locator('h1').innerText(), '2 biens trouvés'); assert.deepEqual(await cards(visitor), ['Villa au calme', 'Maison familiale']);
+    await visitor.getByRole('search').getByLabel('Garage').check(); await visitor.getByRole('button', { name: 'Rechercher les biens' }).click(); await visitor.waitForURL(/equip=garage/);
+    assert.deepEqual(await cards(visitor), ['Maison familiale']); assert.equal(await visitor.locator('h1').innerText(), '1 bien trouvé');
+    await visitor.locator('.mp-card').click(); await visitor.waitForURL(/view=detail/); assert.deepEqual(await visitor.locator('.mp-tags li').allInnerTexts(), ['Piscine', 'Garage']);
+    await visitor.getByRole('link', { name: 'Résultats de recherche' }).click(); await visitor.waitForURL(/view=properties/); assert.deepEqual(await cards(visitor), ['Maison familiale']);
+    await visitor.getByRole('link', { name: 'Effacer les filtres' }).click(); await visitor.getByRole('heading', { name: 'Tous les biens disponibles' }).waitFor(); assert.equal((await cards(visitor)).length, 4);
+  });
+  await step('recherche: tri, secteurs avec filtres, prix inversés, aucun résultat, adresse incorrecte', async () => {
+    await visitor.goto(`${home}?view=properties`); await visitor.getByLabel('Trier par').selectOption('prix-asc'); await visitor.waitForURL(/tri=prix-asc/);
+    assert.deepEqual(await cards(visitor), ['Appartement meublé', 'Terrain, Kindia', 'Maison familiale', 'Villa au calme']);
+    await visitor.goto(`${home}?view=properties&transaction=Vente`); await visitor.locator('.mp-chips a', { hasText: 'Kipé (1)' }).click(); await visitor.waitForURL(/secteur=/); assert.deepEqual(await cards(visitor), ['Maison familiale']);
+    await visitor.getByRole('search').getByLabel('Prix min.').fill('900'); await visitor.getByRole('search').getByLabel('Prix max.').fill('100'); await visitor.getByRole('button', { name: 'Rechercher les biens' }).click();
+    await visitor.getByRole('alert').filter({ hasText: 'Le prix minimum dépasse' }).waitFor(); assert.ok(!visitor.url().includes('prix_min'));
+    await visitor.goto(`${home}?view=properties&prix_min=900&prix_max=100`); assert.equal((await cards(visitor)).length, 0);
+    await visitor.goto(`${home}?view=properties&lieu=introuvable`); await visitor.getByText('Aucun bien ne correspond').waitFor(); await visitor.screenshot({ path: `${out}/recherche-vide.png` });
+    const odd = await text(visitor, `${home}?view=properties&chambres=abc&page=-9&tri=%00&equip=<script>&type=x`); assert.match(odd, /4 biens trouvés/);
+  });
+  await step('recherche: code postal trouvé en adresse exacte, jamais pour un bien en mode secteur', async () => {
+    await visitor.goto(`${home}?view=properties&lieu=00224`); assert.deepEqual(await cards(visitor), ['Maison familiale']);
+    for (const lieu of ['99999', 'Confidentielle']) { await visitor.goto(`${home}?view=properties&lieu=${lieu}`); assert.equal((await cards(visitor)).length, 0); }
+    for (const q of ['?view=properties', '?view=properties&equip=piscine', '']) { const html = await (await visitor.request.get(home + q)).text(); for (const s of [SECRET.address, '9.6543', '13.5432', '99999']) assert.ok(!html.includes(s), `${s} ${q}`); }
+    const direct = await (await fetch(`${API}/rest/v1/rpc/haven_public_search_listings`, { method: 'POST', headers: { apikey: PUBLIC_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ target: A }) })).text();
+    assert.ok(direct.includes('Villa au calme') && !/Confidentielle|9\.6543|99999|Bien brouillon/.test(direct));
+  });
+  await step('carte des résultats: prix, clic, biens au même endroit regroupés, bien sans position signalé', async () => {
+    await visitor.goto(`${home}?view=properties`); await visitor.locator('.mp-pin').first().waitFor();
+    assert.equal(await visitor.locator('.mp-pin').count(), 2); assert.equal(await visitor.locator('.mp-pin.is-area').count(), 1);
+    await visitor.getByText('2 biens sans position précisée').waitFor();
+    const pin = visitor.getByRole('button', { name: /Maison familiale/ }); assert.match(await pin.innerText(), /2,5\sMd/); await pin.click();
+    const pop = visitor.locator('.mp-pop'); assert.match(await pop.innerText(), /Maison familiale/); await visitor.screenshot({ path: `${out}/resultats-carte.png` });
+    await pop.click(); await visitor.waitForURL(/view=detail&id=maison/);
+    await add(A, 'voisin', { title: 'Maison voisine', neighborhood: 'Kipé', latitude: 9.6, longitude: -13.65 });
+    await visitor.goto(`${home}?view=properties`); await visitor.locator('.mp-pin.is-group').click(); assert.equal(await visitor.locator('.mp-pop').count(), 2);
+    await rows("delete from properties where id='voisin'");
+  });
+  await step('mobile: filtres repliés, passage de la liste à la carte', async () => {
+    await visitor.setViewportSize({ width: 390, height: 844 }); await visitor.goto(`${home}?view=properties&transaction=Vente`);
+    assert.equal(await visitor.getByLabel('Lieu').isVisible(), false); assert.equal(await visitor.locator('.maplibregl-canvas').count(), 0);
+    await visitor.getByRole('button', { name: 'Afficher la carte' }).click(); await visitor.locator('.mp-pin').first().waitFor(); assert.equal(await visitor.locator('.mp-card').first().isVisible(), false);
+    await visitor.screenshot({ path: `${out}/resultats-mobile-carte.png` });
+    await visitor.getByRole('button', { name: 'Afficher la liste' }).click(); assert.equal(await visitor.locator('.mp-card').first().isVisible(), true);
+    await visitor.getByRole('button', { name: 'Filtres (1)' }).click(); await visitor.getByRole('search').getByLabel('Lieu').waitFor(); await visitor.screenshot({ path: `${out}/resultats-mobile-filtres.png`, fullPage: true });
+    await visitor.setViewportSize({ width: 1440, height: 900 });
+  });
+  await step('pagination: 12 biens par page, critères conservés', async () => {
+    for (let i = 1; i <= 25; i++) await add(A, `lot${i}`, { title: `Lot ${i}`, city: 'Labé', price: i, latitude: 9.5 + i / 100, longitude: -13.6 - i / 90 });
+    await visitor.goto(`${home}?view=properties&lieu=labe&tri=prix-asc`); assert.equal((await cards(visitor)).length, 12); await visitor.getByText('Page 1 sur 3').waitFor();
+    await visitor.screenshot({ path: `${out}/resultats-nombreux.png`, fullPage: true });
+    await visitor.getByRole('link', { name: 'Suivant' }).click(); await visitor.getByText('Page 2 sur 3').waitFor(); assert.equal((await cards(visitor))[0], 'Lot 13');
+    await visitor.goto(`${home}?view=properties&lieu=labe&page=99`); assert.equal((await cards(visitor)).length, 1);
+    await rows("delete from properties where id like 'lot%'");
+  });
+  await step('sans JavaScript: la recherche fonctionne', async () => {
+    const context = await browser.newContext({ javaScriptEnabled: false, locale: 'fr-FR' }); const page = await context.newPage(); await page.goto(home);
+    await page.getByLabel('Lieu').fill('kindia'); await page.getByRole('button', { name: 'Rechercher les biens' }).click(); await page.waitForURL(/view=properties/); assert.deepEqual(await cards(page), ['Terrain, Kindia']); await context.close();
+  });
   await step('10. bien sans position: pas de carte, pas d’erreur', async () => { await visitor.goto(`${home}?view=detail&id=terrain`); assert.equal(await visitor.locator('.mp-map').count(), 0); });
   await step('bien indisponible ou d’un autre agent: message clair', async () => { for (const id of ['vendu', 'brouillon', 'studio', 'inconnu']) assert.match(await text(visitor, `${home}?view=detail&id=${id}`), /n’est plus disponible/); });
   await step('accès direct aux données fermé aux visiteurs', async () => {
@@ -298,7 +364,7 @@ try {
     await api.db.query('delete from platform_members where user_id=$1', [ownerB]);
   });
   await step('anglais: micropage, liste, secteur, fiche, formulaires', async () => {
-    for (const view of ['', '?view=properties', '?view=properties&secteur=kindia', '?view=detail&id=maison', '?view=detail&id=x']) { await english.goto(home + view); await english.locator('.mp[lang=en]').waitFor(); assert.deepEqual(await leftovers(english), [], view); }
+    for (const view of ['', '?view=properties', '?view=properties&secteur=kindia', '?view=properties&lieu=zzz', '?view=properties&equip=piscine&page=1', '?view=detail&id=maison', '?view=detail&id=x']) { await english.goto(home + view); await english.locator('.mp[lang=en]').waitFor(); assert.deepEqual(await leftovers(english), [], view); }
     assert.match(await text(english, `${home}?view=properties`), /2,583 SQ FT/); assert.match(await text(english, `${home}?view=properties&secteur=kindia`), /Properties in Kindia[\s\S]*8,611 SQ FT/);
     await api.db.exec('delete from public_form_hits');
     await english.goto(`${home}?view=detail&id=maison`); await english.getByRole('link', { name: 'Schedule a visit' }).first().click(); let d = english.getByRole('dialog'); assert.deepEqual(await leftovers(english), []); await d.getByRole('button', { name: 'Close' }).click();
@@ -326,10 +392,13 @@ try {
   });
   await step('création d’un bien Villa avec les nouveaux champs', async () => {
     await agentA.goto(`${BASE}/properties/new`);
-    await agentA.locator('[name=title]').fill('Villa neuve'); await agentA.locator('[name=address]').fill('5 rue Neuve'); await agentA.locator('[name=city]').fill('Conakry'); await agentA.locator('[name=type]').selectOption('Villa'); await agentA.locator('[name=price]').fill('1000'); await agentA.locator('[name=rooms]').fill('7');
+    await agentA.locator('[name=title]').fill('Villa neuve'); await agentA.locator('[name=address]').fill('5 rue Neuve'); await agentA.locator('[name=city]').fill('Conakry'); await agentA.locator('[name=type]').selectOption('Villa'); await agentA.locator('[name=price]').fill('1000'); await agentA.locator('[name=rooms]').fill('7'); await agentA.getByLabel('Piscine').check(); await agentA.getByLabel('Plain-pied').check(); await agentA.screenshot({ path: `${out}/crm-nouveau-bien.png`, fullPage: true });
     await agentA.locator('form button[type=submit]').last().click();
     for (let i = 0; i < 30 && !(await rows("select 1 from properties where title='Villa neuve'")).length; i++) await agentA.waitForTimeout(200);
-    assert.deepEqual((await rows("select type, rooms, location_mode from properties where title='Villa neuve'"))[0], { type: 'Villa', rooms: 7, location_mode: 'exact' });
+    assert.deepEqual((await rows("select type, rooms, location_mode, features from properties where title='Villa neuve'"))[0], { type: 'Villa', rooms: 7, location_mode: 'exact', features: ['piscine', 'plain-pied'] });
+    const [{ id }] = await rows("select id from properties where title='Villa neuve'"); assert.match(await text(agentA, `${BASE}/properties/${id}`), /Piscine, Plain-pied/);
+    await agentA.goto(`${BASE}/properties/${id}/edit`); assert.equal(await agentA.getByLabel('Piscine').isChecked(), true); await agentA.getByLabel('Piscine').uncheck(); await agentA.locator('button[type=submit][form]').click(); await agentA.waitForURL((u) => !u.pathname.endsWith('/edit'));
+    assert.deepEqual((await rows('select features from properties where id=$1', [id]))[0].features, ['plain-pied']);
   });
 
   await agentA.goto(modeles); await agentA.locator('.mpe-check', { hasText: 'Terrain' }).click(); await agentA.locator('.mpe-area', { hasText: 'Nongo' }).getByLabel('Visible').check(); await save(agentA);

@@ -7,6 +7,7 @@ import { SubmitButton } from '../../components/form-controls';
 import { Card } from '../../lib/ui/primitives';
 import { addProperty, type PropertyState } from './actions';
 import { STATUSES, TYPES } from './constants';
+import { FeatureFields } from './feature-fields';
 import { LocationFields } from './location-fields';
 
 const initial: PropertyState = {};
@@ -105,6 +106,7 @@ export function PropertyForm({ currency, unit }: { currency: string; unit: strin
               <label htmlFor="pf-description">Description</label>
               <textarea id="pf-description" name="description" rows={4} />
             </div>
+            <FeatureFields />
           </div>
         </Card>
         <Card title="Localisation publique">
