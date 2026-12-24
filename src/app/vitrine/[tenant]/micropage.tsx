@@ -285,10 +285,14 @@ function Home({ t, areas, featured, albums }: { t: Tools; albums: Album[]; areas
   );
 }
 
+const HomeLink = ({ t }: { t: Tools }) => (
+  <a className="mp-home" href={t.link()} aria-label={tr('Aller à l’accueil')}><Ico name="home" /><span className="mp-home-long">{tr('Aller à l’accueil')}</span><span className="mp-home-short">{tr('Accueil')}</span></a>
+);
+
 const Top = ({ t, to, label }: { t: Tools; to?: Query; label: string }) => (
   <nav className="mp-back" aria-label={tr('Navigation')}>
-    {to ? <a href={t.link(to)}><Ico name="back" />{label}</a> : <span>{label}</span>}
-    <a className="mp-home" href={t.link()} aria-label={tr('Aller à l’accueil')}><Ico name="home" /><span className="mp-home-long">{tr('Aller à l’accueil')}</span><span className="mp-home-short">{tr('Accueil')}</span></a>
+    {to ? <a href={t.link(to)}><Ico name="back" />{label}</a> : <span />}
+    <HomeLink t={t} />
   </nav>
 );
 
@@ -313,9 +317,11 @@ function Listings({ t, areas, selected, found, items, number, pages }: {
   const total = tr(items.length > 1 ? '{n} biens trouvés' : '{n} bien trouvé', { n: items.length });
   return (
     <div className={mapped ? 'mp-page has-map' : 'mp-page'}>
-      <Top t={t} label={page.content.name} />
       <main className="mp-main">
-        <h1>{searching && items.length ? total : searching ? tr('Résultats de recherche') : selected ? tr('Biens à {name}', { name: selected.name }) : tr('Tous les biens disponibles')}</h1>
+        <div className="mp-phead">
+          <h1>{searching && items.length ? total : searching ? tr('Résultats de recherche') : selected ? tr('Biens à {name}', { name: selected.name }) : tr('Tous les biens disponibles')}</h1>
+          <HomeLink t={t} />
+        </div>
         {page.listings.length ? <Search key={kept.join()} t={t} compact area={selected?.key} /> : null}
         {areas.length > 1 && (chips.length > 1 || selected) ? (
           <nav className="mp-chips" aria-label={tr('Secteurs')}>
