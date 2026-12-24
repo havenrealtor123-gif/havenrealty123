@@ -38,12 +38,10 @@ export default async function NewTaskPage({ searchParams }: PageProps<'/tasks/ne
           </Link>
         }
       />
-      <div className="grid two">
-        <div className="stack">
-          <Card title="Détails de la tâche">
-            <TaskForm leads={leads} assignees={assignees} defaultLeadId={defaultLeadId} />
-          </Card>
-        </div>
+      <div className="form-page">
+        <Card title="Détails de la tâche">
+          <TaskForm leads={leads} assignees={assignees} defaultLeadId={defaultLeadId} />
+        </Card>
       </div>
     </AppShell>
   );

@@ -5,8 +5,9 @@ import { createClient } from '../../lib/supabase/server';
 import { createAdminClient } from '../../lib/supabase/admin';
 import { AppShell } from '../../components/app-shell';
 import { getShellData } from '../../lib/ui/shell-data';
-import { PageHead, Card, Avatar } from '../../lib/ui/primitives';
+import { PageHead, Card, Badge, Empty } from '../../lib/ui/primitives';
 import { Ico } from '../../lib/ui/icons';
+import { AutoSelect, ConfirmForm, SubmitButton } from '../../components/form-controls';
 import { signout } from '../auth/actions';
 import { removeMember, setMemberRole } from './members-actions';
 import { AddMemberForm } from './add-member-form';
@@ -57,7 +58,6 @@ export default async function AccountPage() {
 
   const brandValues: BrandValues = {
     accent: profile.accent || '#3568e8',
-    theme: profile.theme || 'light',
     logo_url: await imageUrl(profile.logo_url || ''),
   };
 
@@ -67,7 +67,6 @@ export default async function AccountPage() {
     notif_tasks: profile.notif_tasks ?? true,
     notif_digest: profile.notif_digest ?? false,
     accent: brandValues.accent,
-    theme: brandValues.theme,
   };
 
   const jurisdiction: JurisdictionValues = {
@@ -107,6 +106,14 @@ export default async function AccountPage() {
     <AppShell active="settings" displayName={shell.displayName} company={shell.company} pendingTasks={shell.pendingTasks}>
       <PageHead title="Paramètres" desc="Personnalisez votre espace de travail et vos préférences." />
 
+      <nav className="jump" aria-label="Sections des paramètres">
+        {[['settings-form', 'user', 'Profil'], ['brand-form', 'image', 'Identité visuelle'], ['localisation', 'pin', 'Localisation'], ['notifications', 'bell', 'Notifications'], ['abonnement', 'shield', 'Abonnement'], ['securite', 'lock', 'Sécurité'], ['espaces', 'building', 'Espaces'], ...(owned ? [['collaborateurs', 'users', 'Collaborateurs']] : [])].map(([id, icon, label]) => (
+          <a key={id} href={`#${id}`}>
+            <Ico name={icon} sm /> {label}
+          </a>
+        ))}
+      </nav>
+
       <div className="grid two">
         {/* ── Left column ── */}
         <div className="stack">
@@ -115,77 +122,58 @@ export default async function AccountPage() {
           <BrandForm values={brandValues} />
 
           <Card
+            id="localisation"
             title="Localisation professionnelle"
-            sub="Utilisée par l'assistant IA pour adapter ses réponses juridiques, fiscales et ses simulations."
+            sub="Utilisée par l’assistant IA pour adapter ses réponses juridiques, fiscales et ses simulations."
           >
             <JurisdictionForm values={jurisdiction} />
           </Card>
         </div>
 
         {/* ── Right column ── */}
-        <div className="stack" style={{ alignContent: 'start' }}>
-          <Card title="Notifications" sub="Préférences locales, aucun envoi réel">
+        <div className="stack">
+          <Card id="notifications" title="Notifications" sub="Vos préférences sont enregistrées, mais Haven n’envoie encore aucun message.">
             <NotificationsForm values={notifValues} />
           </Card>
 
-          <Card title="Abonnement">
-            <div className="notice">
-              <Ico name="shield" sm /> Plan {currentPlan}
-            </div>
-            <div style={{ fontSize: 27, fontWeight: 720, margin: '12px 0' }}>
-              {planData ? `$${Number(planData.price).toFixed(2)}` : '—'}{' '}
-              <span className="small muted">/ mois · tarif configuré par Haven Admin</span>
-            </div>
-            <p className="small muted" style={{ marginBottom: 13 }}>
-              La facturation est suivie manuellement dans Haven Admin.
-            </p>
-            <p className="small muted">Contactez l’administrateur Haven pour changer d’offre.</p>
-          </Card>
+          <section className="plan-card" id="abonnement">
+            <h2>Abonnement</h2>
+            <p className="plan-name">Offre {currentPlan}</p>
+            {planData ? (
+              <p>
+                <span className="figure">{Number(planData.price).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $</span> par mois
+              </p>
+            ) : null}
+            <p className="small">Tarif fixé par l’administrateur Haven, facturation suivie à la main. Contactez-le pour changer d’offre.</p>
+          </section>
 
-          <Card title="Sécurité du compte">
-            <div className="list-row">
-              <span className="kpi-icon">
-                <Ico name="lock" sm />
-              </span>
-              <div className="grow">
-                <strong>Mot de passe</strong>
-                <p className="small muted" style={{ margin: 0 }}>
-                  Compte Supabase sécurisé
-                </p>
-              </div>
-            </div>
-            <div style={{ padding: '12px 0' }}>
-              <ChangePasswordForm />
-            </div>
-            <p className="small muted" style={{ margin: '10px 0' }}>
-              Votre session est gérée par Supabase Auth.
-            </p>
+          <Card id="securite" title="Sécurité du compte" sub="Changez votre mot de passe ou fermez votre session.">
+            <ChangePasswordForm />
+            <hr className="divider" />
             <form action={signout}>
-              <button type="submit" className="btn danger block">
-                <Ico name="logout" sm /> Se déconnecter
-              </button>
+              <SubmitButton icon="logout" className="btn danger block" pendingLabel="Déconnexion…">Se déconnecter</SubmitButton>
             </form>
           </Card>
 
-          <Card title="Mes espaces">
+          <Card id="espaces" title="Mes espaces">
             {tenants.length === 0 ? (
-              <p className="muted">Aucun espace associé à ce compte.</p>
+              <Empty>Aucun espace associé à ce compte.</Empty>
             ) : (
-              tenants.map((m, i) => (
-                <div className="list-row" key={i}>
+              tenants.map((m) => (
+                <div className="list-row space-row" key={m.tenant_id}>
                   <div className="grow">
                     <div className="strong">{m.tenants?.name ?? '—'}</div>
                     <div className="small muted">
-                      Rôle {ROLE_LABEL[m.role] ?? m.role}
-                      {m.tenants?.plan ? ` · plan ${m.tenants.plan}` : ''}
+                      {ROLE_LABEL[m.role] ?? m.role}
+                      {m.tenants?.plan ? ` · offre ${m.tenants.plan}` : ''}
                     </div>
                   </div>
                   {m.tenant_id === activeWorkspace ? (
-                    <span className="small muted">Espace actif</span>
+                    <Badge tone="green">Espace actif</Badge>
                   ) : (
                     <form action={selectWorkspace}>
                       <input type="hidden" name="tenantId" value={m.tenant_id} />
-                      <button className="btn ghost" type="submit">Ouvrir</button>
+                      <SubmitButton className="btn small-btn" pendingLabel="Ouverture…">Ouvrir</SubmitButton>
                     </form>
                   )}
                   <Link className="btn ghost" href={`/vitrine/${m.tenant_id}`}>
@@ -198,37 +186,36 @@ export default async function AccountPage() {
           </Card>
 
           {owned ? (
-            <Card title={`Collaborateurs · ${owned.tenants?.name ?? 'Mon espace'}`} sub="Le collaborateur doit déjà avoir un compte Haven (même email).">
+            <Card id="collaborateurs" title="Collaborateurs" sub={`Ils ont accès à l’espace « ${owned.tenants?.name ?? 'Mon espace'} ». Chacun doit déjà avoir un compte Haven avec le même e-mail.`}>
               {members.map((m) => (
-                <div className="list-row" key={m.user_id}>
+                <div className="list-row member-row" key={m.user_id}>
                   <span className="grow">{m.email}</span>
                   {m.role === 'owner' ? (
-                    <span className="muted small">{ROLE_LABEL.owner}</span>
+                    <Badge tone="gray">{ROLE_LABEL.owner}</Badge>
                   ) : (
                     <div className="inline">
-                      <form action={setMemberRole} className="inline">
-                        <input type="hidden" name="tenantId" value={owned.tenant_id} />
-                        <input type="hidden" name="member" value={m.user_id} />
-                        <select name="role" defaultValue={m.role} aria-label="Rôle">
-                          <option value="editor">Éditeur</option>
-                          <option value="viewer">Lecteur</option>
-                        </select>
-                        <button type="submit" className="btn ghost">
-                          OK
-                        </button>
-                      </form>
-                      <form action={removeMember}>
-                        <input type="hidden" name="tenantId" value={owned.tenant_id} />
-                        <input type="hidden" name="member" value={m.user_id} />
-                        <button type="submit" className="btn ghost danger" title="Retirer" aria-label="Retirer">
-                          <Ico name="trash" sm />
-                        </button>
-                      </form>
+                      <AutoSelect
+                        action={setMemberRole}
+                        fields={{ tenantId: owned.tenant_id, member: m.user_id }}
+                        name="role"
+                        value={m.role}
+                        options={[{ value: 'editor', label: 'Éditeur' }, { value: 'viewer', label: 'Lecteur' }]}
+                        label={`Rôle de ${m.email}`}
+                      />
+                      <ConfirmForm
+                        action={removeMember}
+                        fields={{ tenantId: owned.tenant_id, member: m.user_id }}
+                        className="icon-btn danger"
+                        ariaLabel={`Retirer ${m.email}`}
+                        title="Retirer ce collaborateur ?"
+                        text={`${m.email} n’aura plus accès à cet espace. Son compte Haven n’est pas supprimé.`}
+                        confirmLabel="Retirer l’accès"
+                      />
                     </div>
                   )}
                 </div>
               ))}
-              <div style={{ marginTop: 12 }}>
+              <div className="member-new">
                 <AddMemberForm tenantId={owned.tenant_id} />
               </div>
             </Card>

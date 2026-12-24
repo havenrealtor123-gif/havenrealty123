@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { SitePalettePicker, type SitePalette } from '../../components/site-palette-picker';
+import { SubmitButton } from '../../components/form-controls';
 import { saveTheme } from './actions';
 import { FONTS, type WebsiteConfig } from './constants';
 
@@ -13,7 +14,7 @@ export function ThemePaletteForm({ config, canEdit }: { config: WebsiteConfig; c
     <SitePalettePicker value={palette} onChange={setPalette} disabled={!canEdit} inputNames />
     <input type="hidden" name="background" value="" />
     <input type="hidden" name="foreground" value="" />
-    <div className="form-field" style={{ marginTop: 18 }}><label htmlFor="site-font">Police du site</label><select id="site-font" name="font" defaultValue={config.font} disabled={!canEdit}><option value="">Police du modèle</option>{FONTS.map(font => <option key={font} value={font}>{font}</option>)}</select></div>
-    <div className="modal-actions"><button className="btn primary" type="submit" disabled={!canEdit}>Enregistrer les couleurs</button></div>
+    <div className="form-field" style={{ marginTop: 18 }}><label htmlFor="site-font">Police du site</label><select id="site-font" key={config.font} name="font" defaultValue={config.font} disabled={!canEdit}><option value="">Police du modèle</option>{FONTS.map(font => <option key={font} value={font}>{font}</option>)}</select></div>
+    <div className="modal-actions"><SubmitButton icon="check" pendingLabel="Enregistrement…" disabled={!canEdit}>Enregistrer les couleurs</SubmitButton></div>
   </form>;
 }

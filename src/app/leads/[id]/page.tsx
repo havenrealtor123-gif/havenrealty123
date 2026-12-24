@@ -5,7 +5,8 @@ import { requestSummary } from '../../inquiries/constants';
 import { createClient } from '../../../lib/supabase/server';
 import { AppShell } from '../../../components/app-shell';
 import { getShellData } from '../../../lib/ui/shell-data';
-import { PageHead, Card, Avatar, StatusBadge, Badge, Empty } from '../../../lib/ui/primitives';
+import { ConfirmForm } from '../../../components/form-controls';
+import { PageHead, Card, Avatar, StatusBadge, Empty, ScoreRing } from '../../../lib/ui/primitives';
 import { Ico } from '../../../lib/ui/icons';
 import { dateFmt, todayKey, money } from '../../../lib/ui/format';
 import { getAgentLocale } from '../../../lib/ui/locale';
@@ -155,7 +156,7 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
                 </div>
                 <div className="form-field">
                   <label htmlFor="el-budget">Budget ({currency}, 0 si inconnu)</label>
-                  <input id="el-budget" name="budget" type="number" min={0} step={1000} defaultValue={lead.budget} />
+                  <input id="el-budget" name="budget" type="number" min={0} step={1} defaultValue={lead.budget} />
                 </div>
                 <div className="form-field">
                   <label htmlFor="el-source">Source</label>
@@ -256,13 +257,11 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
                   <StatusBadge value={lead.stage} />
                 </div>
               </div>
-              <div>
-                <Badge tone="green">Score IA {lead.score}</Badge>
-              </div>
+              <ScoreRing score={lead.score} />
             </div>
             <hr className="divider" />
             <dl className="facts">
-              <div>
+              <div className="full">
                 <dt>Email</dt>
                 <dd>
                   <a href={`mailto:${lead.email}`}>{lead.email}</a>
@@ -522,7 +521,7 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
               <Empty>Aucun favori.</Empty>
             ) : (
               favorites.map((p) => (
-                <Link className="list-row" href={`/properties/${p.id}`} key={p.id}>
+                <Link className="list-row link-row" href={`/properties/${p.id}`} key={p.id}>
                   <span className="thumb">
                     <Ico name="building" />
                   </span>
@@ -557,7 +556,7 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
             <div style={{ marginTop: 12 }}>
               <Link className="btn block" href={`/assistant?lead=${lead.id}`}>
                 <Ico name="spark" />
-                Analyser avec Haven AI
+                Analyser avec l’IA
               </Link>
             </div>
           </Card>
@@ -653,13 +652,16 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
             )}
           </Card>
 
-          <form action={deleteLead}>
-            <input type="hidden" name="id" value={lead.id} />
-            <button type="submit" className="btn danger block">
-              <Ico name="trash" />
-              Supprimer le prospect
-            </button>
-          </form>
+          <ConfirmForm
+            action={deleteLead}
+            fields={{ id: lead.id }}
+            title="Supprimer ce prospect ?"
+            text={`La fiche de ${lead.name}, ses demandes, ses notes et ses messages seront supprimés. Cette action est définitive.`}
+            confirmLabel="Supprimer le prospect"
+            className="btn danger block"
+          >
+            Supprimer le prospect
+          </ConfirmForm>
         </div>
       </div>
     </AppShell>

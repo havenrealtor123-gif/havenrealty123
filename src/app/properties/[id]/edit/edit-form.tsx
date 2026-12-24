@@ -102,7 +102,7 @@ export function PropertyEditForm({
         </div>
         <div className="form-field">
           <label htmlFor="pe-price">Prix ({currency}) *</label>
-          <input id="pe-price" name="price" type="number" min={0} step="1000" required defaultValue={property.price} />
+          <input id="pe-price" name="price" type="number" min={0} step="1" required defaultValue={property.price} />
         </div>
         <div className="form-field">
           <label htmlFor="pe-surface">Surface ({unit})</label>
@@ -130,7 +130,7 @@ export function PropertyEditForm({
       <h2>Localisation publique</h2>
       <LocationFields value={property} />
 
-      {state.error ? <p style={{ color: '#c0262d', margin: '4px 0 0' }}>{state.error}</p> : null}
+      {state.error ? <p className="form-msg error" role="alert">{state.error}</p> : null}
     </form>
   );
 }

@@ -71,7 +71,7 @@ function useStream() {
       }
     } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) {
-        setError('Connexion interrompue. Réessaie.');
+        setError('Connexion interrompue. Réessayez.');
       }
     } finally {
       setBusy(false);
@@ -81,6 +81,9 @@ function useStream() {
 
   return { output, busy, error, generate };
 }
+
+/** The empty text is a hint, an error is an error, the rest is the answer. */
+const outputClass = (error: string, output: string) => `ai-output ${error ? 'failed' : output ? '' : 'waiting'}`;
 
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -131,7 +134,7 @@ function LeadSummaryCard({ configured, leads }: { configured: boolean; leads: To
               ))}
             </select>
           </div>
-          <div className="ai-output">
+          <div className={outputClass(error, output)} aria-live="polite" aria-busy={busy}>
             {error
               ? error
               : output ||
@@ -141,8 +144,8 @@ function LeadSummaryCard({ configured, leads }: { configured: boolean; leads: To
                     ? `${selected.name} · ${selected.stage}\nCliquez sur « Analyser » pour un résumé du prospect et la prochaine action.`
                     : 'Sélectionnez un prospect.')}
           </div>
-          <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-            <button type="button" className="btn primary" disabled={!configured || busy || !selected} onClick={analyze}>
+          <div className="ai-tool-actions">
+            <button type="button" className="btn primary" disabled={!configured || busy || !selected} aria-busy={busy} onClick={analyze}>
               <Ico name="spark" /> {busy ? 'Analyse…' : 'Analyser'}
             </button>
             {selected ? (
@@ -202,12 +205,12 @@ function DescriptionGenerator({ configured, properties }: { configured: boolean;
                 ))}
               </select>
             </div>
-            <button type="submit" className="btn primary" disabled={!configured || busy || !prop}>
+            <button type="submit" className="btn primary" disabled={!configured || busy || !prop} aria-busy={busy}>
               <Ico name="spark" /> {busy ? 'Génération…' : 'Générer la description'}
             </button>
           </form>
-          <div className="ai-output">{error ? error : output || 'La description apparaîtra ici.'}</div>
-          <div style={{ marginTop: 10 }}>
+          <div className={outputClass(error, output)} aria-live="polite" aria-busy={busy}>{error ? error : output || 'La description apparaîtra ici.'}</div>
+          <div className="ai-tool-actions">
             <CopyButton text={output} />
           </div>
         </>
@@ -235,7 +238,7 @@ function EmailGenerator({ configured, leads }: { configured: boolean; leads: Too
   };
 
   return (
-    <Card title="Générateur d’email">
+    <Card title="Générateur d’e-mail">
       {leads.length === 0 ? (
         <Empty>Ajoutez un prospect pour rédiger un e-mail.</Empty>
       ) : (
@@ -261,12 +264,12 @@ function EmailGenerator({ configured, leads }: { configured: boolean; leads: Too
                 ))}
               </select>
             </div>
-            <button type="submit" className="btn primary" disabled={!configured || busy || !lead}>
-              <Ico name="spark" /> {busy ? 'Génération…' : 'Générer l’email'}
+            <button type="submit" className="btn primary" disabled={!configured || busy || !lead} aria-busy={busy}>
+              <Ico name="spark" /> {busy ? 'Génération…' : 'Générer l’e-mail'}
             </button>
           </form>
-          <div className="ai-output">{error ? error : output || 'Votre brouillon apparaîtra ici.'}</div>
-          <div style={{ marginTop: 10 }}>
+          <div className={outputClass(error, output)} aria-live="polite" aria-busy={busy}>{error ? error : output || 'Votre brouillon apparaîtra ici.'}</div>
+          <div className="ai-tool-actions">
             <CopyButton text={output} />
           </div>
         </>

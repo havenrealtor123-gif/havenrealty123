@@ -1,21 +1,30 @@
 'use client';
 
+import { useOptimistic, useTransition } from 'react';
 import { setTaskDone } from './actions';
 
-/** Checkbox that toggles a task's done state via the server action on change,
- * matching the prototype's `.check` checkbox (no separate button needed). */
+/** Checkbox that saves a task's done state. Ticked at once; it goes back by
+ * itself when the server refuses the change. */
 export function TaskCheck({ id, done, label }: { id: string; done: boolean; label: string }) {
+  const [shown, setShown] = useOptimistic(done);
+  const [pending, start] = useTransition();
   return (
-    <form action={setTaskDone}>
-      <input type="hidden" name="id" value={id} />
-      <input type="hidden" name="done" value={String(!done)} />
-      <input
-        type="checkbox"
-        className="check"
-        defaultChecked={done}
-        aria-label={label}
-        onChange={(e) => e.currentTarget.form?.requestSubmit()}
-      />
-    </form>
+    <input
+      type="checkbox"
+      className="check"
+      checked={shown}
+      aria-label={label}
+      aria-busy={pending}
+      onChange={(e) => {
+        const next = e.target.checked;
+        const data = new FormData();
+        data.set('id', id);
+        data.set('done', String(next));
+        start(async () => {
+          setShown(next);
+          await setTaskDone(data);
+        });
+      }}
+    />
   );
 }

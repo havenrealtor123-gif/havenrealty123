@@ -79,7 +79,7 @@ export function LeadEditForm({ lead, assignees, currency }: { lead: LeadValues; 
         </div>
         <div className="form-field">
           <label htmlFor="le-budget">Budget ({currency}, 0 si inconnu)</label>
-          <input id="le-budget" name="budget" type="number" min={0} step={1000} defaultValue={lead.budget} />
+          <input id="le-budget" name="budget" type="number" min={0} step={1} defaultValue={lead.budget} />
         </div>
         <div className="form-field">
           <label htmlFor="le-score">Score IA (simulé)</label>
@@ -91,7 +91,7 @@ export function LeadEditForm({ lead, assignees, currency }: { lead: LeadValues; 
         </div>
       </div>
 
-      {state.error ? <p style={{ color: '#c0262d', margin: 0 }}>{state.error}</p> : null}
+      {state.error ? <p className="form-msg error" role="alert">{state.error}</p> : null}
 
       <div className="inline">
         <button type="submit" className="btn primary" disabled={pending}>

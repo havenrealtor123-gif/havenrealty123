@@ -18,7 +18,7 @@ export async function POST(request: Request) {
         ok: false,
         message:
           resolved.error === 'auth'
-            ? 'Session expirée. Reconnecte-toi.'
+            ? 'Session expirée. Reconnectez-vous.'
             : 'Aucun espace de travail associé à ce compte.',
       },
       { status: resolved.error === 'auth' ? 401 : 403 },

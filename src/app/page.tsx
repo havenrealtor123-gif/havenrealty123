@@ -1,6 +1,7 @@
+import { Suspense } from 'react';
 import { Surface } from '../components/surface';
 import { AppShell } from '../components/app-shell';
-import { Dashboard } from './dashboard';
+import { Dashboard, DashboardSkeleton } from './dashboard';
 import { getShellData } from '../lib/ui/shell-data';
 
 /**
@@ -17,7 +18,9 @@ export default async function Home() {
 
   return (
     <AppShell active="index" displayName={shell.displayName} company={shell.company} pendingTasks={shell.pendingTasks}>
-      <Dashboard displayName={shell.displayName} />
+      <Suspense fallback={<DashboardSkeleton displayName={shell.displayName} />}>
+        <Dashboard displayName={shell.displayName} />
+      </Suspense>
     </AppShell>
   );
 }

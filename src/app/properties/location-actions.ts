@@ -17,7 +17,7 @@ export async function findPlace(raw: string): Promise<Place> {
   if (query.length < 2) return { error: 'Indiquez d’abord la ville ou le quartier.' };
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { error: 'Session expirée, reconnecte-toi.' };
+  if (!user) return { error: 'Session expirée, reconnectez-vous.' };
 
   const key = query.toLowerCase();
   if (!known.has(key)) {

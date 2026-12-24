@@ -91,9 +91,9 @@ export function MicropageEditor({ tenant, canEdit, online, publishedAt, initial,
     <div className="mpe-media">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <span>{urls[path] || fallback ? <img src={urls[path] || fallback} alt="" /> : <Ico name="image" />}</span>
-      <label className="btn v2-small">{path ? 'Remplacer' : 'Choisir'}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" aria-label={label} disabled={!canEdit || busy}
+      <label className="btn small-btn">{path ? 'Remplacer' : 'Choisir'}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" aria-label={label} disabled={!canEdit || busy}
         onChange={(event) => { upload(event.target.files?.[0], apply); event.target.value = ''; }} /></label>
-      {path ? <button type="button" className="btn ghost v2-small" onClick={() => apply('')}>Retirer</button> : null}
+      {path ? <button type="button" className="btn small-btn" onClick={() => apply('')}>Retirer</button> : null}
     </div>
   );
 
@@ -133,13 +133,13 @@ export function MicropageEditor({ tenant, canEdit, online, publishedAt, initial,
     <div className="mpe">
       <div className="card pad mpe-bar">
         <div>
-          <div className="inline" style={{ flexWrap: 'wrap' }}>{online ? <Badge tone="green">En ligne</Badge> : <Badge>Hors ligne</Badge>}<span className="small muted">{state}</span></div>
-          {message ? <p className="small" role={message.ok ? 'status' : 'alert'} style={{ margin: '6px 0 0', color: message.ok ? undefined : '#c0262d' }}>{message.text}</p> : null}
+          <div className="inline">{online ? <Badge tone="green">En ligne</Badge> : <Badge>Hors ligne</Badge>}<span className="small muted">{state}</span></div>
+          {message ? <p className={`form-msg ${message.ok ? 'ok' : 'error'}`} role={message.ok ? 'status' : 'alert'}>{message.text}</p> : null}
         </div>
         {canEdit ? (
-          <div className="inline" style={{ flexWrap: 'wrap' }}>
+          <div className="inline">
             {!online && publishedAt ? <SwitchSite tenant={tenant} kind="micropage" label="Remettre en ligne" /> : null}
-            <button type="button" className="btn" disabled={busy} onClick={() => send(false)}>{busy ? 'Patientez…' : 'Enregistrer le brouillon'}</button>
+            <button type="button" className="btn" disabled={busy} aria-busy={busy} onClick={() => send(false)}>{busy ? 'Patientez…' : 'Enregistrer le brouillon'}</button>
             <button type="button" className="btn primary" disabled={busy || !model.available} onClick={() => (online ? send(true) : setConfirming(true))}>Publier la micropage</button>
           </div>
         ) : <span className="small muted">Lecture seule</span>}
@@ -207,8 +207,8 @@ export function MicropageEditor({ tenant, canEdit, online, publishedAt, initial,
                 {picker(`Image du secteur ${area.name}`, area.setting?.image ?? '', area.fallback, (image) => touchArea(area.key, { image }))}
                 <span className="grow"><strong>{area.name}</strong> <span className="tiny muted">{area.count} bien{area.count > 1 ? 's' : ''}</span></span>
                 <label className="inline small"><input type="checkbox" checked={!area.setting?.hidden} onChange={(e) => touchArea(area.key, { hidden: !e.target.checked })} /> Visible</label>
-                <button type="button" className="btn ghost v2-small" disabled={index === 0} onClick={() => move(index, -1)} aria-label={`Monter ${area.name}`}>↑</button>
-                <button type="button" className="btn ghost v2-small" disabled={index === order.length - 1} onClick={() => move(index, 1)} aria-label={`Descendre ${area.name}`}>↓</button>
+                <button type="button" className="icon-btn" disabled={index === 0} onClick={() => move(index, -1)} aria-label={`Monter ${area.name}`}><span className="flip"><Ico name="down" sm /></span></button>
+                <button type="button" className="icon-btn" disabled={index === order.length - 1} onClick={() => move(index, 1)} aria-label={`Descendre ${area.name}`}><Ico name="down" sm /></button>
               </div>
             )) : <p className="muted">Aucun secteur pour le moment. La section reste masquée sur votre page.</p>}
           </Card>
@@ -221,7 +221,7 @@ export function MicropageEditor({ tenant, canEdit, online, publishedAt, initial,
           </Card>
 
           <Card title="Témoignages" sub="Publiez uniquement de vrais avis, avec l’accord de vos clients."
-            action={content.testimonials.length < TESTIMONIALS_MAX ? <button type="button" className="btn v2-small" onClick={() => set({ testimonials: [...content.testimonials, { text: '', author: '', role: '', rating: 0 }] })}><Ico name="plus" sm /> Ajouter</button> : null}>
+            action={content.testimonials.length < TESTIMONIALS_MAX ? <button type="button" className="btn small-btn" onClick={() => set({ testimonials: [...content.testimonials, { text: '', author: '', role: '', rating: 0 }] })}><Ico name="plus" sm /> Ajouter</button> : null}>
             {content.testimonials.length ? content.testimonials.map((item, index) => (
               <div className="mpe-quote" key={index}>
                 <Field id={`mpe-q${index}`} label={`Avis ${index + 1}`}><textarea id={`mpe-q${index}`} rows={3} maxLength={500} value={item.text} onChange={(e) => quote(index, { text: e.target.value })} /></Field>
@@ -230,7 +230,7 @@ export function MicropageEditor({ tenant, canEdit, online, publishedAt, initial,
                   <Field id={`mpe-r${index}`} label="Précision (facultatif)"><input id={`mpe-r${index}`} maxLength={80} placeholder="Acheteuse à Kipé" value={item.role} onChange={(e) => quote(index, { role: e.target.value })} /></Field>
                   <Field id={`mpe-n${index}`} label="Note"><select id={`mpe-n${index}`} value={item.rating} onChange={(e) => quote(index, { rating: Number(e.target.value) })}><option value={0}>Sans note</option>{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} / 5</option>)}</select></Field>
                 </div>
-                <button type="button" className="btn ghost v2-small" onClick={() => set({ testimonials: content.testimonials.filter((_, i) => i !== index) })}><Ico name="trash" sm /> Supprimer</button>
+                <button type="button" className="btn small-btn" onClick={() => set({ testimonials: content.testimonials.filter((_, i) => i !== index) })}><Ico name="trash" sm /> Supprimer</button>
               </div>
             )) : <p className="muted">Aucun témoignage. La section reste masquée sur votre page.</p>}
           </Card>
@@ -241,7 +241,7 @@ export function MicropageEditor({ tenant, canEdit, online, publishedAt, initial,
         <aside className="card pad mpe-preview" id="mpe-preview">
           <div className="card-head">
             <div><h2>Aperçu</h2><p className="tiny muted">{dirty ? 'Enregistrez le brouillon pour actualiser l’aperçu.' : themeChanged ? 'Couleurs et police en cours d’essai, pas encore enregistrées.' : 'Dernier brouillon enregistré.'}</p></div>
-            <a className="btn v2-small" href={preview} target="_blank" rel="noreferrer"><Ico name="external" sm /> Ouvrir</a>
+            <a className="btn small-btn" href={preview} target="_blank" rel="noreferrer"><Ico name="external" sm /> Ouvrir</a>
           </div>
           <div className="mpe-types" role="group" aria-label="Taille de l’aperçu">
             <button type="button" aria-pressed={device === 'mobile'} onClick={() => setDevice('mobile')}>Mobile</button>

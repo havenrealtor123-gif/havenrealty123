@@ -5,7 +5,8 @@ import { createClient } from '../../../lib/supabase/server';
 import { createAdminClient } from '../../../lib/supabase/admin';
 import { AppShell } from '../../../components/app-shell';
 import { getShellData } from '../../../lib/ui/shell-data';
-import { PageHead, Card, StatusBadge, Empty, Chart } from '../../../lib/ui/primitives';
+import { ConfirmForm, SubmitButton } from '../../../components/form-controls';
+import { PageHead, Card, StatusBadge, Empty, Bars } from '../../../lib/ui/primitives';
 import { Ico } from '../../../lib/ui/icons';
 import { money, dateFmt, surface, todayKey } from '../../../lib/ui/format';
 import { getAgentLocale } from '../../../lib/ui/locale';
@@ -92,15 +93,19 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
     ['Référence', p.id.slice(0, 8).toUpperCase()],
   ];
 
-  // "Performance de l'annonce": real engagement counters + an indicative 6-period
-  // trend derived from views (demo, like the prototype, until view tracking lands).
+  // "Performance de l'annonce": engagement counters, and the inquiries really
+  // received in each of the last six months.
   const perfStats: [string, number][] = [
     ['Vues', p.views],
     ['Favoris', p.favorites],
     ['Demandes', inquiries.length],
   ];
-  const perfChart = [0.08, 0.12, 0.17, 0.15, 0.21, 0.27].map((f) => Math.round(p.views * f));
-  const perfLabels = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'];
+  const today = new Date();
+  const months = Array.from({ length: 6 }, (_, i) => new Date(today.getFullYear(), today.getMonth() - 5 + i, 1));
+  const perfLabels = months.map((m) => m.toLocaleDateString('fr-FR', { month: 'short' }));
+  const perfChart = months.map(
+    (m) => inquiries.filter((i) => i.created_at.slice(0, 7) === `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}`).length,
+  );
 
   // Activity journal (most recent first), appended by the server actions.
   const history = (Array.isArray(p.history) ? p.history : []).slice().reverse();
@@ -130,16 +135,23 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
         <div className="stack">
           <section className="card pad">
             <PropertyGallery id={p.id} address={p.address} photos={photos} />
-            <div className="inline" style={{ justifyContent: 'space-between', margin: '15px 0 4px' }}>
-              <h1>{priceLabel}</h1>
+            <div className="price-line">
+              <div className="figure">{priceLabel}</div>
               <StatusBadge value={p.status} />
             </div>
-            <div className="inline muted small">
-              <Ico name="bed" sm /> {p.bedrooms ?? '—'} chambres <Ico name="bath" sm /> {p.baths ?? '—'} bains{' '}
-              <Ico name="size" sm /> {surface(p.surface, unit)}
-            </div>
+            <ul className="spec-chips">
+              <li>
+                <Ico name="bed" sm /> {p.bedrooms ?? '—'} chambres
+              </li>
+              <li>
+                <Ico name="bath" sm /> {p.baths ?? '—'} bains
+              </li>
+              <li>
+                <Ico name="size" sm /> {surface(p.surface, unit)}
+              </li>
+            </ul>
             <hr className="divider" />
-            <h2 style={{ fontSize: 18 }}>Description</h2>
+            <h2>Description</h2>
             <p className="muted" style={{ marginTop: 9, whiteSpace: 'pre-wrap' }}>
               {p.description || 'Aucune description pour l’instant.'}
             </p>
@@ -174,7 +186,7 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
               <Empty>Aucune demande liée à ce bien.</Empty>
             ) : (
               inquiries.map((i) => (
-                <Link className="list-row" href={`/inquiries/${i.id}/edit`} key={i.id}>
+                <Link className="list-row link-row" href={`/inquiries/${i.id}/edit`} key={i.id}>
                   <span className="kpi-icon">
                     <Ico name="mail" sm />
                   </span>
@@ -200,10 +212,18 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
                 </div>
               ))}
             </div>
-            <p className="small muted" style={{ margin: '14px 0 2px' }}>
-              Historique indicatif sur 6 périodes
-            </p>
-            <Chart values={perfChart} labels={perfLabels} kind="bar" />
+            {perfChart.some(Boolean) ? (
+              <>
+                <p className="small muted" style={{ margin: '18px 0 6px' }}>
+                  Demandes reçues par mois
+                </p>
+                <Bars values={perfChart} labels={perfLabels} unit="demande(s)" />
+              </>
+            ) : (
+              <p className="small muted" style={{ marginTop: 14 }}>
+                Aucune demande reçue sur les six derniers mois.
+              </p>
+            )}
           </Card>
 
           <Card title="Caractéristiques">
@@ -230,10 +250,9 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
             <form action={togglePublish}>
               <input type="hidden" name="id" value={p.id} />
               <input type="hidden" name="publish" value={String(!p.published)} />
-              <button type="submit" className={`btn block ${p.published ? '' : 'primary'}`}>
-                <Ico name={p.published ? 'eye' : 'globe'} />
+              <SubmitButton icon={p.published ? 'eye' : 'globe'} className={`btn block ${p.published ? '' : 'primary'}`}>
                 {p.published ? 'Dépublier' : 'Publier'}
-              </button>
+              </SubmitButton>
             </form>
             {p.published ? (
               <div style={{ marginTop: 8 }}>
@@ -254,13 +273,16 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
               <PropertyStatusSelect id={p.id} status={p.status} />
             </div>
             <hr className="divider" />
-            <form action={deleteProperty}>
-              <input type="hidden" name="id" value={p.id} />
-              <button type="submit" className="btn danger block">
-                <Ico name="trash" />
-                Supprimer la propriété
-              </button>
-            </form>
+            <ConfirmForm
+              action={deleteProperty}
+              fields={{ id: p.id }}
+              title="Supprimer ce bien ?"
+              text={`« ${p.address} » sera retiré du CRM et de votre site public. Cette action est définitive.`}
+              confirmLabel="Supprimer le bien"
+              className="btn danger block"
+            >
+              Supprimer la propriété
+            </ConfirmForm>
           </Card>
         </div>
       </div>

@@ -17,6 +17,7 @@ export type TaskValues = {
   priority: string;
   lead_id: string | null;
   assigned_to: string | null;
+  done: boolean;
 };
 
 export function TaskEditForm({
@@ -33,6 +34,8 @@ export function TaskEditForm({
   return (
     <form action={action} className="stack">
       <input type="hidden" name="id" value={task.id} />
+      {/* Without it, saving a finished task would reopen it. */}
+      <input type="hidden" name="status" value={task.done ? 'Terminé' : 'À faire'} />
       <div className="form-grid">
         <div className="form-field full">
           <label htmlFor="te-title">Titre *</label>
@@ -76,7 +79,7 @@ export function TaskEditForm({
         </div>
       </div>
 
-      {state.error ? <p style={{ color: '#c0262d', margin: 0 }}>{state.error}</p> : null}
+      {state.error ? <p className="form-msg error" role="alert">{state.error}</p> : null}
 
       <div className="inline">
         <button type="submit" className="btn primary" disabled={pending}>

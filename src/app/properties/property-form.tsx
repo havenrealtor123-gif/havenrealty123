@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useActionState } from 'react';
 import { Ico } from '../../lib/ui/icons';
+import { SubmitButton } from '../../components/form-controls';
 import { Card } from '../../lib/ui/primitives';
 import { addProperty, type PropertyState } from './actions';
 import { STATUSES, TYPES } from './constants';
@@ -22,7 +23,7 @@ const initial: PropertyState = {};
  * the Photos card here is informational — the real uploader lives on the edit page.
  */
 export function PropertyForm({ currency, unit }: { currency: string; unit: string }) {
-  const [state, action, pending] = useActionState(addProperty, initial);
+  const [state, action] = useActionState(addProperty, initial);
 
   return (
     <form action={action} className="grid two">
@@ -62,7 +63,7 @@ export function PropertyForm({ currency, unit }: { currency: string; unit: strin
             </div>
             <div className="form-field">
               <label htmlFor="pf-price">Prix ({currency}) * — par mois si location</label>
-              <input id="pf-price" name="price" type="number" min={0} step="1000" required />
+              <input id="pf-price" name="price" type="number" min={0} step="1" required />
             </div>
             <div className="form-field">
               <label htmlFor="pf-type">Type de propriété</label>
@@ -113,15 +114,10 @@ export function PropertyForm({ currency, unit }: { currency: string; unit: strin
 
       <div className="stack" style={{ alignContent: 'start' }}>
         <Card title="Photos de la propriété">
-          <div className="upload">
-            <Ico name="image" />
-            <p className="small muted" style={{ margin: '8px 0' }}>
-              Importez jusqu’à 5 images locales (JPEG, PNG ou WebP, max. 2 Mo chacune).
-            </p>
+          <div className="notice">
+            <Ico name="image" sm />
+            <span>Les photos s’ajoutent après la création du bien, depuis « Modifier ». Sans photo, une illustration intégrée sera utilisée.</span>
           </div>
-          <p className="small muted" style={{ marginTop: 10 }}>
-            Sans photo, une illustration intégrée sera utilisée. Les photos s’ajoutent après la création du bien.
-          </p>
         </Card>
 
         <Card title="Publication">
@@ -139,13 +135,12 @@ export function PropertyForm({ currency, unit }: { currency: string; unit: strin
             Seuls les biens actifs ou sous contrat peuvent être publiés.
           </p>
 
-          {state.error ? <p style={{ color: '#c0262d', margin: '0 0 10px' }}>{state.error}</p> : null}
-          {state.message ? <p style={{ color: '#1a7f37', margin: '0 0 10px' }}>{state.message}</p> : null}
+          {state.error ? <p className="form-msg error" role="alert">{state.error}</p> : null}
+          {state.message ? <p className="form-msg ok" role="status">{state.message}</p> : null}
 
-          <button type="submit" className="btn primary block" disabled={pending}>
-            <Ico name="check" />
-            {pending ? 'Création…' : 'Créer la propriété'}
-          </button>
+          <SubmitButton icon="check" className="btn primary block" pendingLabel="Création…">
+            Créer la propriété
+          </SubmitButton>
           <div style={{ marginTop: 8 }}>
             <Link className="btn block" href="/properties">
               Annuler

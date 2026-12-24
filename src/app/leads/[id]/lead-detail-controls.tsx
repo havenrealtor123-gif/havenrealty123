@@ -3,46 +3,12 @@
 import { useActionState, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Ico } from '../../../lib/ui/icons';
+import { AutoSelect } from '../../../components/form-controls';
+import { Modal } from '../../../components/modal';
 import { setLeadStageDetail, setLeadTemp, type LeadState } from '../actions';
 import { STAGES, TEMPERATURES } from '../constants';
 
 const initial: LeadState = {};
-
-/** Modal shell reproducing the prototype's `modal()` markup (overlay, dialog,
- * header with a close button), with Escape-to-close and body scroll lock. */
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [onClose]);
-
-  return (
-    <div
-      className="modal-back"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <section className="modal" role="dialog" aria-modal="true" aria-label={title}>
-        <div className="modal-head">
-          <h2>{title}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Fermer">
-            <Ico name="x" />
-          </button>
-        </div>
-        {children}
-      </section>
-    </div>
-  );
-}
 
 /**
  * Generic "button → popup form" used for every action on the lead detail page
@@ -103,7 +69,7 @@ export function ActionPopup({
           <form action={formAction}>
             <input type="hidden" name="id" value={leadId} />
             {children}
-            {state.error ? <p style={{ color: '#c0262d', margin: '10px 0 0' }}>{state.error}</p> : null}
+            {state.error ? <p className="form-msg error" role="alert">{state.error}</p> : null}
             <div className="modal-actions">
               <button type="button" className="btn" onClick={() => setOpen(false)}>
                 Annuler
@@ -119,45 +85,12 @@ export function ActionPopup({
   );
 }
 
-/** "Étape" selector in "Suivi commercial": submits on change, same STAGES as the
- * edit popup, so both stay in sync. */
+/** "Étape" of "Suivi commercial", saved on selection. */
 export function StageSelect({ id, stage, name }: { id: string; stage: string; name: string }) {
-  return (
-    <form action={setLeadStageDetail}>
-      <input type="hidden" name="id" value={id} />
-      <select
-        name="stage"
-        defaultValue={stage}
-        aria-label={`Étape de ${name}`}
-        onChange={(e) => e.currentTarget.form?.requestSubmit()}
-      >
-        {STAGES.map((s) => (
-          <option key={s} value={s}>
-            {s}
-          </option>
-        ))}
-      </select>
-    </form>
-  );
+  return <AutoSelect action={setLeadStageDetail} fields={{ id }} name="stage" value={stage} options={STAGES} label={`Étape de ${name}`} />;
 }
 
-/** "Température" selector in "Suivi commercial": submits on change. */
+/** "Température" of "Suivi commercial", saved on selection. */
 export function TempSelect({ id, temperature, name }: { id: string; temperature: string; name: string }) {
-  return (
-    <form action={setLeadTemp}>
-      <input type="hidden" name="id" value={id} />
-      <select
-        name="temperature"
-        defaultValue={temperature}
-        aria-label={`Température de ${name}`}
-        onChange={(e) => e.currentTarget.form?.requestSubmit()}
-      >
-        {TEMPERATURES.map((t) => (
-          <option key={t} value={t}>
-            {t}
-          </option>
-        ))}
-      </select>
-    </form>
-  );
+  return <AutoSelect action={setLeadTemp} fields={{ id }} name="temperature" value={temperature} options={TEMPERATURES} label={`Température de ${name}`} />;
 }

@@ -11,7 +11,6 @@ export type NotifValues = {
   notif_tasks: boolean;
   notif_digest: boolean;
   accent: string;
-  theme: string;
 };
 
 const LABELS: Record<string, string> = {
@@ -22,25 +21,27 @@ const LABELS: Record<string, string> = {
 };
 
 export function NotificationsForm({ values }: { values: NotifValues }) {
-  const [state, action] = useActionState(savePreferences, initial);
+  const [state, action, pending] = useActionState(savePreferences, initial);
 
   return (
     <form action={action}>
       <input type="hidden" name="preferencesKind" value="notifications" />
       {Object.entries(LABELS).map(([key, label]) => (
-        <div className="list-row" key={key}>
+        <label className="list-row" key={key}>
           <span className="grow">{label}</span>
           <input
             type="checkbox"
             className="switch"
             name={key}
             defaultChecked={values[key as keyof NotifValues] as boolean}
-            aria-label={label}
             onChange={(e) => e.currentTarget.form?.requestSubmit()}
           />
-        </div>
+        </label>
       ))}
-      {state.error && <p className="small" style={{ color: '#c0262d', margin: '8px 0 0' }}>{state.error}</p>}
+      {state.error ? <p className="form-msg error" role="alert">{state.error}</p> : null}
+      <p className={`auto-note ${pending ? 'on' : state.message ? 'on saved' : ''}`} role="status">
+        {pending ? 'Enregistrement…' : state.message ? 'Enregistré' : ''}
+      </p>
     </form>
   );
 }

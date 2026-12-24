@@ -3,8 +3,10 @@
 // same CSS (public/assets/css/style.css) and look identical.
 
 import type { ReactNode } from 'react';
+import Link from 'next/link';
 import { Ico } from './icons';
 import { initials } from './format';
+import { Roofline } from './roofline';
 
 /** Page header: title + description on the left, action buttons on the right. */
 export function PageHead({ title, desc, actions }: { title: ReactNode; desc?: ReactNode; actions?: ReactNode }) {
@@ -21,18 +23,20 @@ export function PageHead({ title, desc, actions }: { title: ReactNode; desc?: Re
 
 /** Padded card with a header (title + optional sub) and an optional action slot. */
 export function Card({
+  id,
   title,
   sub,
   action,
   children,
 }: {
+  id?: string;
   title: ReactNode;
   sub?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <section className="card pad">
+    <section className="card pad" id={id}>
       <div className="card-head">
         <div>
           <h2>{title}</h2>
@@ -58,7 +62,7 @@ const TONES: Record<string, string> = {
   Brouillon: 'gray',
   Chaud: 'red',
   Tiède: 'amber',
-  Froid: 'gray',
+  Froid: 'cold',
   Terminé: 'green',
   Terminée: 'green',
   'En cours': 'purple',
@@ -94,99 +98,134 @@ export function Avatar({ name, photo = '', big = false }: { name: string; photo?
   );
 }
 
-export function Empty({ children }: { children: ReactNode }) {
+export function Empty({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="empty">
-      <Ico name="search" />
+      <Roofline />
       <p>{children}</p>
+      {action}
     </div>
   );
 }
 
-/**
- * SVG chart, reproducing the prototype's `chart()` helper exactly (same viewBox,
- * gridlines, area/line/points for line mode, bars for bar mode, and an optional
- * dashed secondary series).
- */
-export function Chart({
-  values,
-  labels,
-  kind = 'line',
-  secondary = [],
-}: {
-  values: number[];
-  labels: string[];
-  kind?: 'line' | 'bar';
-  secondary?: number[];
+/** A figure with its icon. With `href` it is also a filter; `current` marks the one in use. */
+export function StatCard({ icon, tone = '', value, label, sub, href, current = false }: {
+  icon: string; tone?: string; value: ReactNode; label: ReactNode; sub?: ReactNode; href?: string; current?: boolean;
 }) {
-  const W = 650,
-    H = 230,
-    L = 38,
-    R = 15,
-    T = 12,
-    B = 32;
-  const max = Math.max(1, ...values, ...secondary);
-  const ceil = Math.ceil(max / 10) * 10 || 10;
-  const step = (W - L - R) / Math.max(1, values.length - 1);
-  const x = (i: number) => L + i * step;
-  const y = (v: number) => T + (H - T - B) * (1 - v / ceil);
-  const pts = values.map((v, i) => `${x(i)},${y(v)}`).join(' ');
-  const grid = [0, 0.25, 0.5, 0.75, 1];
+  const body = (
+    <>
+      <span className={`kpi-icon ${tone}`}>
+        <Ico name={icon} />
+      </span>
+      <span className="grow">
+        <span className="value">{value}</span>
+        <span className="kpi-label">{label}</span>
+        {sub ? <span className="tiny muted">{sub}</span> : null}
+      </span>
+      {href ? <Ico name="chevron" sm /> : null}
+    </>
+  );
+  return href ? (
+    <Link className={`card stat-card ${current ? 'current' : ''}`} href={href} scroll={false} aria-current={current ? 'true' : undefined}>
+      {body}
+    </Link>
+  ) : (
+    <div className="card stat-card">{body}</div>
+  );
+}
 
+/** AI score out of 100, as a ring. */
+export function ScoreRing({ score }: { score: number }) {
+  const value = Math.max(0, Math.min(100, score));
   return (
-    <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Graphique">
-      {grid.map((f, gi) => (
-        <g key={`g${gi}`}>
-          <line className="gridline" x1={L} x2={W - R} y1={y(ceil * f)} y2={y(ceil * f)} />
-          <text x={L - 8} y={y(ceil * f) + 4} textAnchor="end">
-            {Math.round(ceil * f)}
-          </text>
-        </g>
+    <div className="score-ring" role="img" aria-label={`Score IA : ${score} sur 100`}>
+      <svg viewBox="0 0 72 72" aria-hidden="true">
+        <circle cx="36" cy="36" r="31" />
+        <circle className="score-ring-value" cx="36" cy="36" r="31" pathLength={100} strokeDasharray={`${value} 100`} />
+      </svg>
+      <span aria-hidden="true">
+        <strong>{score}</strong>
+        <small>Score IA</small>
+      </span>
+    </div>
+  );
+}
+
+/** Page numbers of a list; nothing when everything fits on one page. */
+export function Pager({ page, totalPages, href }: { page: number; totalPages: number; href: (page: number) => string }) {
+  if (totalPages <= 1) return null;
+  const shown = [...new Set([1, page - 1, page, page + 1, totalPages])].filter((n) => n >= 1 && n <= totalPages).sort((a, b) => a - b);
+  return (
+    <nav className="pager" aria-label="Pages">
+      {page > 1 ? (
+        <Link className="btn" href={href(page - 1)} aria-label="Page précédente">
+          <Ico name="left" sm />
+        </Link>
+      ) : null}
+      {shown.map((n, i) => (
+        <span key={n}>
+          {i > 0 && n - shown[i - 1] > 1 ? <i>…</i> : null}
+          <Link className={`btn ${n === page ? 'primary' : ''}`} href={href(n)} aria-label={`Page ${n}`} aria-current={n === page ? 'page' : undefined}>
+            {n}
+          </Link>
+        </span>
       ))}
-      {kind === 'line' ? (
-        <>
-          <polygon points={`${L},${H - B} ${pts} ${x(values.length - 1)},${H - B}`} fill="#3568e8" opacity={0.09} />
-          {secondary.length ? (
-            <polyline
-              points={secondary.map((v, i) => `${x(i)},${y(v)}`).join(' ')}
-              fill="none"
-              stroke="#9caec9"
-              strokeWidth={2}
-              strokeDasharray="5 5"
-            />
-          ) : null}
-          <polyline points={pts} fill="none" stroke="#3568e8" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
-          {values.map((v, i) => (
-            <circle key={`c${i}`} cx={x(i)} cy={y(v)} r={3.5} fill="#3568e8">
-              <title>{`${labels[i]}: ${v}`}</title>
-            </circle>
-          ))}
-        </>
-      ) : (
-        values.map((v, i) => (
-          <rect
-            key={`b${i}`}
-            x={L + (i * (W - L - R)) / values.length + 10}
-            y={y(v)}
-            width={(W - L - R) / values.length - 20}
-            height={H - B - y(v)}
-            rx={5}
-            fill="#5880eb"
-          >
-            <title>{`${labels[i]}: ${v}`}</title>
-          </rect>
-        ))
-      )}
-      {labels.map((v, i) => (
-        <text
-          key={`l${i}`}
-          x={kind === 'line' ? x(i) : L + ((i + 0.5) * (W - L - R)) / values.length}
-          y={H - 10}
-          textAnchor={kind === 'line' ? (i === 0 ? 'start' : i === labels.length - 1 ? 'end' : 'middle') : 'middle'}
-        >
-          {v}
-        </text>
+      {page < totalPages ? (
+        <Link className="btn" href={href(page + 1)} aria-label="Page suivante">
+          <Ico name="chevron" sm />
+        </Link>
+      ) : null}
+    </nav>
+  );
+}
+
+/** Shown when data could not be read: never pass a failure off as "nothing here". */
+export function ErrorState({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="card empty error-state" role="alert">
+      <Roofline />
+      <p>{children}</p>
+      {action}
+    </div>
+  );
+}
+
+/** Bars over time, each with its figure; the tallest one sets the scale. */
+export function Bars({ values, labels, unit }: { values: number[]; labels: string[]; unit: string }) {
+  const max = Math.max(1, ...values);
+  return (
+    <ul className="bars">
+      {values.map((v, i) => (
+        <li key={labels[i]} title={`${labels[i]} : ${v} ${unit}`}>
+          <strong>{v}</strong>
+          <span className="bar-track" aria-hidden="true">
+            <i style={{ height: `${(v / max) * 100}%` }} />
+          </span>
+          <span className="small muted">{labels[i]}</span>
+        </li>
       ))}
-    </svg>
+    </ul>
+  );
+}
+
+/** Named quantities as horizontal bars, share of `total` included. */
+export function RankBars({ rows, total }: { rows: { label: string; value: number; tone?: string }[]; total: number }) {
+  return (
+    <ul className="rank-bars">
+      {rows.map((r) => {
+        const share = total ? Math.round((r.value / total) * 100) : 0;
+        return (
+          <li key={r.label} className={r.tone}>
+            <span>{r.label}</span>
+            <span className="rank-value">
+              <strong>{r.value}</strong> <span className="small muted">{share} %</span>
+            </span>
+            <span className="progress" aria-hidden="true">
+              <i style={{ width: `${share}%` }} />
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

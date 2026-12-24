@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState } from 'react';
+import { SubmitButton } from '../../components/form-controls';
 import { saveJurisdiction, type JurisdictionState } from './jurisdiction-actions';
 
 const initial: JurisdictionState = {};
@@ -18,22 +19,19 @@ export type JurisdictionValues = {
   licenses: string;
 };
 
-const field: React.CSSProperties = { display: 'grid', gap: 4 };
-const input: React.CSSProperties = { padding: 8 };
-
 export function JurisdictionForm({ values }: { values: JurisdictionValues }) {
-  const [state, action, pending] = useActionState(saveJurisdiction, initial);
+  const [state, action] = useActionState(saveJurisdiction, initial);
 
   const text = (name: keyof JurisdictionValues, label: string, placeholder = '') => (
-    <label style={field}>
-      <span style={{ fontSize: 13, color: '#555' }}>{label}</span>
-      <input name={name} defaultValue={values[name]} placeholder={placeholder} style={input} />
-    </label>
+    <div className="form-field">
+      <label htmlFor={`loc-${name}`}>{label}</label>
+      <input id={`loc-${name}`} name={name} defaultValue={values[name]} placeholder={placeholder} />
+    </div>
   );
 
   return (
-    <form action={action} style={{ display: 'grid', gap: 12 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+    <form action={action}>
+      <div className="form-grid">
         {text('country', 'Pays', 'France')}
         {text('region', 'État / région / province', 'Île-de-France')}
         {text('city', 'Ville', 'Paris')}
@@ -42,25 +40,23 @@ export function JurisdictionForm({ values }: { values: JurisdictionValues }) {
         {text('currency', 'Devise', 'EUR')}
         {text('language', 'Langue', 'fr')}
         {text('tax_system', 'Système fiscal applicable')}
+        <div className="form-field full">
+          <label htmlFor="loc-local_rules">Règles immobilières locales (notes)</label>
+          <textarea id="loc-local_rules" name="local_rules" defaultValue={values.local_rules} rows={2} />
+        </div>
+        <div className="form-field full">
+          <label htmlFor="loc-licenses">Licences et obligations professionnelles</label>
+          <textarea id="loc-licenses" name="licenses" defaultValue={values.licenses} rows={2} />
+        </div>
       </div>
-      <label style={field}>
-        <span style={{ fontSize: 13, color: '#555' }}>Règles immobilières locales (notes)</span>
-        <textarea name="local_rules" defaultValue={values.local_rules} rows={2} style={input} />
-      </label>
-      <label style={field}>
-        <span style={{ fontSize: 13, color: '#555' }}>Licences et obligations professionnelles</span>
-        <textarea name="licenses" defaultValue={values.licenses} rows={2} style={input} />
-      </label>
 
-      {state.error ? <p style={{ color: '#c0262d', margin: 0 }}>{state.error}</p> : null}
-      {state.message ? <p style={{ color: '#1a7f37', margin: 0 }}>{state.message}</p> : null}
+      {state.error ? <p className="form-msg error" role="alert">{state.error}</p> : null}
+      {state.message ? <p className="form-msg ok" role="status">{state.message}</p> : null}
 
-      <div>
-        <button type="submit" disabled={pending} style={{ padding: 10, cursor: 'pointer' }}>
-          {pending ? 'Enregistrement…' : 'Enregistrer la localisation'}
-        </button>
+      <div className="modal-actions">
+        <SubmitButton icon="check" pendingLabel="Enregistrement…">Enregistrer la localisation</SubmitButton>
       </div>
-      <p style={{ fontSize: 12, color: '#888', margin: 0 }}>
+      <p className="small muted form-note">
         L’assistant IA utilise cette localisation pour adapter ses réponses juridiques, fiscales et de marché à votre
         juridiction. Il ne garantit jamais une information légale ou fiscale sans vérification auprès d’un professionnel
         local.

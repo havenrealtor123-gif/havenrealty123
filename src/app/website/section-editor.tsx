@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { SubmitButton } from '../../components/form-controls';
 import { Ico } from '../../lib/ui/icons';
 import { saveSections } from './actions';
 
@@ -35,32 +36,30 @@ export function SectionEditor({ all, current, canEdit }: { all: Item[]; current:
   return (
     <form action={saveSections}>
       <input type="hidden" name="sections" value={JSON.stringify(enabledKeys)} />
-      <div className="stack">
+      <div className="section-rows">
         {rows.map((r, i) => (
           <div className="list-row" key={r.key}>
-            <label className="grow" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <label className="grow inline">
               <input type="checkbox" className="switch" checked={r.enabled} onChange={() => toggle(i)} disabled={!canEdit} />
               <span className={r.enabled ? undefined : 'muted'}>{labelOf(r.key)}</span>
             </label>
-            <button type="button" className="btn ghost v2-small" onClick={() => move(i, -1)} disabled={!canEdit || i === 0} aria-label="Monter">
-              ↑
+            <button type="button" className="icon-btn" onClick={() => move(i, -1)} disabled={!canEdit || i === 0} aria-label={`Monter ${labelOf(r.key)}`}>
+              <span className="flip"><Ico name="down" sm /></span>
             </button>
             <button
               type="button"
-              className="btn ghost v2-small"
+              className="icon-btn"
               onClick={() => move(i, 1)}
               disabled={!canEdit || i === rows.length - 1}
-              aria-label="Descendre"
+              aria-label={`Descendre ${labelOf(r.key)}`}
             >
-              ↓
+              <Ico name="down" sm />
             </button>
           </div>
         ))}
       </div>
       <div className="modal-actions">
-        <button className="btn primary" type="submit" disabled={!canEdit}>
-          <Ico name="check" /> Enregistrer les sections
-        </button>
+        <SubmitButton icon="check" pendingLabel="Enregistrement…" disabled={!canEdit}>Enregistrer les sections</SubmitButton>
       </div>
     </form>
   );

@@ -4,7 +4,8 @@ import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
 import { AppShell } from '../../components/app-shell';
 import { getShellData } from '../../lib/ui/shell-data';
-import { PageHead, StatusBadge, Avatar, Empty } from '../../lib/ui/primitives';
+import { PageHead, StatusBadge, Avatar, Empty, ErrorState, Pager, StatCard } from '../../lib/ui/primitives';
+import { RefreshButton } from '../../components/refresh-button';
 import { Ico } from '../../lib/ui/icons';
 import { money } from '../../lib/ui/format';
 import { getAgentLocale } from '../../lib/ui/locale';
@@ -32,7 +33,8 @@ const PAGE_SIZE = 20;
 
 // Three quick-filter cards at the top, matching the prototype: one per lead
 // temperature (Chaud / Tiède / Froid), linking to that temperature's filter.
-const BUCKETS = TEMPERATURES.map((t) => ({ temp: t, sub: `Prospects ${t.toLowerCase()}s` }));
+const LOOK: Record<string, [icon: string, tone: string]> = { Chaud: ['flame', 'red'], Tiède: ['sun', 'gold'], Froid: ['snow', 'cold'] };
+const BUCKETS = TEMPERATURES.map((t) => ({ temp: t, sub: `Prospects ${t.toLowerCase()}s`, icon: LOOK[t][0], tone: LOOK[t][1] }));
 
 export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
   const sp = await searchParams;
@@ -70,7 +72,7 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
   if (assignee === 'me') query = query.eq('assigned_to', user.id);
   else if (assignee === 'none') query = query.is('assigned_to', null);
   else if (assigneeIds.has(assignee)) query = query.eq('assigned_to', assignee);
-  const { data, count } = await query.range(from, from + PAGE_SIZE - 1);
+  const { data, count, error: failure } = await query.range(from, from + PAGE_SIZE - 1);
   const leads = (data ?? []) as Row[];
 
   // Latest website request of each lead shown: its type and the listing concerned.
@@ -121,16 +123,17 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
         }
       />
 
-      <div className="grid three" style={{ marginBottom: 18 }}>
+      <div className="grid stat-cards">
         {BUCKETS.map((b) => (
-          <Link className="card pad" href={`/leads?temp=${encodeURIComponent(b.temp)}`} key={b.temp} style={{ color: 'var(--text)' }}>
-            <div className="inline" style={{ justifyContent: 'space-between' }}>
-              <StatusBadge value={b.temp} />
-              <Ico name="arrow" sm />
-            </div>
-            <div style={{ fontSize: 25, fontWeight: 720, marginTop: 9 }}>{tally(b.temp)}</div>
-            <div className="small muted">{b.sub}</div>
-          </Link>
+          <StatCard
+            key={b.temp}
+            icon={b.icon}
+            tone={b.tone}
+            value={tally(b.temp)}
+            label={b.sub}
+            href={`/leads?temp=${encodeURIComponent(b.temp)}`}
+            current={temp === b.temp}
+          />
         ))}
       </div>
 
@@ -144,14 +147,26 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
           currentUserId={user.id}
         />
 
-        {leads.length === 0 ? (
-          <Empty>{filtered ? 'Aucun prospect trouvé.' : 'Aucun lead pour l’instant. Ajoutez le premier.'}</Empty>
+        {failure ? (
+          <ErrorState action={<RefreshButton />}>Vos leads n’ont pas pu être chargés. Réessayez.</ErrorState>
+        ) : leads.length === 0 ? (
+          <Empty
+            action={
+              filtered ? (
+                <Link className="btn" href="/leads">
+                  Effacer les filtres
+                </Link>
+              ) : null
+            }
+          >
+            {filtered ? 'Aucun prospect trouvé.' : 'Aucun lead pour l’instant. Ajoutez le premier.'}
+          </Empty>
         ) : (
           <div className="table-wrap">
-            <table>
+            <table className="rows">
               <thead>
                 <tr>
-                  {['Nom', 'Téléphone', 'Email', 'Budget', 'Source', 'Score IA', 'Température', 'Statut', ''].map((h) => (
+                  {['Nom', 'Contact', 'Budget', 'Source', 'Score IA', 'Température', 'Statut', ''].map((h) => (
                     <th key={h}>{h}</th>
                   ))}
                 </tr>
@@ -159,20 +174,22 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
               <tbody>
                 {leads.map((l) => (
                   <tr key={l.id}>
-                    <td>
-                      <Link className="inline" href={`/leads/${l.id}`}>
+                    <td className="cell-main">
+                      <Link className="inline row-link" href={`/leads/${l.id}`}>
                         <Avatar name={l.name} />
                         <span className="strong">{l.name}</span>
                       </Link>
                     </td>
-                    <td>{l.phone || '—'}</td>
-                    <td>{l.email}</td>
-                    <td className="strong">{money(l.budget, currency)}</td>
-                    <td>
+                    <td data-label="Contact" className="cell-contact">
+                      <a href={`mailto:${l.email}`} title={l.email}>{l.email}</a>
+                      {l.phone ? <a className="muted" href={`tel:${l.phone.replace(/[^+\d]/g, '')}`}>{l.phone}</a> : <span className="muted">Pas de téléphone</span>}
+                    </td>
+                    <td data-label="Budget" className="strong">{money(l.budget, currency)}</td>
+                    <td data-label="Source">
                       {l.source || '—'}
                       {latest.has(l.id) ? <div className="tiny muted">{latest.get(l.id)}</div> : null}
                     </td>
-                    <td>
+                    <td data-label="Score IA">
                       <div className="score">
                         <span>{l.score}</span>
                         <span className="scorebar">
@@ -180,16 +197,16 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
                         </span>
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Température">
                       <StatusBadge value={l.temperature} />
                     </td>
-                    <td>
+                    <td data-label="Statut">
                       <StatusBadge value={l.stage} />
                     </td>
-                    <td>
-                      <Link className="btn ghost" href={`/leads/${l.id}`}>
-                        <Ico name="chevron" sm />
+                    <td className="cell-go">
+                      <Link className="btn" href={`/leads/${l.id}`} aria-label={`Détail de ${l.name}`}>
                         Détail
+                        <Ico name="chevron" sm />
                       </Link>
                     </td>
                   </tr>
@@ -203,23 +220,7 @@ export default async function LeadsPage({ searchParams }: PageProps<'/leads'>) {
           <span className="small muted">
             {total} prospect(s){filtered ? ' · filtré' : ''}
           </span>
-          {totalPages > 1 ? (
-            <div className="inline">
-              {page > 1 ? (
-                <a className="btn ghost" href={pageHref(page - 1)}>
-                  <Ico name="left" sm />
-                </a>
-              ) : null}
-              <span className="small muted">
-                Page {page} / {totalPages}
-              </span>
-              {page < totalPages ? (
-                <a className="btn ghost" href={pageHref(page + 1)}>
-                  <Ico name="chevron" sm />
-                </a>
-              ) : null}
-            </div>
-          ) : null}
+          <Pager page={page} totalPages={totalPages} href={pageHref} />
         </div>
       </section>
     </AppShell>

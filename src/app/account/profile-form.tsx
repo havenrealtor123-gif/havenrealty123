@@ -3,7 +3,7 @@
 import { useActionState } from 'react';
 import { saveProfile, type ProfileState } from './profile-actions';
 import { Avatar } from '../../lib/ui/primitives';
-import { Ico } from '../../lib/ui/icons';
+import { FileDrop, SubmitButton } from '../../components/form-controls';
 
 const initial: ProfileState = {};
 
@@ -18,23 +18,20 @@ export type ProfileValues = {
 };
 
 export function ProfileForm({ values }: { values: ProfileValues }) {
-  const [state, action, pending] = useActionState(saveProfile, initial);
+  const [state, action] = useActionState(saveProfile, initial);
 
   return (
     <form action={action} className="card pad" id="settings-form">
       <div className="card-head">
         <div>
           <h2>Profil agent</h2>
-          <p className="muted small">Compte personnel</p>
+          <p className="muted small">Les informations affichées dans votre CRM.</p>
         </div>
       </div>
 
-      <div className="profile-top" style={{ marginBottom: 18 }}>
+      <div className="profile-top">
         <Avatar name={values.display_name || values.email} photo={values.photo_url} big />
-        <div className="form-field grow">
-          <label htmlFor="profile-photo">Photo de profil</label>
-          <input id="profile-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" />
-        </div>
+        <FileDrop compact name="photo" accept="image/jpeg,image/png,image/webp" label="Choisir une photo de profil" hint="JPEG, PNG ou WebP, 2 Mo maximum" />
       </div>
 
       <div className="form-grid">
@@ -43,7 +40,7 @@ export function ProfileForm({ values }: { values: ProfileValues }) {
           <input id="display_name" name="display_name" defaultValue={values.display_name} required />
         </div>
         <div className="form-field">
-          <label htmlFor="profile-email">Email</label>
+          <label htmlFor="profile-email">E-mail</label>
           <input id="profile-email" type="email" defaultValue={values.email} disabled />
         </div>
         <div className="form-field">
@@ -64,13 +61,11 @@ export function ProfileForm({ values }: { values: ProfileValues }) {
         </div>
       </div>
 
-      {state.error && <p style={{ color: '#c0262d', margin: '8px 0 0' }}>{state.error}</p>}
-      {state.message && <p style={{ color: '#1a7f37', margin: '8px 0 0' }}>{state.message}</p>}
+      {state.error ? <p className="form-msg error" role="alert">{state.error}</p> : null}
+      {state.message ? <p className="form-msg ok" role="status">{state.message}</p> : null}
 
       <div className="modal-actions">
-        <button type="submit" className="btn primary" disabled={pending}>
-          <Ico name="check" sm /> {pending ? 'Enregistrement…' : 'Enregistrer le profil'}
-        </button>
+        <SubmitButton icon="check" pendingLabel="Enregistrement…">Enregistrer le profil</SubmitButton>
       </div>
     </form>
   );

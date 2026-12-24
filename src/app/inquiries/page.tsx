@@ -4,12 +4,16 @@ import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
 import { AppShell } from '../../components/app-shell';
 import { getShellData } from '../../lib/ui/shell-data';
-import { PageHead, Card, Empty } from '../../lib/ui/primitives';
+import { AutoSelect, ConfirmForm } from '../../components/form-controls';
+import { RefreshButton } from '../../components/refresh-button';
+import { PageHead, Empty, ErrorState, StatCard } from '../../lib/ui/primitives';
 import { Ico } from '../../lib/ui/icons';
 import { dateFmt } from '../../lib/ui/format';
 import { deleteInquiry, setInquiryStatus } from './actions';
 import { KINDS, INQUIRY_STATUSES, requestSummary } from './constants';
-import { InquiryForm, type LeadOption, type PropertyOption } from './inquiry-form';
+import { InquiriesToolbar } from './inquiries-toolbar';
+import { NewInquiry } from './new-inquiry';
+import type { LeadOption, PropertyOption } from './inquiry-form';
 
 export const metadata: Metadata = { title: 'Demandes — Haven' };
 
@@ -24,7 +28,11 @@ type Row = {
   details: unknown;
 };
 
-const statusColor: Record<string, string> = { Nouvelle: '#c0262d', 'En cours': '#b7791f', Traitée: '#1a7f37' };
+const LOOK: Record<string, { icon: string; tone: string; label: string }> = {
+  Nouvelle: { icon: 'inbox', tone: 'red', label: 'Nouvelles' },
+  'En cours': { icon: 'clock', tone: 'gold', label: 'En cours' },
+  Traitée: { icon: 'check', tone: '', label: 'Traitées' },
+};
 
 export default async function InquiriesPage({ searchParams }: PageProps<'/inquiries'>) {
   const sp = await searchParams;
@@ -48,8 +56,12 @@ export default async function InquiriesPage({ searchParams }: PageProps<'/inquir
   if (safeQ) inqQuery = inqQuery.ilike('message', `%${safeQ}%`);
   if (validKind) inqQuery = inqQuery.eq('kind', kind);
   if (validStatus) inqQuery = inqQuery.eq('status', status);
-  const { data: inqData } = await inqQuery;
+  const { data: inqData, error: failure } = await inqQuery;
   const inquiries = (inqData ?? []) as Row[];
+
+  // Tallies across all inquiries, whatever the filters.
+  const { data: allData } = await supabase.from('inquiries').select('status');
+  const tally = (s: string) => ((allData ?? []) as { status: string }[]).filter((i) => i.status === s).length;
 
   const { data: leadData } = await supabase.from('leads').select('id, name').order('name');
   const leads = (leadData ?? []) as LeadOption[];
@@ -71,54 +83,51 @@ export default async function InquiriesPage({ searchParams }: PageProps<'/inquir
         title="Demandes"
         desc="Suivez et traitez les demandes entrantes de vos prospects."
         actions={
-          <Link className="btn primary" href="#add">
-            <Ico name="plus" />
-            Ajouter une demande
-          </Link>
+          <NewInquiry
+            key={`${defaultLeadId}|${defaultPropertyId}`}
+            leads={leads}
+            properties={properties}
+            defaultLeadId={defaultLeadId}
+            defaultPropertyId={defaultPropertyId}
+          />
         }
       />
 
-      <section className="card">
-        <form method="get" className="toolbar">
-          <div className="search-box">
-            <Ico name="search" sm />
-            <input name="q" defaultValue={q} placeholder="Message…" aria-label="Rechercher dans les messages" />
-          </div>
-          <select name="kind" defaultValue={validKind ? kind : ''} aria-label="Type">
-            <option value="">Tous les types</option>
-            {KINDS.map((k) => (
-              <option key={k} value={k}>
-                {k}
-              </option>
-            ))}
-          </select>
-          <select name="status" defaultValue={validStatus ? status : ''} aria-label="Statut">
-            <option value="">Tous les statuts</option>
-            {INQUIRY_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-          <button type="submit" className="btn">
-            Filtrer
-          </button>
-          {filtered ? (
-            <Link className="btn ghost" href="/inquiries">
-              <Ico name="x" />
-              Effacer
-            </Link>
-          ) : null}
-        </form>
+      <div className="grid stat-cards">
+        {INQUIRY_STATUSES.map((s) => (
+          <StatCard
+            key={s}
+            {...LOOK[s]}
+            value={tally(s)}
+            href={`/inquiries?status=${encodeURIComponent(s)}`}
+            current={status === s}
+          />
+        ))}
+      </div>
 
-        {inquiries.length === 0 ? (
-          <Empty>{filtered ? 'Aucune demande ne correspond au filtre.' : 'Aucune demande pour l’instant.'}</Empty>
+      <section className="card">
+        <InquiriesToolbar q={q} kind={validKind ? kind : ''} status={validStatus ? status : ''} filtered={filtered} />
+
+        {failure ? (
+          <ErrorState action={<RefreshButton />}>Vos demandes n’ont pas pu être chargées. Réessayez.</ErrorState>
+        ) : inquiries.length === 0 ? (
+          <Empty
+            action={
+              filtered ? (
+                <Link className="btn" href="/inquiries">
+                  Effacer les filtres
+                </Link>
+              ) : null
+            }
+          >
+            {filtered ? 'Aucune demande ne correspond à ces filtres.' : 'Aucune demande pour l’instant.'}
+          </Empty>
         ) : (
           <div className="table-wrap">
-            <table>
+            <table className="rows inquiry-rows">
               <thead>
                 <tr>
-                  {['Date', 'Type', 'Statut', 'Lead', 'Propriété', 'Message', 'Actions'].map((h) => (
+                  {['Lead', 'Demande', 'Message', 'Propriété', 'Statut', 'Actions'].map((h) => (
                     <th key={h}>{h}</th>
                   ))}
                 </tr>
@@ -126,47 +135,53 @@ export default async function InquiriesPage({ searchParams }: PageProps<'/inquir
               <tbody>
                 {inquiries.map((i) => (
                   <tr key={i.id}>
-                    <td>{dateFmt(i.created_at)}</td>
-                    <td>
+                    <td className="cell-main">
+                      <Link className="strong row-link" href={`/leads/${i.lead_id}`}>
+                        {leadName.get(i.lead_id) ?? 'Lead'}
+                      </Link>
+                      <div className="small muted">{dateFmt(i.created_at)}</div>
+                    </td>
+                    <td data-label="Demande">
                       {i.kind}
                       {requestSummary(i.details) ? <div className="tiny muted">{requestSummary(i.details)}</div> : null}
                     </td>
-                    <td>
-                      <form action={setInquiryStatus} className="inline">
-                        <span
-                          aria-hidden="true"
-                          style={{ width: 8, height: 8, borderRadius: '50%', background: statusColor[i.status] ?? '#999', flex: '0 0 auto' }}
-                        />
-                        <input type="hidden" name="id" value={i.id} />
-                        <select name="status" defaultValue={i.status} aria-label="Statut">
-                          {INQUIRY_STATUSES.map((s) => (
-                            <option key={s} value={s}>
-                              {s}
-                            </option>
-                          ))}
-                        </select>
-                        <button type="submit" className="btn ghost">
-                          OK
-                        </button>
-                      </form>
-                    </td>
-                    <td>{i.lead_id ? leadName.get(i.lead_id) ?? '—' : '—'}</td>
-                    <td>{i.property_id ? propLabel.get(i.property_id) ?? '—' : '—'}</td>
-                    <td style={{ maxWidth: 280, whiteSpace: 'pre-wrap' }}>
+                    <td data-label="Message" className="cell-message">
                       {i.message.length > 140 ? `${i.message.slice(0, 140)}…` : i.message}
                     </td>
-                    <td>
+                    <td data-label="Propriété" className="cell-home">
+                      {i.property_id && propLabel.has(i.property_id) ? (
+                        <Link className="text-link" href={`/properties/${i.property_id}`}>
+                          {propLabel.get(i.property_id)}
+                        </Link>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td data-label="Traitement" className={`cell-status ${LOOK[i.status]?.tone ?? ''}`}>
+                      <AutoSelect
+                        action={setInquiryStatus}
+                        fields={{ id: i.id }}
+                        name="status"
+                        value={i.status}
+                        options={INQUIRY_STATUSES}
+                        label={`Statut de la demande de ${leadName.get(i.lead_id) ?? 'ce lead'}`}
+                      />
+                    </td>
+                    <td className="cell-go">
                       <div className="inline">
-                        <Link className="btn ghost" href={`/inquiries/${i.id}/edit`}>
+                        <Link className="btn" href={`/inquiries/${i.id}/edit`}>
                           <Ico name="edit" sm />
                           Modifier
                         </Link>
-                        <form action={deleteInquiry}>
-                          <input type="hidden" name="id" value={i.id} />
-                          <button type="submit" className="btn ghost danger" title="Supprimer" aria-label="Supprimer">
-                            <Ico name="trash" sm />
-                          </button>
-                        </form>
+                        <ConfirmForm
+                          action={deleteInquiry}
+                          fields={{ id: i.id }}
+                          title="Supprimer cette demande ?"
+                          text="La demande sera supprimée définitivement. La fiche du lead est conservée."
+                          confirmLabel="Supprimer la demande"
+                          className="icon-btn danger"
+                          ariaLabel={`Supprimer la demande de ${leadName.get(i.lead_id) ?? 'ce lead'}`}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -182,12 +197,6 @@ export default async function InquiriesPage({ searchParams }: PageProps<'/inquir
           </span>
         </div>
       </section>
-
-      <div id="add" style={{ marginTop: 18 }}>
-        <Card title="Ajouter une demande">
-          <InquiryForm leads={leads} properties={properties} defaultLeadId={defaultLeadId} defaultPropertyId={defaultPropertyId} />
-        </Card>
-      </div>
     </AppShell>
   );
 }
