@@ -286,7 +286,8 @@ export async function togglePublishWebsite(formData: FormData): Promise<void> {
     const status = (data as { status?: string } | null)?.status;
     if (status !== 'Actif' && status !== 'Sous contrat') redirect('/website?error=publish');
   }
-  await supabase.from('properties').update({ published: publish }).eq('id', id);
+  const { error } = await supabase.from('properties').update({ published: publish }).eq('id', id);
+  if (error?.message.includes('MLS_')) redirect('/website?error=mls');
   revalidatePath('/website');
 }
 

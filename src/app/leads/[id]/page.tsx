@@ -25,6 +25,7 @@ import { PRIORITIES, TASK_STATUSES } from '../../tasks/constants';
 import { TaskCheck } from '../../tasks/task-check';
 import { ScheduleLeadEvent } from './schedule-lead-event';
 import { ActionPopup, StageSelect, TempSelect } from './lead-detail-controls';
+import { LeadMls } from './lead-mls';
 
 export const metadata: Metadata = { title: 'Fiche lead — Haven' };
 
@@ -536,6 +537,8 @@ export default async function LeadDetailPage({ params }: PageProps<'/leads/[id]'
               ))
             )}
           </Card>
+
+          <LeadMls leadId={lead.id} />
         </div>
 
         <div className="stack" style={{ alignContent: 'start' }}>

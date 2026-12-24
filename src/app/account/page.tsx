@@ -99,6 +99,9 @@ export default async function AccountPage() {
     members = (memberData ?? []) as Member[];
   }
 
+  const { data: tenantMls } = typeof activeWorkspace === 'string' ? await supabase.rpc('haven_feature', { flag: 'mls_connect', target: activeWorkspace }) : { data: false };
+  const mls = tenantMls === true;
+
   const currentPlan = activeMembership?.tenants?.plan || 'Standard';
   const { data: planData } = await supabase.from('plans').select('price').eq('name', currentPlan).maybeSingle();
 
@@ -107,7 +110,7 @@ export default async function AccountPage() {
       <PageHead title="Paramètres" desc="Personnalisez votre espace de travail et vos préférences." />
 
       <nav className="jump" aria-label="Sections des paramètres">
-        {[['settings-form', 'user', 'Profil'], ['brand-form', 'image', 'Identité visuelle'], ['localisation', 'pin', 'Localisation'], ['notifications', 'bell', 'Notifications'], ['abonnement', 'shield', 'Abonnement'], ['securite', 'lock', 'Sécurité'], ['espaces', 'building', 'Espaces'], ...(owned ? [['collaborateurs', 'users', 'Collaborateurs']] : [])].map(([id, icon, label]) => (
+        {[['settings-form', 'user', 'Profil'], ['brand-form', 'image', 'Identité visuelle'], ['localisation', 'pin', 'Localisation'], ['notifications', 'bell', 'Notifications'], ['abonnement', 'shield', 'Abonnement'], ['securite', 'lock', 'Sécurité'], ['espaces', 'building', 'Espaces'], ...(mls ? [['integrations', 'globe', 'Intégrations']] : []), ...(owned ? [['collaborateurs', 'users', 'Collaborateurs']] : [])].map(([id, icon, label]) => (
           <a key={id} href={`#${id}`}>
             <Ico name={icon} sm /> {label}
           </a>
@@ -128,6 +131,16 @@ export default async function AccountPage() {
           >
             <JurisdictionForm values={jurisdiction} />
           </Card>
+
+          {mls ? (
+            <Card id="integrations" title="Intégrations" sub="Facultatif : HAVEN fonctionne sans aucune intégration.">
+              <Link className="list-row link-row" href="/account/flexmls">
+                <span className="kpi-icon"><Ico name="globe" sm /></span>
+                <span className="grow"><strong>Flexmls</strong><span className="small muted" style={{ display: 'block' }}>Retrouvez vos annonces MLS dans votre CRM</span></span>
+                <Ico name="chevron" sm />
+              </Link>
+            </Card>
+          ) : null}
         </div>
 
         {/* ── Right column ── */}

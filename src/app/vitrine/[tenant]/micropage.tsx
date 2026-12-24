@@ -15,6 +15,8 @@ import { themeVars } from '../../../core/micropage-theme';
 import { allFonts, micropageFonts } from './micropage-fonts';
 import { MicropageMap, MicropageRequests } from './micropage-client';
 import { MicropageGallery } from './micropage-gallery';
+import { noticesFor } from '../../../lib/mls/market';
+import { ListedBy, MlsNotices, setNotices } from './property-search';
 import { MicropageHandovers, type Album } from './micropage-handovers';
 import { MicropageQuotes } from './micropage-quotes';
 import { MicropageResultsMap, type MapItem } from './micropage-results-map';
@@ -200,6 +202,7 @@ function Listing({ t, p, lead = false, style }: { t: Tools; p: MicropageListing;
         <span className="mp-facts">{listingFacts(p, t.page.locale.unit, siteLang()).map((fact) => <span key={fact.icon} title={fact.label}><Ico name={fact.icon} />{fact.icon === 'type' ? null : <span className="mp-sr">{fact.label}{siteLang() === 'en' ? ': ' : ' : '}</span>}{fact.value}</span>)}</span>
         {p.description ? <span className="mp-desc">{p.description}</span> : null}
         <span className="mp-price">{listingPrice(p, t.page.locale.currency, siteLang())}</span>
+        <ListedBy id={p.id} />
       </span>
     </a>
   );
@@ -386,6 +389,7 @@ function Detail({ t, p, photos }: { t: Tools; p: MicropageListing; photos: strin
           <section>
             <h2>{tr('Localisation')}</h2>
             <p>{[p.address, placeLabel(p)].filter(Boolean).join(', ')}</p>
+            <ListedBy id={p.id} full />
             {p.latitude !== null && p.longitude !== null ? <MicropageMap lang={siteLang()} latitude={p.latitude} longitude={p.longitude} exact={p.location_mode === 'exact'} label={p.address ?? areaName(p)} /> : null}
           </section>
         </main>
@@ -401,6 +405,7 @@ function Detail({ t, p, photos }: { t: Tools; p: MicropageListing; photos: strin
 
 export async function MicropageView({ page, sp }: { page: Micropage; sp: Search }) {
   const { tenant, content, listings, layout } = page;
+  setNotices(await noticesFor(createAdminClient(), tenant, listings.map((p) => p.id)));
   const admin = createAdminClient();
   const view = one(sp.view);
   const link = (query: Query = {}) => {
@@ -458,6 +463,7 @@ export async function MicropageView({ page, sp }: { page: Micropage; sp: Search 
       {siteLang() === 'en' ? <script dangerouslySetInnerHTML={{ __html: "document.documentElement.lang='en'" }} /> : null}
       <div className={`mp ${page.preview || content.theme.font ? allFonts : micropageFonts[layout]}`} data-model={layout} data-font={content.theme.font || undefined} style={theme} lang={siteLang()}>
         {body}
+        <MlsNotices />
         {view !== 'detail' ? (
           <nav className="mp-bar" aria-label={tr('Actions rapides')}>
             {phoneLink(content.phone) ? <a href={phoneLink(content.phone)}><Ico name="phone" />{tr('Appeler')}</a> : null}

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { StudioPanel } from './studio';
 import { CatalogPanel } from './catalog-panel';
+import { MlsPanel } from './mls-panel';
 import * as publicSite from '../core/public-site';
 import type { AdminContext, AgentContext } from '../core/demo';
 
@@ -11,7 +12,7 @@ declare global {
   interface Window { HavenPresentation?: typeof publicSite }
 }
 
-type Mount = { node: HTMLElement; agent?: AgentContext; admin?: AdminContext };
+type Mount = { node: HTMLElement; agent?: AgentContext; admin?: AdminContext; mls?: boolean };
 
 const loaders = new Map<string, Promise<void>>();
 function loadScript(src: string) {
@@ -63,6 +64,7 @@ export function Surface({ page }: { page: string }) {
     {error && <p role="alert">HAVEN n’a pas pu charger ses ressources. Rechargez la page.</p>}
     <noscript>Activez JavaScript pour utiliser le prototype Haven.</noscript>
     {mount?.agent && createPortal(<StudioPanel context={mount.agent} />, mount.node)}
+    {mount?.mls && createPortal(<MlsPanel />, mount.node)}
     {mount?.admin && createPortal(<CatalogPanel context={mount.admin} />, mount.node)}
   </>;
 }

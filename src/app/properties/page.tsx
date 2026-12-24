@@ -16,6 +16,10 @@ import { PropertyThumb } from '../../components/property-thumb';
 import { togglePublish } from './actions';
 import { STATUSES, TYPES } from './constants';
 import { PropertiesToolbar } from './properties-toolbar';
+import { getAgentMls } from '../../lib/mls/agent';
+import { isMlsId } from '../../lib/mls/convert';
+import { MlsTabs } from './mls/ui';
+import { listThumbs } from '../vitrine/[tenant]/listing-photos';
 
 export const metadata: Metadata = { title: 'Propriétés — Haven' };
 
@@ -47,6 +51,7 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
   if (!shell) redirect('/auth/login');
 
   const supabase = await createClient();
+  const mls = await getAgentMls();
   const { currency, unit } = await getAgentLocale();
 
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v ?? '').trim();
@@ -123,6 +128,12 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
     }
   }
 
+  // Listings synchronised from an MLS: photos and provenance come with them.
+  const synced = properties.filter((p) => isMlsId(p.id));
+  if (synced.length) for (const [id, url] of await listThumbs(createAdminClient(), synced[0].tenant_id, synced.map((p) => p.id))) thumb.set(id, url);
+  const demo = new Set(synced.length ? ((await supabase.from('properties').select('id').eq('source', 'demo').in('id', synced.map((p) => p.id))).data ?? []).map((p) => p.id) : []);
+  const origin = (p: Row) => (isMlsId(p.id) ? <span className="badge purple">{demo.has(p.id) ? 'MLS · Démonstration' : 'MLS'}</span> : null);
+
   // Preserve active filters when building links (view toggle, pager, export).
   const baseParams = new URLSearchParams();
   if (q) baseParams.set('q', q);
@@ -168,6 +179,13 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
         }
       />
 
+      <MlsTabs agent={mls} tab="own" />
+
+      {error === 'mls' ? (
+        <div className="form-msg error" role="alert">
+          <Ico name="shield" sm /> Votre licence MLS ne permet pas de publier cette annonce sur votre site.
+        </div>
+      ) : null}
       {error === 'publish' ? (
         <div className="form-msg error" role="alert">
           <Ico name="shield" sm /> Impossible de publier : le statut doit être « Actif » ou « Sous contrat ».
@@ -223,6 +241,7 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
                     <h2>{priceLabel(p, currency)}</h2>
                     <div className="inline v2-pub-line">
                       <span className={`badge ${p.published ? 'green' : 'gray'}`}>{p.published ? 'Publié' : 'Non publié'}</span>
+                      {origin(p)}
                       <span className="small muted">{p.transaction}</span>
                     </div>
                     <strong>{p.address}</strong>
@@ -263,7 +282,8 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
                         <div className="muted tiny" style={{ marginTop: 4 }}>
                           {[p.type, p.surface != null ? surface(p.surface, unit) : null, p.bedrooms != null ? `${p.bedrooms} ch.` : null, p.transaction]
                             .filter(Boolean)
-                            .join(' · ')}
+                            .join(' · ')}{' '}
+                          {origin(p)}
                         </div>
                       </td>
                       <td data-label="Prix" className="strong mono">{priceLabel(p, currency)}</td>

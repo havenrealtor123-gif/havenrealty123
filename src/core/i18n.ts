@@ -24,6 +24,23 @@ export const EN: Record<string, string> = {
   Type: 'Type', Surface: 'Area', Pièces: 'Rooms', Chambres: 'Bedrooms', 'Salles de bain': 'Bathrooms',
   ' / mois': ' / month', Localisation: 'Location', Description: 'Description',
 
+  // --- HAVEN Property Search and MLS notices
+  'DÉMONSTRATION, annonce fictive': 'DEMO, fictitious listing', 'Proposé par {office}': 'Listed by {office}', 'agence non communiquée': 'undisclosed office',
+  'Mis à jour le {date}': 'Updated {date}', 'Mentions du MLS': 'MLS notices', 'Données mises à jour le {date}.': 'Data last updated {date}.',
+  'Annonces fournies par {mls}. Informations réputées fiables, non garanties.': 'Listings provided by {mls}. Information deemed reliable but not guaranteed.',
+  'Le MLS ne connaît pas l’un de ces critères : seuls les biens de votre agent sont affichés.': 'The MLS does not support one of these criteria: only your agent’s listings are shown.',
+  'La recherche étendue est momentanément indisponible : seuls les biens de votre agent sont affichés.': 'The extended search is temporarily unavailable: only your agent’s listings are shown.',
+  'La carte n’a pas pu se charger.': 'The map could not be loaded.',
+  'Les biens de votre agent ({n})': 'Your agent’s listings ({n})', 'Autres biens du MLS ({n})': 'Other MLS listings ({n})',
+  'Pages de résultats': 'Result pages', sdb: 'ba', 'Adresse non communiquée': 'Undisclosed address', 'Construit en {year}': 'Built in {year}',
+  'Je souhaite visiter ce bien.': 'I would like to visit this property.', 
+  'J’accepte que mes coordonnées servent à traiter ma demande.': 'I agree that my contact details may be used to handle my request.',
+  'Adresse e-mail': 'Email address', Prénom: 'First name', 
+  'Me prévenir des nouveaux biens': 'Tell me about new listings', 'Votre agent sera prévenu dès qu’un nouveau bien correspondra à la recherche ci-dessus.': 'Your agent will be notified as soon as a new listing matches the search above.',
+  'J’accepte que mes coordonnées et ma recherche soient conservées pour recevoir ces alertes. Je peux les arrêter à tout moment auprès de mon agent.': 'I agree that my contact details and search are kept for these alerts. I can stop them at any time through my agent.',
+  'Créer mon alerte': 'Create my alert', 'Votre alerte est enregistrée.': 'Your alert has been saved.', 'Cette alerte existe déjà.': 'This alert already exists.', 'Vérifiez vos coordonnées et votre accord.': 'Check your contact details and your consent.',
+  'Alertes immobilières': 'Property alerts', 'Cette alerte n’existe plus.': 'This alert no longer exists.', 'Vous ne recevrez plus de message pour cette recherche.': 'You will no longer receive messages for this search.', 'Arrêter cette alerte': 'Stop this alert', 'Cette alerte est arrêtée.': 'This alert is stopped.',
+
   // --- Micropages
   // Property search
   'Trouvez votre bien': 'Find your property', 'Critères de recherche': 'Search criteria', Projet: 'Project',

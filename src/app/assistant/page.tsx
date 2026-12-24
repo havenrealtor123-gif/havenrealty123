@@ -8,6 +8,7 @@ import { Ico } from '../../lib/ui/icons';
 import { getAgentContext } from '../../lib/ai/context';
 import { AssistantChat, type PickerItem } from './chat';
 import { AssistantTools, type ToolLead, type ToolProperty } from './generators';
+import { hiddenIds } from '../../lib/ai/tools';
 
 export const metadata: Metadata = { title: 'Assistant IA — Haven' };
 
@@ -42,7 +43,7 @@ export default async function AssistantPage({ searchParams }: PageProps<'/assist
 
   const [leadsRes, propsRes] = await Promise.all([
     ctx.supabase.from('leads').select('id, name, email, stage, score').order('name').limit(100),
-    ctx.supabase.from('properties').select('id, address, city').order('city').limit(100),
+    ctx.supabase.from('properties').select('id, address, city').not('id', 'like', hiddenIds(ctx)).order('city').limit(100),
   ]);
 
   const leadRows = (leadsRes.data ?? []) as { id: string; name: string; email: string; stage: string; score: number }[];

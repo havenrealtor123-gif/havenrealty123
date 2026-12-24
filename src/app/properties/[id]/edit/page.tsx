@@ -12,6 +12,7 @@ import { Ico } from '../../../../lib/ui/icons';
 import { PropertyEditForm, type PropertyValues } from './edit-form';
 import { PhotoUploader } from './photo-uploader';
 import { deletePropertyPhoto } from '../../photo-actions';
+import { isMlsId } from '../../../../lib/mls/convert';
 
 export const metadata: Metadata = { title: 'Modifier la propriété — Haven' };
 
@@ -19,6 +20,7 @@ const BUCKET = 'haven-media';
 
 export default async function EditPropertyPage({ params }: PageProps<'/properties/[id]/edit'>) {
   const { id } = await params;
+  if (isMlsId(id)) redirect(`/properties/${id}`); // changed in the MLS, not here
   const shell = await getShellData();
   if (!shell) redirect('/auth/login');
   const supabase = await createClient();

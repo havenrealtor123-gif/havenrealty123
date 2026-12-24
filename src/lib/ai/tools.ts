@@ -3,6 +3,7 @@ import type { AgentContext } from './context';
 import { STAGES } from '../../app/leads/constants';
 import { INQUIRY_STATUSES, KINDS } from '../../app/inquiries/constants';
 import { CALCULATOR_NAMES, CALCULATOR_TOOLS, runCalculator } from './calculators';
+import { MLS_TOOL, runMlsTool } from '../mls/ai';
 
 export const PROPERTY_STATUSES = ['Actif', 'Sous contrat', 'Brouillon', 'Vendu', 'Loué', 'Archivé'];
 
@@ -316,6 +317,10 @@ export const WRITE_TOOLS: Anthropic.Tool[] = [
 ];
 
 export const ALL_TOOLS: Anthropic.Tool[] = [...READ_TOOLS, ...CALCULATOR_TOOLS, ...WRITE_TOOLS];
+/** The MLS search exists only for an agent whose MLS allows it. */
+export const toolsFor = (ctx: AgentContext): Anthropic.Tool[] => (ctx.mls.link ? [...ALL_TOOLS, MLS_TOOL] : ALL_TOOLS);
+/** Pattern of the listing ids the assistant must not see ('' matches none). */
+export const hiddenIds = (ctx: AgentContext): string => (ctx.mls.hidden ? 'mls-%' : '');
 const WRITE_NAMES = new Set(WRITE_TOOLS.map((t) => t.name));
 export const isWriteTool = (name: string) => WRITE_NAMES.has(name);
 
@@ -408,6 +413,8 @@ async function leadNames(ctx: AgentContext, rows: Input[], key = 'lead_id'): Pro
 export async function runReadTool(name: string, rawInput: unknown, ctx: AgentContext): Promise<unknown> {
   const input = (rawInput ?? {}) as Input;
   const db = ctx.supabase;
+  const noMls = hiddenIds(ctx);
+  if (name === MLS_TOOL.name) return runMlsTool(input, ctx.mls);
 
   // Deterministic calculators run with no DB access.
   if (CALCULATOR_NAMES.has(name)) return runCalculator(name, rawInput);
@@ -440,8 +447,8 @@ export async function runReadTool(name: string, rawInput: unknown, ctx: AgentCon
       const nowIso = new Date().toISOString();
       const today = nowIso.slice(0, 10);
       const [props, pub, leads, tasksOpen, overdue, appts, inqs, newInqs, stageRows, priceRows] = await Promise.all([
-        db.from('properties').select('*', { count: 'exact', head: true }),
-        db.from('properties').select('*', { count: 'exact', head: true }).eq('published', true),
+        db.from('properties').select('*', { count: 'exact', head: true }).not('id', 'like', noMls),
+        db.from('properties').select('*', { count: 'exact', head: true }).eq('published', true).not('id', 'like', noMls),
         db.from('leads').select('*', { count: 'exact', head: true }),
         db.from('tasks').select('*', { count: 'exact', head: true }).eq('done', false),
         db.from('tasks').select('*', { count: 'exact', head: true }).eq('done', false).lt('due', today),
@@ -449,7 +456,7 @@ export async function runReadTool(name: string, rawInput: unknown, ctx: AgentCon
         db.from('inquiries').select('*', { count: 'exact', head: true }),
         db.from('inquiries').select('*', { count: 'exact', head: true }).eq('status', 'Nouvelle'),
         db.from('leads').select('stage'),
-        db.from('properties').select('price, status, published'),
+        db.from('properties').select('price, status, published').not('id', 'like', noMls),
       ]);
 
       const stages = tally((stageRows.data ?? []) as Input[], 'stage', STAGES);
@@ -606,6 +613,7 @@ export async function runReadTool(name: string, rawInput: unknown, ctx: AgentCon
       let query = db
         .from('properties')
         .select('id, address, city, status, transaction, price, surface, bedrooms, description, published')
+        .not('id', 'like', noMls)
         .order('city');
       const q = safe(input.query);
       if (q) query = query.or(`address.ilike.%${q}%,city.ilike.%${q}%`);
@@ -647,6 +655,7 @@ export async function runReadTool(name: string, rawInput: unknown, ctx: AgentCon
       const { data, error } = await db
         .from('properties')
         .select('id, address, city, status, transaction, price, surface, bedrooms, description, published')
+        .not('id', 'like', noMls)
         .eq('id', id)
         .maybeSingle();
       if (error) return { erreur: error.message };
@@ -799,7 +808,7 @@ export async function runReadTool(name: string, rawInput: unknown, ctx: AgentCon
       const weeks = Number.isFinite(weeksInput) && weeksInput > 0 ? Math.min(Math.trunc(weeksInput), 26) : 8;
       const [leadRows, propRows, inqRows] = await Promise.all([
         db.from('leads').select('stage, source'),
-        db.from('properties').select('status, price, published'),
+        db.from('properties').select('status, price, published').not('id', 'like', noMls),
         db.from('inquiries').select('created_at, status, kind'),
       ]);
       const leads = (leadRows.data ?? []) as Input[];
@@ -1027,7 +1036,7 @@ export async function executeAction(name: string, rawInput: unknown, ctx: AgentC
       const leadId = str(input.lead_id);
       const propertyId = str(input.property_id);
       if (!leadId || !propertyId) return { ok: false, message: 'lead_id et property_id requis.' };
-      const { data } = await db.from('properties').select('id, address, city').eq('id', propertyId).maybeSingle();
+      const { data } = await db.from('properties').select('id, address, city').not('id', 'like', hiddenIds(ctx)).eq('id', propertyId).maybeSingle();
       if (!data) return { ok: false, message: 'Bien introuvable dans cet espace.' };
       const property = data as { address: string; city: string };
       return appendNote(leadId, `[Bien associé] ${property.address}, ${property.city} (${propertyId})`, ctx);

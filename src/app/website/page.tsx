@@ -33,6 +33,8 @@ import { SectionEditor } from './section-editor';
 import { ThemePaletteForm } from './theme-palette-form';
 import { Tabs } from './tabs';
 import { ModelsTab } from './models-tab';
+import { SearchTab } from './search-tab';
+import { features } from '../../lib/mls/flags';
 
 export const metadata: Metadata = { title: 'Mon site web — Haven' };
 
@@ -48,7 +50,7 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
   const { tab: tabParam, ok: okParam, err: errParam, error: errorParam, type: typeParam } = await searchParams;
   const rawTab = Array.isArray(tabParam) ? tabParam[0] : tabParam;
   const tab =
-    rawTab === 'domains' ? 'domains' : rawTab === 'studio' ? 'studio' : rawTab === 'perso' ? 'perso' : rawTab === 'modeles' ? 'modeles' : 'overview';
+    rawTab === 'domains' ? 'domains' : rawTab === 'studio' ? 'studio' : rawTab === 'perso' ? 'perso' : rawTab === 'modeles' ? 'modeles' : rawTab === 'recherche' ? 'recherche' : 'overview';
   const okFlag = Array.isArray(okParam) ? okParam[0] : okParam;
   const errFlag = Array.isArray(errParam) ? errParam[0] : errParam;
 
@@ -72,6 +74,8 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
   }
 
   const tenantId = space.tenant_id;
+  const open = await features(createAdminClient(), tenantId);
+  const search = open.property_search || open.mls_connect;
   const company = space.tenants?.name ?? shell.company;
   const plan = space.tenants?.plan ?? 'Standard';
   const config: WebsiteConfig = mergeWebsite(space.tenants?.website);
@@ -95,7 +99,7 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
     return (
       <AppShell active="website" displayName={shell.displayName} company={shell.company} pendingTasks={shell.pendingTasks}>
         {header}
-        <Tabs tab={tab} />
+        <Tabs tab={tab} search={search} />
         <ModelsTab tenant={tenantId} company={company} plan={plan} config={config} canEdit={canEdit} type={typeParam === 'micropage' || typeParam === 'website' ? typeParam : undefined} />
       </AppShell>
     );
@@ -106,7 +110,7 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
     return (
       <AppShell active="website" displayName={shell.displayName} company={shell.company} pendingTasks={shell.pendingTasks}>
         {header}
-        <Tabs tab={tab} />
+        <Tabs tab={tab} search={search} />
         <StudioMount tenant={tenantId} plan={plan} config={config} agentName={shell.displayName} canEdit={canEdit} />
       </AppShell>
     );
@@ -183,7 +187,7 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
     return (
       <AppShell active="website" displayName={shell.displayName} company={shell.company} pendingTasks={shell.pendingTasks}>
         {header}
-        <Tabs tab={tab} />
+        <Tabs tab={tab} search={search} />
         {notice ? (
           <p className={`form-msg ${notice.ok ? 'ok' : 'error'}`} role={notice.ok ? 'status' : 'alert'}>{notice.text}</p>
         ) : null}
@@ -226,12 +230,23 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
     );
   }
 
+  // --- Search tab -----------------------------------------------------------
+  if (tab === 'recherche' && search) {
+    return (
+      <AppShell active="website" displayName={shell.displayName} company={shell.company} pendingTasks={shell.pendingTasks}>
+        {header}
+        <Tabs tab={tab} search={search} />
+        <SearchTab tenant={tenantId} saved={okFlag === 'search'} />
+      </AppShell>
+    );
+  }
+
   // --- Domains tab ----------------------------------------------------------
   if (tab === 'domains') {
     return (
       <AppShell active="website" displayName={shell.displayName} company={shell.company} pendingTasks={shell.pendingTasks}>
         {header}
-        <Tabs tab={tab} />
+        <Tabs tab={tab} search={search} />
         <DomainsPanel config={config} company={company} plan={plan} canEdit={canEdit} vitrineHref={vitrineHref} />
       </AppShell>
     );
@@ -284,11 +299,12 @@ export default async function WebsitePage({ searchParams }: PageProps<'/website'
   return (
     <AppShell active="website" displayName={shell.displayName} company={shell.company} pendingTasks={shell.pendingTasks}>
       {header}
-      <Tabs tab={tab} />
+      <Tabs tab={tab} search={search} />
 
       {okFlag === 'identity' ? <p className="form-msg ok" role="status">Identité du site enregistrée.</p> : null}
       {errFlag === 'save' ? <p className="form-msg error" role="alert">Enregistrement impossible. Vérifiez vos droits et réessayez.</p> : null}
       {errorParam === 'publish' ? <p className="form-msg error" role="alert">Seuls les biens actifs ou sous contrat peuvent être publiés.</p> : null}
+      {errorParam === 'mls' ? <p className="form-msg error" role="alert">Votre licence MLS ne permet pas de publier cette annonce sur votre site.</p> : null}
       {propError ? <p className="form-msg error" role="alert">Vos biens n’ont pas pu être chargés. Actualisez la page.</p> : null}
 
       {/* Site status */}

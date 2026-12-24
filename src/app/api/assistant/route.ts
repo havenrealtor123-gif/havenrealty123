@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { getAgentContext } from '../../../lib/ai/context';
-import { ALL_TOOLS, describeAction, isWriteTool, runReadTool } from '../../../lib/ai/tools';
+import { describeAction, hiddenIds, isWriteTool, runReadTool, toolsFor } from '../../../lib/ai/tools';
 import { ASSISTANT_RULES, agentBrief } from '../../../lib/ai/prompt';
 import { tryDirectAnswer } from '../../../lib/ai/direct';
 import { MAX_CHARS, MAX_HISTORY, MAX_TOKENS, getModel } from '../../../lib/ai/config';
@@ -132,7 +132,7 @@ export async function POST(request: Request) {
         const [leadsRes, propsRes] = await Promise.all([
           leadIds.length ? ctx.supabase.from('leads').select('id').in('id', leadIds) : Promise.resolve({ data: [] }),
           propIds.length
-            ? ctx.supabase.from('properties').select('id').in('id', propIds)
+            ? ctx.supabase.from('properties').select('id').in('id', propIds).not('id', 'like', hiddenIds(ctx))
             : Promise.resolve({ data: [] }),
         ]);
         const okLeads = new Set(((leadsRes.data ?? []) as { id: string }[]).map((r) => String(r.id)));
@@ -169,7 +169,7 @@ export async function POST(request: Request) {
                 { type: 'text', text: ASSISTANT_RULES, cache_control: { type: 'ephemeral' } },
                 { type: 'text', text: agentBrief(ctx) },
               ],
-              tools: ALL_TOOLS,
+              tools: toolsFor(ctx),
               messages,
             },
             { signal: request.signal },

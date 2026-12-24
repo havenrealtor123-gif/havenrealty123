@@ -15,6 +15,9 @@ import { PropertyGallery } from '../property-gallery';
 import { PropertyStatusSelect } from '../property-status-select';
 import { ScheduleVisit } from './schedule-visit';
 import { featureLabels } from '../../../core/listing-search';
+import { isMlsId } from '../../../lib/mls/convert';
+import { noticesFor } from '../../../lib/mls/market';
+import { listPhotos } from '../../vitrine/[tenant]/listing-photos';
 
 export const metadata: Metadata = { title: 'Fiche propriété — Haven' };
 
@@ -71,6 +74,16 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
     photos = (signed ?? []).map((s) => s.signedUrl).filter((u): u is string => Boolean(u));
   }
 
+  // A listing synchronised from the MLS is changed there; here it can only be read and published.
+  const synced = isMlsId(p.id);
+  const notice = synced ? (await noticesFor(admin, p.tenant_id, [p.id])).get(p.id) : undefined;
+  let publishable = true;
+  if (synced) {
+    photos = await listPhotos(admin, p.tenant_id, p.id);
+    const { data: row } = await supabase.from('properties').select('mls_connection_id').eq('id', id).maybeSingle();
+    publishable = (await supabase.rpc('haven_mls_publishable', { connection: row?.mls_connection_id })).data === true;
+  }
+
   const { data: inqData } = await supabase
     .from('inquiries')
     .select('id, kind, message, created_at, lead_id')
@@ -125,10 +138,12 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
               <Ico name="left" />
               Retour
             </Link>
-            <Link className="btn" href={`/properties/${p.id}/edit`}>
-              <Ico name="edit" />
-              Modifier
-            </Link>
+            {synced ? null : (
+              <Link className="btn" href={`/properties/${p.id}/edit`}>
+                <Ico name="edit" />
+                Modifier
+              </Link>
+            )}
             <ScheduleVisit leads={leads} address={p.address} defaultDate={todayKey()} />
           </>
         }
@@ -250,13 +265,13 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
                 ? 'Ce bien est visible sur le catalogue public lorsque le site est activé.'
                 : 'Ce bien reste privé jusqu’à sa publication.'}
             </p>
-            <form action={togglePublish}>
+            {synced && !publishable && !p.published ? <p className="form-msg error">Votre licence MLS ne permet pas de publier cette annonce. Elle reste visible dans votre CRM.</p> : <form action={togglePublish}>
               <input type="hidden" name="id" value={p.id} />
               <input type="hidden" name="publish" value={String(!p.published)} />
               <SubmitButton icon={p.published ? 'eye' : 'globe'} className={`btn block ${p.published ? '' : 'primary'}`}>
                 {p.published ? 'Dépublier' : 'Publier'}
               </SubmitButton>
-            </form>
+            </form>}
             {p.published ? (
               <div style={{ marginTop: 8 }}>
                 <a className="btn block" href={publicHref} target="_blank" rel="noopener noreferrer">
@@ -270,7 +285,17 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
             </p>
           </Card>
 
-          <Card title="Gestion du bien">
+          {synced ? (
+            <Card title="Annonce MLS" sub={notice?.demo ? 'Démonstration : annonce fictive' : notice?.mls}>
+              <dl className="facts">
+                <div><dt>Numéro MLS</dt><dd>{notice?.number || '—'}</dd></div>
+                <div><dt>Agence</dt><dd>{notice?.office || '—'}</dd></div>
+                <div><dt>Dernière synchronisation</dt><dd>{notice?.updated ? new Date(notice.updated).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—'}</dd></div>
+              </dl>
+              <p className="small muted" style={{ marginTop: 10 }}>Prix, statut, photos et description se modifient dans Flexmls. La prochaine synchronisation les reprendra ici.</p>
+              {notice?.disclaimer ? <p className="tiny muted" style={{ marginTop: 8 }}>{notice.disclaimer}</p> : null}
+            </Card>
+          ) : <Card title="Gestion du bien">
             <div className="form-field">
               <label htmlFor="prop-status">Statut commercial</label>
               <PropertyStatusSelect id={p.id} status={p.status} />
@@ -286,7 +311,7 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
             >
               Supprimer la propriété
             </ConfirmForm>
-          </Card>
+          </Card>}
         </div>
       </div>
     </AppShell>
