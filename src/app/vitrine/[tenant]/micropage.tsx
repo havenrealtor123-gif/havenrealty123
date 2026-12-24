@@ -16,6 +16,7 @@ import { allFonts, micropageFonts } from './micropage-fonts';
 import { MicropageMap, MicropageRequests } from './micropage-client';
 import { MicropageGallery } from './micropage-gallery';
 import { MicropageHandovers, type Album } from './micropage-handovers';
+import { MicropageQuotes } from './micropage-quotes';
 import { MicropageResultsMap, type MapItem } from './micropage-results-map';
 import { MicropageSearch, MicropageSort } from './micropage-search';
 
@@ -53,6 +54,13 @@ const ICONS: Record<string, string> = {
 const Ico = ({ name }: { name: string }) => <svg viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[name] }} />;
 
 type Query = Record<string, string> | [string, string][];
+/** Another order at every visit, so that each family gets its turn in front. */
+function shuffled<T>(items: T[]): T[] {
+  const all = [...items];
+  for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+  return all;
+}
+
 type Tools = {
   page: Micropage;
   link: (query?: Query) => string;
@@ -233,6 +241,13 @@ function Home({ t, areas, featured, albums }: { t: Tools; albums: Album[]; areas
   const { content, layout } = t.page;
   const quotes = content.testimonials;
   const hasFigure = Boolean(content.figure.value);
+  const quoteCards = quotes.map((quote, index) => (
+    <figure className="mp-quote" key={index}>
+      {quote.rating ? <span className="mp-stars" role="img" aria-label={tr('{n} sur 5', { n: quote.rating })}>{Array.from({ length: quote.rating }, (_, i) => <Ico key={i} name="star" />)}</span> : null}
+      <blockquote className="mp-lines">{quote.text}</blockquote>
+      {quote.author || quote.role ? <figcaption className="mp-soft">{[quote.author, quote.role].filter(Boolean).join(', ')}</figcaption> : null}
+    </figure>
+  ));
   return (
     <div className="mp-in">
       <Identity t={t} />
@@ -257,17 +272,8 @@ function Home({ t, areas, featured, albums }: { t: Tools; albums: Album[]; areas
         {gathered(t) && !hasFigure && !quotes.length ? null : <div className={hasFigure && quotes.length ? 'mp-pair' : 'mp-pair is-single'}>
           {hasFigure ? <div className="mp-figure"><strong>{content.figure.value}</strong><span className="mp-soft">{content.figure.label}</span></div> : null}
           {gathered(t) ? null : <div className="mp-stack mp-narrow"><Contacts t={t} /></div>}
-          {quotes.length ? (
-            <div className="mp-quotes">
-              {quotes.map((quote, index) => (
-                <figure className="mp-quote" key={index}>
-                  {quote.rating ? <span className="mp-stars" role="img" aria-label={tr('{n} sur 5', { n: quote.rating })}>{Array.from({ length: quote.rating }, (_, i) => <Ico key={i} name="star" />)}</span> : null}
-                  <blockquote className="mp-lines">{quote.text}</blockquote>
-                  {quote.author || quote.role ? <figcaption className="mp-soft">{[quote.author, quote.role].filter(Boolean).join(', ')}</figcaption> : null}
-                </figure>
-              ))}
-            </div>
-          ) : null}
+          {quotes.length > 1 ? <MicropageQuotes lang={siteLang()} quotes={quoteCards.map((body, index) => ({ body, length: quotes[index].text.length }))} />
+            : quotes.length ? <div className="mp-quotes">{quoteCards}</div> : null}
           {layout === 'mosaique' ? <span className="mp-geo is-square" aria-hidden="true" /> : null}
         </div>}
         {layout === 'riviera' ? <div className="mp-stack mp-narrow"><Contacts t={t} call={false} /></div> : null}
@@ -280,7 +286,10 @@ function Home({ t, areas, featured, albums }: { t: Tools; albums: Album[]; areas
 }
 
 const Top = ({ t, to, label }: { t: Tools; to?: Query; label: string }) => (
-  <nav className="mp-back" aria-label={tr('Navigation')}><a href={t.link(to)}><Ico name="back" />{label}</a><a href={t.link()}>{t.page.content.name}</a></nav>
+  <nav className="mp-back" aria-label={tr('Navigation')}>
+    {to ? <a href={t.link(to)}><Ico name="back" />{label}</a> : <span>{label}</span>}
+    <a className="mp-home" href={t.link()} aria-label={tr('Aller à l’accueil')}><Ico name="home" /><span className="mp-home-long">{tr('Aller à l’accueil')}</span><span className="mp-home-short">{tr('Accueil')}</span></a>
+  </nav>
 );
 
 function Listings({ t, areas, selected, found, items, number, pages }: {
@@ -304,7 +313,7 @@ function Listings({ t, areas, selected, found, items, number, pages }: {
   const total = tr(items.length > 1 ? '{n} biens trouvés' : '{n} bien trouvé', { n: items.length });
   return (
     <div className={mapped ? 'mp-page has-map' : 'mp-page'}>
-      <Top t={t} label={tr('Accueil')} />
+      <Top t={t} label={page.content.name} />
       <main className="mp-main">
         <h1>{searching && items.length ? total : searching ? tr('Résultats de recherche') : selected ? tr('Biens à {name}', { name: selected.name }) : tr('Tous les biens disponibles')}</h1>
         {page.listings.length ? <Search key={kept.join()} t={t} compact area={selected?.key} /> : null}
@@ -404,7 +413,7 @@ export async function MicropageView({ page, sp }: { page: Micropage; sp: Search 
     const t: Tools = { ...base, thumbs: new Map() };
     body = current ? <Detail t={t} p={current} photos={await listPhotos(admin, tenant, current.id)} /> : (
       <div className="mp-page">
-        <Top t={t} label={tr('Accueil')} />
+        <Top t={t} label={content.name} />
         <main className="mp-empty"><h1>{tr('Ce bien n’est plus disponible')}</h1><p className="mp-soft">{tr('Il est peut-être vendu, loué ou retiré de la vente.')}</p><Action icon="home" label={tr('Voir tous les biens disponibles')} end="go" main href={link({ view: 'properties' })} /></main>
       </div>
     );
@@ -428,7 +437,7 @@ export async function MicropageView({ page, sp }: { page: Micropage; sp: Search 
     // The draft preview also shows the albums still waiting for the people's agreement.
     const shown = content.handovers.filter((album) => !album.hidden && album.caption && (album.consent || page.preview));
     const pictures = await signMedia(shown.flatMap((album) => album.photos.flatMap((path, i) => (i ? [path] : [path, smallPath(path)]))));
-    const albums = shown.map(({ id, caption, photos }): Album => {
+    const albums = shuffled(shown).map(({ id, caption, photos }): Album => {
       const found = photos.map((path) => pictures.get(path)).filter((url): url is string => Boolean(url));
       return { id, caption, cover: pictures.get(smallPath(photos[0] ?? '')) ?? found[0] ?? '', photos: found };
     }).filter((album) => album.photos.length);
