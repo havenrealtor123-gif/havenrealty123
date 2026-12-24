@@ -59,6 +59,9 @@ export type MicropageListing = {
   location_mode: 'exact' | 'area';
   latitude: number | null;
   longitude: number | null;
+  state: string;
+  zip: string | null; // null when the address is hidden
+  features: string[];
 };
 
 export const FEATURED_MAX = 8;
@@ -147,7 +150,7 @@ export function starterMicropage(
   }, tenant);
 }
 
-const fold = (value: string) => value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+export const fold = (value: string) => value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
 export type Area = { key: string; name: string; city: string; image: string; hidden: boolean; listings: MicropageListing[] };
 type Located = Pick<MicropageListing, 'city' | 'neighborhood'>;

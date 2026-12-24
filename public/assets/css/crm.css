@@ -933,3 +933,11 @@ a.kpi:hover .kpi-go { transform: translateX(3px); color: var(--gold); }
   .hv .agent-profile-portrait { width: 96px; height: 96px; border-radius: 26px; }
   .hv .agent-profile-portrait .avatar.big { border-radius: 21px; font-size: 32px; }
 }
+
+/* Optional features of a property */
+.hv .feature-fields { border: 0; margin: 0; padding: 0; min-width: 0; }
+.hv .feature-fields legend { padding: 0; margin-bottom: 8px; font-size: 13px; font-weight: 600; }
+.hv .feature-fields > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 2px 14px; }
+.hv .feature-fields label { display: flex; align-items: center; gap: 10px; min-height: 40px; margin: 0; font-weight: 500; cursor: pointer; }
+.hv .feature-fields input[type=checkbox] { min-height: 0; padding: 0; flex: none; }
+.hv .feature-fields p { margin-top: 6px; }

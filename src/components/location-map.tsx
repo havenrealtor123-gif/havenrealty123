@@ -4,10 +4,10 @@ import { useEffect, useRef } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 // OpenFreeMap needs no key. Any MapLibre style URL can replace it without a code change.
-const STYLE = process.env.NEXT_PUBLIC_MAP_STYLE_URL || 'https://tiles.openfreemap.org/styles/liberty';
+export const MAP_STYLE = process.env.NEXT_PUBLIC_MAP_STYLE_URL || 'https://tiles.openfreemap.org/styles/liberty';
 
 /** A circle of about 700 m, drawn instead of a pin when only the area is shown. */
-const circle = (latitude: number, longitude: number) => ({
+export const areaCircle = (latitude: number, longitude: number) => ({
   type: 'Feature' as const, properties: {},
   geometry: { type: 'Polygon' as const, coordinates: [Array.from({ length: 65 }, (_, i) => {
     const angle = (i / 64) * 2 * Math.PI;
@@ -34,7 +34,7 @@ export function LocationMap({ latitude, longitude, exact, onMove, onFail }: {
     let map: import('maplibre-gl').Map | undefined;
     void import('maplibre-gl').then(({ default: maplibre }) => {
       if (stopped || !box.current) return;
-      map = new maplibre.Map({ container: box.current, style: STYLE, center: [longitude, latitude], zoom: exact ? 15 : 13, cooperativeGestures: !move.current, attributionControl: { compact: false } });
+      map = new maplibre.Map({ container: box.current, style: MAP_STYLE, center: [longitude, latitude], zoom: exact ? 15 : 13, cooperativeGestures: !move.current, attributionControl: { compact: false } });
       map.addControl(new maplibre.NavigationControl({ showCompass: false }));
       let ready = false;
       // A tile error after loading is harmless; a style that never loads is not.
@@ -42,12 +42,12 @@ export function LocationMap({ latitude, longitude, exact, onMove, onFail }: {
       const pin = exact || move.current ? new maplibre.Marker({ color: '#0e5c49', draggable: Boolean(move.current) }).setLngLat([longitude, latitude]).addTo(map) : null;
       const show = (lat: number, lng: number) => {
         pin?.setLngLat([lng, lat]);
-        (map?.getSource('area') as import('maplibre-gl').GeoJSONSource | undefined)?.setData(circle(lat, lng));
+        (map?.getSource('area') as import('maplibre-gl').GeoJSONSource | undefined)?.setData(areaCircle(lat, lng));
       };
       map.on('load', () => {
         ready = true;
         if (exact || !map) return;
-        map.addSource('area', { type: 'geojson', data: circle(pin?.getLngLat().lat ?? latitude, pin?.getLngLat().lng ?? longitude) });
+        map.addSource('area', { type: 'geojson', data: areaCircle(pin?.getLngLat().lat ?? latitude, pin?.getLngLat().lng ?? longitude) });
         map.addLayer({ id: 'area', type: 'fill', source: 'area', paint: { 'fill-color': '#0e5c49', 'fill-opacity': 0.2, 'fill-outline-color': '#0e5c49' } });
       });
       place.current = (lat, lng) => { show(lat, lng); map?.easeTo({ center: [lng, lat] }); };

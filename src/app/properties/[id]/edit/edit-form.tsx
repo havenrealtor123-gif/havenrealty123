@@ -3,6 +3,7 @@
 import { useActionState } from 'react';
 import { updateProperty, type PropertyState } from '../../actions';
 import { TYPES } from '../../constants';
+import { FeatureFields } from '../../feature-fields';
 import { LocationFields, type LocationValues } from '../../location-fields';
 
 const initial: PropertyState = {};
@@ -32,6 +33,7 @@ export type PropertyValues = {
   title: string;
   neighborhood: string;
   rooms: number | null;
+  features: string[];
 } & LocationValues;
 
 export function PropertyEditForm({
@@ -124,6 +126,7 @@ export function PropertyEditForm({
           <label htmlFor="pe-description">Description</label>
           <textarea id="pe-description" name="description" rows={4} defaultValue={property.description} />
         </div>
+        <FeatureFields value={property.features} />
       </div>
 
       <hr className="divider" />

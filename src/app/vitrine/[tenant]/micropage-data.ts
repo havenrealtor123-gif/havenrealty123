@@ -63,7 +63,7 @@ export async function loadMicropage(tenant: string, sp: Search): Promise<Micropa
     page = { layout: published.renderer, content: sanitizeMicropage(published.content, tenant) };
   }
   const [listings, locale, meta] = await Promise.all([
-    supabase.rpc('haven_public_micropage_listings', { target: tenant }),
+    supabase.rpc('haven_public_search_listings', { target: tenant }),
     supabase.rpc('haven_public_locale', { target: tenant }),
     supabase.rpc('haven_public_site_meta', { target: tenant }),
   ]);
