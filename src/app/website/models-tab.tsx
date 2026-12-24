@@ -4,7 +4,7 @@ import { createAdminClient } from '../../lib/supabase/admin';
 import { Badge, Card } from '../../lib/ui/primitives';
 import { Ico } from '../../lib/ui/icons';
 import { plans, type Plan } from '../../core/catalog';
-import { groupAreas, isMicropageLayout, MICROPAGE_LAYOUTS, listingTitle, placeLabel, sanitizeMicropage, starterMicropage, type MicropageListing } from '../../core/micropage';
+import { groupAreas, isMicropageLayout, MICROPAGE_LAYOUTS, listingTitle, placeLabel, sanitizeMicropage, smallPath, starterMicropage, type MicropageListing } from '../../core/micropage';
 import { listThumbs } from '../vitrine/[tenant]/listing-photos';
 import type { WebsiteConfig } from './constants';
 import { allFonts } from '../vitrine/[tenant]/micropage-fonts';
@@ -87,12 +87,13 @@ export async function ModelsTab({ tenant, company, plan, config, canEdit, type }
   const listings = (data ?? []) as MicropageListing[];
   const areas = groupAreas(listings, content.areas);
   const admin = createAdminClient();
-  const paths = [...new Set([content.photo, content.cover, ...areas.map((area) => area.image)].filter(Boolean))];
+  const small = new Map(content.handovers.flatMap((album) => album.photos.map((path) => [smallPath(path), path] as const)));
+  const paths = [...new Set([content.photo, content.cover, ...areas.map((area) => area.image), ...small.keys()].filter(Boolean))];
   const [signed, thumbs] = await Promise.all([
     paths.length ? admin.storage.from('haven-media').createSignedUrls(paths, 3600) : null,
     listThumbs(admin, tenant, areas.map((area) => area.listings[0].id)),
   ]);
-  const media = Object.fromEntries((signed?.data ?? []).flatMap((item) => (item.path && item.signedUrl ? [[item.path, item.signedUrl]] : [])));
+  const media = Object.fromEntries((signed?.data ?? []).flatMap((item) => (item.path && item.signedUrl ? [[small.get(item.path) ?? item.path, item.signedUrl]] : [])));
   const choices = models.filter((model) => model.kind === 'micropage' && isMicropageLayout(model.layout))
     .sort((a, b) => (MICROPAGE_LAYOUTS as readonly string[]).indexOf(a.layout) - (MICROPAGE_LAYOUTS as readonly string[]).indexOf(b.layout));
   return (

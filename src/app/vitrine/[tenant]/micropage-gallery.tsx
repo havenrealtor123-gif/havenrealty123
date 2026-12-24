@@ -8,7 +8,7 @@ type Point = { x: number; y: number };
 const FIT: View = { scale: 1, x: 0, y: 0 };
 const MAX = 4;
 
-const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>;
+export const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>;
 
 /** Photos of a listing. The large one opens full screen, unless it is only a placeholder. */
 export function MicropageGallery({ photos, title, lang, zoom }: { photos: string[]; title: string; lang: Lang; zoom: boolean }) {
@@ -39,8 +39,8 @@ export function MicropageGallery({ photos, title, lang, zoom }: { photos: string
   );
 }
 
-function Viewer({ photos, current, alt, lang, onSelect, onClose }: {
-  photos: string[]; current: number; alt: string; lang: Lang; onSelect: (index: number) => void; onClose: () => void;
+export function Viewer({ photos, current, alt, caption, lang, onSelect, onClose }: {
+  photos: string[]; current: number; alt: string; caption?: string; lang: Lang; onSelect: (index: number) => void; onClose: () => void;
 }) {
   const tr = translator(lang);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -161,6 +161,7 @@ function Viewer({ photos, current, alt, lang, onSelect, onClose }: {
         <button type="button" aria-label={tr('Zoomer')} aria-disabled={view.scale >= MAX} onClick={() => zoomAt(1.5)}><Icon d="M5 12h14M12 5v14" /></button>
         <button type="button" aria-label={tr('Fermer')} onClick={() => dialog.current?.close()}><Icon d="M6 6l12 12M18 6L6 18" /></button>
       </div>
+      {caption ? <p className="mp-view-caption">{caption}</p> : null}
       {many ? <>
         <button type="button" className="mp-view-prev" aria-label={tr('Image précédente')} onClick={() => go(-1)}><Icon d="M15 5l-7 7 7 7" /></button>
         <button type="button" className="mp-view-next" aria-label={tr('Image suivante')} onClick={() => go(1)}><Icon d="M9 5l7 7-7 7" /></button>

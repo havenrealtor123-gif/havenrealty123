@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { createAdminClient } from '../../../lib/supabase/admin';
 import {
   areaName, featuredListings, groupAreas, listingFacts, listingPrice, listingTitle, phoneLink, placeLabel,
-  SOCIALS, whatsappLink, type Area, type MicropageListing,
+  smallPath, SOCIALS, whatsappLink, type Area, type MicropageListing,
 } from '../../../core/micropage';
 import { shortPrice } from '../../../core/i18n';
 import {
@@ -15,6 +15,7 @@ import { themeVars } from '../../../core/micropage-theme';
 import { allFonts, micropageFonts } from './micropage-fonts';
 import { MicropageMap, MicropageRequests } from './micropage-client';
 import { MicropageGallery } from './micropage-gallery';
+import { MicropageHandovers, type Album } from './micropage-handovers';
 import { MicropageResultsMap, type MapItem } from './micropage-results-map';
 import { MicropageSearch, MicropageSort } from './micropage-search';
 
@@ -228,7 +229,7 @@ function Search({ t, compact, area }: { t: Tools; compact?: boolean; area?: stri
 
 const count = (n: number) => tr(n > 1 ? '{n} biens' : '{n} bien', { n });
 
-function Home({ t, areas, featured }: { t: Tools; areas: (Area & { url?: string })[]; featured: MicropageListing[] }) {
+function Home({ t, areas, featured, albums }: { t: Tools; albums: Album[]; areas: (Area & { url?: string })[]; featured: MicropageListing[] }) {
   const { content, layout } = t.page;
   const quotes = content.testimonials;
   const hasFigure = Boolean(content.figure.value);
@@ -251,6 +252,7 @@ function Home({ t, areas, featured }: { t: Tools; areas: (Area & { url?: string 
             </div>
           </section>
         ) : null}
+        {albums.length ? <MicropageHandovers albums={albums} lang={siteLang()} /> : null}
         {t.page.visits && !gathered(t) ? <div className="mp-narrow"><Visit t={t} main /></div> : null}
         {gathered(t) && !hasFigure && !quotes.length ? null : <div className={hasFigure && quotes.length ? 'mp-pair' : 'mp-pair is-single'}>
           {hasFigure ? <div className="mp-figure"><strong>{content.figure.value}</strong><span className="mp-soft">{content.figure.label}</span></div> : null}
@@ -423,7 +425,14 @@ export async function MicropageView({ page, sp }: { page: Micropage; sp: Search 
     const featured = featuredListings(listings, content.featured);
     const covers = areas.filter((area) => !media.get(area.image)).map((area) => area.listings[0].id);
     const thumbs = await listThumbs(admin, tenant, [...new Set([...featured.map((p) => p.id), ...covers])]);
-    body = <Home t={{ ...base, thumbs }} featured={featured} areas={areas.map((area) => ({ ...area, url: media.get(area.image) || thumbs.get(area.listings[0].id) }))} />;
+    // The draft preview also shows the albums still waiting for the people's agreement.
+    const shown = content.handovers.filter((album) => !album.hidden && album.caption && (album.consent || page.preview));
+    const pictures = await signMedia(shown.flatMap((album) => album.photos.flatMap((path, i) => (i ? [path] : [path, smallPath(path)]))));
+    const albums = shown.map(({ id, caption, photos }): Album => {
+      const found = photos.map((path) => pictures.get(path)).filter((url): url is string => Boolean(url));
+      return { id, caption, cover: pictures.get(smallPath(photos[0] ?? '')) ?? found[0] ?? '', photos: found };
+    }).filter((album) => album.photos.length);
+    body = <Home albums={albums} t={{ ...base, thumbs }} featured={featured} areas={areas.map((area) => ({ ...area, url: media.get(area.image) || thumbs.get(area.listings[0].id) }))} />;
   }
 
   const vars = themeVars(layout, content.theme);
