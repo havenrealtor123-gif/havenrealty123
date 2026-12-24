@@ -564,6 +564,36 @@ html:has(.mp-view[open]){overflow:hidden}
 @container(min-width:480px){.mp-keys-row{--shown:2.25}}
 @container(min-width:680px){.mp-keys-row{--shown:3}}
 @media(min-width:1040px){.mp-keys-row{--shown:3}}
-@container(min-width:980px){.mp-keys-row{--shown:4}}
-@container(min-width:1240px){.mp-keys-row{--shown:5}}
+@media(min-width:1100px){.mp-keys-row{--shown:4}}
 @media(prefers-reduced-motion:reduce){.mp .mp-key-pic img{transition:none}}
+
+/* testimonials: one at a time, all in the same cell so that the height never jumps */
+.mp .mp-quotes.is-slides{grid-template-columns:minmax(0,1fr);grid-template-rows:1fr auto;gap:14px;align-content:stretch;min-width:0}
+.mp-quotes-view{display:grid;grid-template-columns:minmax(0,1fr);overflow:hidden;touch-action:pan-y}
+.mp-quotes-view>*{grid-area:1/1;display:grid;visibility:hidden}
+.mp-quotes-view>.is-now{visibility:visible}
+.mp-quotes-view>.is-in{animation:mp-in .6s cubic-bezier(.22,.8,.3,1)}
+.mp-quotes-view>.is-out{animation:mp-out .6s cubic-bezier(.22,.8,.3,1)}
+@keyframes mp-in{from{transform:translateX(calc(104%*var(--way)))}}
+@keyframes mp-out{from{visibility:visible}to{visibility:visible;transform:translateX(calc(-104%*var(--way)))}}
+.mp .is-slides .mp-quote{align-content:center}
+.mp .is-slides .mp-quote blockquote{overflow-wrap:anywhere}
+.mp-quotes-nav{display:flex;align-items:center;justify-content:center;gap:4px}
+.mp-quotes-nav>div{display:flex}
+.mp-quotes-nav>span{min-width:64px;text-align:center;font-variant-numeric:tabular-nums}
+.mp-quotes-nav button{width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:none}
+.mp-quotes-nav button:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
+.mp-quotes-nav .mp-dot{width:28px}
+.mp-dot::before{content:'';width:9px;height:9px;border-radius:99px;background:currentColor;opacity:.35;transition:width .25s,opacity .25s}
+.mp-dot[aria-current]::before{width:22px;opacity:1}
+[data-model=riviera] .mp-quotes.is-slides,[data-model=mosaique] .mp-quotes.is-slides{padding-bottom:16px}
+[data-model=carnet] .mp-quotes-nav{justify-content:flex-start;margin-left:-14px}
+@keyframes mp-fade{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){.mp-quotes-view>.is-in{animation:mp-fade .4s}.mp-quotes-view>.is-out{animation:none}}
+
+/* "Aller à l'accueil", top right of every page but the home */
+.mp-back>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mp .mp-home{flex:none;padding:0 18px 0 14px;border:1px solid var(--line);border-radius:min(var(--r),99px);background:var(--card);color:var(--ink);transition:background .2s,color .2s,border-color .2s}
+.mp .mp-home:hover{background:var(--main);border-color:var(--main);color:var(--on)}
+.mp-home-short{display:none}
+@media(max-width:520px){.mp-home-long{display:none}.mp-home-short{display:inline}}

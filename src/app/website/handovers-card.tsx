@@ -33,7 +33,6 @@ export function HandoversCard({ albums, urls, busy, change, send }: {
   const [sending, setSending] = useState<{ id: string; done: number; total: number } | null>(null);
   const [notice, setNotice] = useState<{ id: string; text: string } | null>(null);
   const patch = (id: string, next: (album: Handover) => Handover) => change((all) => all.map((album) => (album.id === id ? next(album) : album)));
-  const move = (index: number, step: number) => change((all) => { const next = [...all]; [next[index], next[index + step]] = [next[index + step], next[index]]; return next; });
   const add = (album: Handover, list: FileList | null) => {
     const files = [...(list ?? [])], room = HANDOVER_PHOTOS_MAX - album.photos.length, kept = files.slice(0, room);
     setNotice(files.length > room ? { id: album.id, text: `${HANDOVER_PHOTOS_MAX} photos au maximum par album : ${files.length - room} non ajoutée${files.length - room > 1 ? 's' : ''}.` } : null);
@@ -43,7 +42,7 @@ export function HandoversCard({ albums, urls, busy, change, send }: {
       (done) => setSending(done < kept.length ? { id: album.id, done, total: kept.length } : null));
   };
   return (
-    <Card title="Nos remises de clés" sub="Un album par remise de clés. La première photo sert de couverture."
+    <Card title="Nos remises de clés" sub="Un album par remise de clés. La première photo sert de couverture. L’ordre des albums change à chaque visite."
       action={albums.length < HANDOVERS_MAX ? <button type="button" className="btn small-btn" disabled={busy} onClick={() => change((all) => [{ id: crypto.randomUUID(), caption: '', photos: [], consent: false, hidden: false }, ...all])}><Ico name="plus" sm /> Nouvel album</button> : null}>
       {albums.length ? albums.map((album, index) => {
         const name = album.caption.trim() || `Album ${index + 1}`;
@@ -73,8 +72,6 @@ export function HandoversCard({ albums, urls, busy, change, send }: {
             <label className="mpe-agree small"><input type="checkbox" checked={album.consent} onChange={(event) => patch(album.id, (now) => ({ ...now, consent: event.target.checked }))} /> J’ai l’accord des personnes photographiées pour publier leurs photos et leur nom.</label>
             <div className="inline">
               <label className="inline small"><input type="checkbox" checked={!album.hidden} onChange={(event) => patch(album.id, (now) => ({ ...now, hidden: !event.target.checked }))} /> Visible</label>
-              <button type="button" className="icon-btn" disabled={index === 0} onClick={() => move(index, -1)} aria-label={`Monter ${name}`}><span className="flip"><Ico name="down" sm /></span></button>
-              <button type="button" className="icon-btn" disabled={index === albums.length - 1} onClick={() => move(index, 1)} aria-label={`Descendre ${name}`}><Ico name="down" sm /></button>
               <button type="button" className="btn small-btn" disabled={busy} onClick={() => change((all) => all.filter((item) => item.id !== album.id))}><Ico name="trash" sm /> Supprimer l’album</button>
             </div>
           </div>
