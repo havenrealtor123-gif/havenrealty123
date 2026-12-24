@@ -38,12 +38,10 @@ export default async function EditInquiryPage({ params }: PageProps<'/inquiries/
           </Link>
         }
       />
-      <div className="grid two">
-        <div className="stack">
-          <Card title="Détails de la demande">
-            <InquiryEditForm inquiry={inquiry} leads={leads} properties={properties} />
-          </Card>
-        </div>
+      <div className="form-page">
+        <Card title="Détails de la demande">
+          <InquiryEditForm inquiry={inquiry} leads={leads} properties={properties} />
+        </Card>
       </div>
     </AppShell>
   );

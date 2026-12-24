@@ -1,9 +1,11 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Ico } from '../../lib/ui/icons';
-import { Badge } from '../../lib/ui/primitives';
+import { Badge, StatCard } from '../../lib/ui/primitives';
+import { ConfirmForm } from '../../components/form-controls';
+import { Modal } from '../../components/modal';
 import {
   HAVEN_SUFFIX,
   PLAN_FEATURES,
@@ -48,13 +50,19 @@ export function DomainsPanel({
 
   const [slug, setSlug] = useState(config.slug || currentSlug);
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
-  const [toast, setToast] = useState('');
+  const [toast, setNote] = useState<{ text: string; refused: boolean } | null>(null);
+  const setToast = (text: string, refused = false) => setNote({ text, refused });
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setNote(null), 6000);
+    return () => clearTimeout(timer);
+  }, [toast]);
   async function copyText(value: string) {
     try {
       await navigator.clipboard.writeText(value);
       setToast('Copié dans le presse-papiers.');
     } catch {
-      setToast('Copie impossible. Sélectionnez et copiez la valeur affichée.');
+      setToast('Copie impossible. Sélectionnez et copiez la valeur affichée.', true);
     }
   }
 
@@ -76,7 +84,7 @@ export function DomainsPanel({
         setToast(okMsg);
         router.refresh();
       } else {
-        setToast(res.error ?? 'Action impossible.');
+        setToast(res.error ?? 'Action impossible.', true);
       }
     });
 
@@ -95,7 +103,14 @@ export function DomainsPanel({
       setFeedback({ ok: false, msg: issue });
       return;
     }
+    setFeedback(null);
     run(() => saveSlug(slug.trim().toLowerCase()), 'Sous-domaine enregistré dans HAVEN.');
+  };
+
+  const onRemove = async (id: string) => {
+    const res = await removeDomain(id);
+    setToast(res.ok ? 'Domaine retiré.' : res.error ?? 'Action impossible.', !res.ok);
+    router.refresh();
   };
 
   // --- custom domains -------------------------------------------------------
@@ -155,11 +170,7 @@ export function DomainsPanel({
 
   return (
     <>
-      {toast ? (
-        <div className="notice" role="status" style={{ marginBottom: 14 }}>
-          <Ico name="check" sm /> {toast}
-        </div>
-      ) : null}
+      <div role="status">{toast ? <p className={`toast ${toast.refused ? 'refused' : ''}`}>{toast.text}</p> : null}</div>
 
       <div className="v3-domain-intro">
         <div>
@@ -167,7 +178,7 @@ export function DomainsPanel({
             <h2>Mes domaines</h2>
             <Badge tone="amber">Mode démonstration</Badge>
           </div>
-          <p className="muted small" style={{ marginTop: 6 }}>
+          <p className="muted small">
             Personnalisez l’adresse de votre site immobilier, sans changer son contenu ni vos données CRM.
           </p>
         </div>
@@ -194,34 +205,10 @@ export function DomainsPanel({
         </div>
       </div>
 
-      <div className="grid three v3-domain-kpis">
-        <div className="card kpi">
-          <div className="kpi-top">
-            <span className="kpi-icon">
-              <Ico name="globe" />
-            </span>
-          </div>
-          <div className="muted small">Adresse principale</div>
-          <div className="v3-domain-value">{primaryDomain(config, company)}</div>
-        </div>
-        <div className="card kpi">
-          <div className="kpi-top">
-            <span className="kpi-icon">
-              <Ico name="building" />
-            </span>
-          </div>
-          <div className="muted small">Domaines personnalisés</div>
-          <div className="value mono">{config.domains.length}</div>
-        </div>
-        <div className="card kpi">
-          <div className="kpi-top">
-            <span className="kpi-icon">
-              <Ico name="check" />
-            </span>
-          </div>
-          <div className="muted small">Connexions simulées</div>
-          <div className="value mono">{verifiedCount}</div>
-        </div>
+      <div className="grid stat-cards wide-values">
+        <StatCard icon="globe" value={<span className="domain-value">{primaryDomain(config, company)}</span>} label="Adresse principale" />
+        <StatCard icon="building" tone="gold" value={config.domains.length} label="Domaines personnalisés" />
+        <StatCard icon="check" value={verifiedCount} label="Connexions simulées" />
       </div>
 
       <div className="v3-domains-grid">
@@ -263,13 +250,13 @@ export function DomainsPanel({
                 Exemple : {(slug.trim().toLowerCase() || 'mon-agence') + '.' + HAVEN_SUFFIX}
               </p>
               {feedback ? (
-                <p className={`v3-feedback ${feedback.ok ? 'success' : 'error'}`} role="status">
+                <p className={`form-msg ${feedback.ok ? 'ok' : 'error'}`} role="status">
                   {feedback.msg}
                 </p>
               ) : null}
             </div>
             <div className="inline v3-wrap">
-              <button type="button" className="btn ghost" onClick={checkSlug}>
+              <button type="button" className="btn" disabled={pending} onClick={checkSlug}>
                 <Ico name="search" /> Vérifier la disponibilité
               </button>
               <button type="button" className="btn primary" disabled={!canEdit || pending} onClick={onSaveSlug}>
@@ -351,7 +338,7 @@ export function DomainsPanel({
                         {config.primaryDomainId === d.id ? <Badge tone="purple">Principal</Badge> : null}
                       </div>
                       <div className="small muted">Domaine personnalisé</div>
-                      <div className="inline v3-wrap" style={{ marginTop: 7 }}>
+                      <div className="inline v3-wrap">
                         <Badge tone={color}>{label}</Badge>
                         {active ? (
                           <span className="small muted">
@@ -406,16 +393,16 @@ export function DomainsPanel({
                           <Ico name="x" />
                         </button>
                       ) : null}
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        title="Retirer le domaine"
-                        aria-label="Retirer le domaine"
+                      <ConfirmForm
+                        action={() => onRemove(d.id)}
+                        fields={{}}
+                        className="icon-btn danger"
+                        ariaLabel={`Retirer ${d.name}`}
                         disabled={!canEdit || pending}
-                        onClick={() => run(() => removeDomain(d.id), 'Domaine retiré.')}
-                      >
-                        <Ico name="trash" />
-                      </button>
+                        title="Retirer ce domaine ?"
+                        text={`${d.name} ne sera plus relié à votre site. Votre sous-domaine Haven reste disponible.`}
+                        confirmLabel="Retirer le domaine"
+                      />
                     </div>
                   </div>
                 );
@@ -493,7 +480,7 @@ export function DomainsPanel({
 
       {/* Add-domain modal */}
       {addOpen ? (
-        <ModalShell onClose={() => setAddOpen(false)} title="Connecter un domaine personnalisé">
+        <Modal onClose={() => setAddOpen(false)} title="Connecter un domaine personnalisé">
           <div className="stack">
             <p className="muted small">
               Utilisez un domaine dont vous êtes propriétaire. Aucun achat ni changement DNS ne sera effectué par cette
@@ -515,7 +502,7 @@ export function DomainsPanel({
               Saisissez uniquement le domaine, sans https://, port ni chemin.
             </p>
             {addError ? (
-              <p className="v2-form-error" role="alert" style={{ color: '#c0262d' }}>
+              <p className="form-msg error" role="alert">
                 {addError}
               </p>
             ) : null}
@@ -528,23 +515,23 @@ export function DomainsPanel({
               </button>
             </div>
           </div>
-        </ModalShell>
+        </Modal>
       ) : null}
 
       {/* Subscription modal */}
       {subOpen ? (
-        <ModalShell onClose={() => setSubOpen(false)} title="Votre abonnement">
+        <Modal onClose={() => setSubOpen(false)} title="Votre abonnement">
           <div className="stack">
             <p>Votre offre actuelle est <strong>{plan}</strong>.</p>
             <p className="muted">Le sous-domaine Haven est inclus. Les offres Premium et Team permettent aussi de configurer un domaine personnalisé.</p>
             <a className="btn primary" href="/account">Voir mon abonnement dans les paramètres</a>
           </div>
-        </ModalShell>
+        </Modal>
       ) : null}
 
       {/* DNS modal */}
       {dnsDomain ? (
-        <ModalShell onClose={() => setDnsId(null)} title="Configuration DNS">
+        <Modal onClose={() => setDnsId(null)} title="Configuration DNS">
           <div className="stack">
             <div className="v3-domain-current">
               <span className="kpi-icon">
@@ -608,7 +595,7 @@ export function DomainsPanel({
               <span className="grow">Simuler la validation des enregistrements DNS</span>
             </label>
             {dnsError ? (
-              <p className="v2-form-error" role="alert" style={{ color: '#c0262d' }}>
+              <p className="form-msg error" role="alert">
                 {dnsError}
               </p>
             ) : null}
@@ -621,36 +608,8 @@ export function DomainsPanel({
               </button>
             </div>
           </div>
-        </ModalShell>
+        </Modal>
       ) : null}
     </>
-  );
-}
-
-function ModalShell({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
-  return (
-    <div
-      role="presentation"
-      onClick={onClose}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: '#0007',
-        display: 'grid',
-        placeItems: 'center',
-        padding: 16,
-        zIndex: 1000,
-      }}
-    >
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
-        <div className="card-head">
-          <h2>{title}</h2>
-          <button type="button" className="icon-btn" aria-label="Fermer" onClick={onClose}>
-            <Ico name="x" />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
   );
 }

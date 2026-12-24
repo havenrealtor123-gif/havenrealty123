@@ -62,7 +62,7 @@ export async function addLead(_prev: LeadState, formData: FormData): Promise<Lea
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { error: 'Session expirée, reconnecte-toi.' };
+  if (!user) return { error: 'Session expirée, reconnectez-vous.' };
 
   const { data: membership } = await supabase
     .from('tenant_members')
@@ -98,7 +98,7 @@ export async function updateLead(_prev: LeadState, formData: FormData): Promise<
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { error: 'Session expirée, reconnecte-toi.' };
+  if (!user) return { error: 'Session expirée, reconnectez-vous.' };
 
   // RLS scopes the update to the user's tenant.
   const { data: updated, error } = await supabase.from('leads').update({ ...parsed.fields }).eq('id', id).select('id').maybeSingle();
@@ -169,7 +169,7 @@ async function patchDetails(
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return 'Session expirée, reconnecte-toi.';
+  if (!user) return 'Session expirée, reconnectez-vous.';
 
   const { data, error: readError } = await supabase.from('leads').select('details').eq('id', id).maybeSingle();
   if (readError) return readError.message;
@@ -197,7 +197,7 @@ export async function updateLeadInline(_prev: LeadState, formData: FormData): Pr
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { error: 'Session expirée, reconnecte-toi.' };
+  if (!user) return { error: 'Session expirée, reconnectez-vous.' };
 
   const { data: updated, error } = await supabase.from('leads').update({ ...parsed.fields }).eq('id', id).select('id').maybeSingle();
   if (error) {

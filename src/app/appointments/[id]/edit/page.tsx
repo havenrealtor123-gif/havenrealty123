@@ -4,7 +4,8 @@ import { notFound, redirect } from 'next/navigation';
 import { createClient } from '../../../../lib/supabase/server';
 import { AppShell } from '../../../../components/app-shell';
 import { getShellData } from '../../../../lib/ui/shell-data';
-import { PageHead, Card } from '../../../../lib/ui/primitives';
+import { ConfirmForm, SubmitButton } from '../../../../components/form-controls';
+import { PageHead, Card, Badge } from '../../../../lib/ui/primitives';
 import { Ico } from '../../../../lib/ui/icons';
 import { AppointmentEditForm, type AppointmentValues } from './edit-form';
 import type { LeadOption } from '../../constants';
@@ -42,16 +43,27 @@ export default async function EditAppointmentPage({ params }: PageProps<'/appoin
           <Card title="Détails du rendez-vous">
             <AppointmentEditForm appointment={appointment} leads={leads} />
           </Card>
-          <Card title="Suivi du rendez-vous">
-            <form action={setAppointmentDone} className="inline">
+        </div>
+        <div className="stack">
+          <Card title="Suivi du rendez-vous" action={<Badge tone={data.done ? 'green' : 'amber'}>{data.done ? 'Effectué' : 'À faire'}</Badge>}>
+            <form action={setAppointmentDone}>
               <input type="hidden" name="id" value={id} />
               <input type="hidden" name="done" value={String(!data.done)} />
-              <button type="submit" className="btn">{data.done ? 'Marquer à faire' : 'Marquer comme effectué'}</button>
+              <SubmitButton icon={data.done ? 'clock' : 'check'} className="btn block">
+                {data.done ? 'Marquer à faire' : 'Marquer comme effectué'}
+              </SubmitButton>
             </form>
-            <form action={deleteAppointment} style={{ marginTop: 12 }}>
-              <input type="hidden" name="id" value={id} />
-              <button type="submit" className="btn danger">Supprimer le rendez-vous</button>
-            </form>
+            <hr className="divider" />
+            <ConfirmForm
+              action={deleteAppointment}
+              fields={{ id }}
+              title="Supprimer ce rendez-vous ?"
+              text={`« ${appointment.title} » sera retiré du calendrier. Cette action est définitive.`}
+              confirmLabel="Supprimer"
+              className="btn danger block"
+            >
+              Supprimer le rendez-vous
+            </ConfirmForm>
           </Card>
         </div>
       </div>

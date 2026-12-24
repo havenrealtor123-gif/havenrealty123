@@ -4,14 +4,14 @@ import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
 import { AppShell } from '../../components/app-shell';
 import { getShellData } from '../../lib/ui/shell-data';
-import { PageHead, Card, Chart } from '../../lib/ui/primitives';
+import { CountUp } from '../../components/count-up';
+import { RefreshButton } from '../../components/refresh-button';
+import { PageHead, Card, Bars, RankBars, StatCard, Empty, ErrorState } from '../../lib/ui/primitives';
 import { Ico } from '../../lib/ui/icons';
 import { num } from '../../lib/ui/format';
 import { STAGES } from '../leads/constants';
 
 export const metadata: Metadata = { title: 'Analytics — Haven' };
-
-const PALETTE = ['#3568e8', '#5bb6a2', '#9d83df', '#f2b66b', '#93a5c1', '#e38d9e'];
 
 export default async function AnalyticsPage({ searchParams }: PageProps<'/analytics'>) {
   const sp = await searchParams;
@@ -34,16 +34,16 @@ export default async function AnalyticsPage({ searchParams }: PageProps<'/analyt
   const rate = leads.length ? Math.round((won / leads.length) * 100) : 0;
   const totalViews = properties.reduce((s, p) => s + (p.views || 0), 0);
 
-  const kpis: [string, string | number][] = [
-    ['Prospects enregistrés', leads.length],
-    ['Taux de conversion', `${rate} %`],
-    ['Demandes reçues', inquiries.length],
-    ['Vues des annonces', num(totalViews)],
+  const failed = leadsRes.error || propsRes.error || inqRes.error;
+  const kpis = [
+    { icon: 'users', tone: '', label: 'Prospects enregistrés', value: num(leads.length) },
+    { icon: 'chart', tone: 'gold', label: 'Taux de conversion', value: `${rate} %` },
+    { icon: 'inbox', tone: '', label: 'Demandes reçues', value: num(inquiries.length) },
+    { icon: 'eye', tone: 'gold', label: 'Vues des annonces', value: num(totalViews) },
   ];
 
   // Leads per month over the selected period (bar chart).
-  // Uses details.created_at when available; counts leads without a date in the
-  // current month so they still appear somewhere.
+  // Undated leads are left out, as on the dashboard, and mentioned under the chart.
   const labels: string[] = [];
   const values: number[] = [];
   const base = new Date();
@@ -52,27 +52,19 @@ export default async function AnalyticsPage({ searchParams }: PageProps<'/analyt
     const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     const lbl = d.toLocaleDateString('fr-FR', { month: 'short' });
     labels.push(lbl.charAt(0).toUpperCase() + lbl.slice(1));
-    values.push(
-      leads.filter((l) => {
-        const ca = l.details?.created_at;
-        if (ca) return ca.slice(0, 7) === ym;
-        // Leads without a date count in the current month.
-        return i === 0;
-      }).length,
-    );
+    values.push(leads.filter((l) => l.details?.created_at?.slice(0, 7) === ym).length);
   }
 
-  // Lead sources → donut (conic-gradient).
-  const sources = [...new Set(leads.map((l) => l.source || 'Inconnue'))];
-  const counts = sources.map((s) => leads.filter((l) => (l.source || 'Inconnue') === s).length);
-  let cursor = 0;
-  const gradient = counts
-    .map((n, i) => {
-      const a = cursor;
-      cursor += (n / Math.max(1, leads.length)) * 100;
-      return `${PALETTE[i % PALETTE.length]} ${a}% ${cursor}%`;
-    })
-    .join(',');
+  const undated = leads.filter((l) => !l.details?.created_at).length;
+
+  const sources = [...new Set(leads.map((l) => l.source || 'Non renseignée'))]
+    .map((label) => ({ label, value: leads.filter((l) => (l.source || 'Non renseignée') === label).length }))
+    .sort((a, b) => b.value - a.value);
+
+  // A lost lead does not say how far it went: it is counted apart, never in the funnel.
+  const lost = leads.filter((l) => l.stage === 'Perdu').length;
+  const path = STAGES.filter((s) => s !== 'Perdu');
+  const funnel = path.map((label, i) => ({ label, value: leads.filter((l) => path.indexOf(l.stage) >= i).length }));
 
   return (
     <AppShell active="analytics" displayName={shell.displayName} company={shell.company} pendingTasks={shell.pendingTasks}>
@@ -80,118 +72,109 @@ export default async function AnalyticsPage({ searchParams }: PageProps<'/analyt
         title="Analytics"
         desc="Mesurez votre performance commerciale et celle de vos annonces."
         actions={
-          <>
-            <div className="seg">
-              <a className={`btn ${period === 6 ? 'active' : ''}`} href="/analytics?period=6">
-                6 mois
-              </a>
-              <a className={`btn ${period === 3 ? 'active' : ''}`} href="/analytics?period=3">
-                3 mois
-              </a>
-            </div>
-            <a className="btn primary" href="/analytics/export">
-              <Ico name="download" sm />
-              Exporter les indicateurs
-            </a>
-          </>
+          <a className="btn primary" href="/analytics/export">
+            <Ico name="download" sm />
+            Exporter les indicateurs
+          </a>
         }
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 13, marginBottom: 18 }}>
-        {kpis.map(([t, v]) => (
-          <div className="card pad" key={t}>
-            <span className="muted small">{t}</span>
-            <div style={{ fontSize: 28, fontWeight: 720, marginTop: 8 }}>{v}</div>
+      {failed ? (
+        <section className="card">
+          <ErrorState action={<RefreshButton />}>Vos indicateurs n’ont pas pu être chargés. Réessayez.</ErrorState>
+        </section>
+      ) : (
+        <>
+          <div className="grid stat-cards four">
+            {kpis.map((k) => (
+              <StatCard key={k.label} icon={k.icon} tone={k.tone} label={k.label} value={<CountUp text={k.value} />} />
+            ))}
           </div>
-        ))}
-      </div>
 
-      <div className="grid equal">
-        <Card title="Leads par mois" sub="Historique fictif indépendant du CRM courant">
-          <Chart values={values} labels={labels} kind="bar" />
-        </Card>
-
-        <Card title="Sources des leads" sub="Répartition actuelle">
-          <div className="donut-wrap">
-            <div className="donut" style={{ background: gradient ? `conic-gradient(${gradient})` : 'var(--line)' }}>
-              <div className="donut-label">
-                <strong>{leads.length}</strong>
-                <span className="small muted">leads</span>
-              </div>
-            </div>
-            <div className="donut-legend">
-              {sources.map((s, i) => (
-                <div className="inline" key={s}>
-                  <span style={{ width: 9, height: 9, background: PALETTE[i % PALETTE.length], borderRadius: '50%' }} />
-                  <span className="grow small">{s}</span>
-                  <strong className="small">{counts[i]}</strong>
+          <div className="grid equal">
+            <Card
+              title="Leads par mois"
+              sub="Nouveaux leads enregistrés"
+              action={
+                <div className="seg">
+                  {[6, 3].map((n) => (
+                    <Link scroll={false} className={`btn ${period === n ? 'active' : ''}`} aria-current={period === n ? 'true' : undefined} href={`/analytics?period=${n}`} key={n}>
+                      {n} mois
+                    </Link>
+                  ))}
                 </div>
-              ))}
-            </div>
-          </div>
-        </Card>
+              }
+            >
+              {values.some(Boolean) ? (
+                <Bars key={period} values={values} labels={labels} unit="lead(s)" />
+              ) : (
+                <Empty>Aucun nouveau lead sur cette période.</Empty>
+              )}
+              {undated ? <p className="small muted">{undated} lead(s) sans date de création ne sont pas comptés ici.</p> : null}
+            </Card>
 
-        <Card title="Conversion commerciale" sub="Entonnoir par étape du pipeline">
-          <div className="stack">
-            {STAGES.map((s, i) => {
-              const n = leads.filter((l) => STAGES.indexOf(l.stage) >= i).length;
-              const pct = leads.length ? (n / leads.length) * 100 : 0;
-              return (
-                <div key={s}>
-                  <div className="inline" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-                    <span className="small">{s}</span>
-                    <strong>{n}</strong>
-                  </div>
-                  <div className="progress">
-                    <i style={{ width: `${pct}%` }} />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </Card>
+            <Card title="Sources des leads" sub={`Répartition actuelle · ${leads.length} lead(s)`}>
+              {leads.length ? <RankBars rows={sources} total={leads.length} /> : <Empty>Aucun lead pour l’instant.</Empty>}
+            </Card>
 
-        <Card
-          title="Performance des annonces"
-          action={
-            <Link className="btn ghost" href="/properties">
-              Voir les biens
-            </Link>
-          }
-        >
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Annonce</th>
-                  <th>Vues</th>
-                  <th>Demandes</th>
-                </tr>
-              </thead>
-              <tbody>
-                {properties
-                  .slice()
-                  .sort((a, b) => (b.views || 0) - (a.views || 0))
-                  .slice(0, 6)
-                  .map((p) => {
-                    const demands = inquiries.filter((q) => q.property_id === p.id).length;
-                    return (
-                      <tr key={p.id}>
-                        <td>
-                          <Link className="text-link" href={`/properties/${p.id}`}>
-                            {p.address}
-                          </Link>
-                        </td>
-                        <td className="mono">{num(p.views || 0)}</td>
-                        <td className="mono">{demands}</td>
+            <Card title="Conversion commerciale" sub="Leads ayant atteint chaque étape">
+              {leads.length ? (
+                <>
+                  <RankBars rows={funnel} total={leads.length} />
+                  <div className="funnel-lost">
+                    <RankBars rows={[{ label: 'Perdus', value: lost, tone: 'lost' }]} total={leads.length} />
+                  </div>
+                </>
+              ) : (
+                <Empty>Aucun lead pour l’instant.</Empty>
+              )}
+            </Card>
+
+            <Card
+              title="Performance des annonces"
+              sub="Les plus vues"
+              action={
+                <Link className="btn ghost" href="/properties">
+                  Voir les biens
+                </Link>
+              }
+            >
+              {properties.length ? (
+                <div className="table-wrap flush">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Annonce</th>
+                        <th className="num">Vues</th>
+                        <th className="num">Demandes</th>
                       </tr>
-                    );
-                  })}
-              </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                      {properties
+                        .slice()
+                        .sort((x, y) => (y.views || 0) - (x.views || 0))
+                        .slice(0, 6)
+                        .map((p) => (
+                          <tr key={p.id}>
+                            <td>
+                              <Link className="text-link" href={`/properties/${p.id}`}>
+                                {p.address}
+                              </Link>
+                            </td>
+                            <td className="num">{num(p.views || 0)}</td>
+                            <td className="num">{inquiries.filter((q) => q.property_id === p.id).length}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <Empty>Aucune propriété pour l’instant.</Empty>
+              )}
+            </Card>
           </div>
-        </Card>
-      </div>
+        </>
+      )}
     </AppShell>
   );
 }

@@ -55,7 +55,7 @@ export async function ModelsTab({ tenant, company, plan, config, canEdit, type }
           {online === 'micropage' ? (
             <div className="mpe-switch">
               <p>Votre micropage est en ligne. Votre site web complet est conservé tel que vous l’avez laissé.</p>
-              <div className="inline" style={{ flexWrap: 'wrap' }}>
+              <div className="inline">
                 {canEdit ? <SwitchSite tenant={tenant} kind="website" label="Remettre le site web complet en ligne" /> : null}
                 <a className="btn" href={`/vitrine/${tenant}?apercu=site`} target="_blank" rel="noreferrer"><Ico name="eye" /> Aperçu</a>
                 <Link className="btn" href="/website?tab=studio">Personnaliser dans le Studio</Link>
@@ -64,12 +64,13 @@ export async function ModelsTab({ tenant, company, plan, config, canEdit, type }
           ) : null}
           <div className="mpe-models">
             {websites.map((model) => (
-              <article key={model.id} className="mpe-model">
+              <article key={model.id} className={`mpe-model ${model.id === config.templateId ? 'is-chosen' : ''}`}>
+                <span className="model-art" aria-hidden="true">{model.name.slice(0, 1)}</span>
                 <h3>{model.name}</h3>
                 {model.description ? <p className="small muted">{model.description}</p> : null}
-                <div className="inline" style={{ flexWrap: 'wrap' }}>
+                <div className="inline">
                   {model.id === config.templateId ? <Badge tone="green">Modèle choisi</Badge> : null}
-                  <Badge>{model.available ? 'Inclus dans votre offre' : `Offre ${model.minimum}`}</Badge>
+                  <Badge tone={model.available ? 'gray' : 'amber'}>{model.available ? 'Inclus dans votre offre' : `Offre ${model.minimum}`}</Badge>
                 </div>
               </article>
             ))}

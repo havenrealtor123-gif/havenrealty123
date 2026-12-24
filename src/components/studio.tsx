@@ -56,7 +56,8 @@ export function StudioPanel({ context, canEdit = true, livePreview = false }: { 
       setSignedMedia(data.signedMedia ?? {});
       const next = { draft: data.draft ?? undefined, published: data.published ?? undefined, history: data.history ?? [] };
       setStored(next);
-      const loaded = next.draft ?? next.published ?? createDraft(context);
+      // Saving the colours before the first Studio draft stores only those colours: complete the rest.
+      const loaded = Object.assign(createDraft(context), next.draft ?? next.published);
       // Media and theme set in the "Personnalisation" tab live in tenants.website
       // (seeded here as context.website) and are the source of truth; prefer them
       // over any value in the older Studio draft so switching model never drops them.

@@ -1,37 +1,28 @@
 'use client';
 
 import { useActionState } from 'react';
+import { SubmitButton } from '../../components/form-controls';
 import { changePassword, type AuthState } from '../auth/actions';
 
 const initial: AuthState = {};
-const input: React.CSSProperties = { padding: 8, minWidth: 220 };
 
 export function ChangePasswordForm() {
-  const [state, action, pending] = useActionState(changePassword, initial);
+  const [state, action] = useActionState(changePassword, initial);
 
   return (
-    <form action={action} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-      <input
-        name="password"
-        type="password"
-        required
-        autoComplete="new-password"
-        placeholder="Nouveau mot de passe"
-        style={input}
-      />
-      <input
-        name="confirm"
-        type="password"
-        required
-        autoComplete="new-password"
-        placeholder="Confirmer"
-        style={input}
-      />
-      <button type="submit" disabled={pending} style={{ padding: '8px 12px' }}>
-        {pending ? 'Mise à jour…' : 'Changer'}
-      </button>
-      {state.error && <span style={{ color: '#c0262d' }}>{state.error}</span>}
-      {state.message && <span style={{ color: '#1a7f37' }}>{state.message}</span>}
+    <form action={action} className="stack">
+      <div className="form-field">
+        <label htmlFor="new-password">Nouveau mot de passe</label>
+        <input id="new-password" name="password" type="password" required minLength={6} autoComplete="new-password" aria-describedby="password-hint" />
+        <span id="password-hint" className="small muted">6 caractères au minimum.</span>
+      </div>
+      <div className="form-field">
+        <label htmlFor="confirm-password">Confirmer le mot de passe</label>
+        <input id="confirm-password" name="confirm" type="password" required minLength={6} autoComplete="new-password" />
+      </div>
+      {state.error ? <p className="form-msg error" role="alert">{state.error}</p> : null}
+      {state.message ? <p className="form-msg ok" role="status">{state.message}</p> : null}
+      <SubmitButton icon="lock" className="btn block" pendingLabel="Mise à jour…">Changer le mot de passe</SubmitButton>
     </form>
   );
 }

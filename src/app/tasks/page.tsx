@@ -4,11 +4,14 @@ import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
 import { AppShell } from '../../components/app-shell';
 import { getShellData } from '../../lib/ui/shell-data';
-import { PageHead, StatusBadge, Empty } from '../../lib/ui/primitives';
+import { PageHead, StatusBadge, Empty, ErrorState, StatCard } from '../../lib/ui/primitives';
+import { ConfirmForm } from '../../components/form-controls';
+import { RefreshButton } from '../../components/refresh-button';
 import { Ico } from '../../lib/ui/icons';
 import { dateFmt, todayKey } from '../../lib/ui/format';
 import { deleteTask } from './actions';
 import { TaskCheck } from './task-check';
+import { TasksToolbar } from './tasks-toolbar';
 import { getAssignees } from '../../lib/assignees';
 
 export const metadata: Metadata = { title: 'Tâches — Haven' };
@@ -61,7 +64,7 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
   else if (assigneeIds.has(assignee)) query = query.eq('assigned_to', assignee);
   if (status === 'open') query = query.eq('done', false);
   else if (status === 'done') query = query.eq('done', true);
-  const { data: taskData } = await query;
+  const { data: taskData, error: failure } = await query;
   const tasks = (taskData ?? []) as Row[];
 
   const { data: leadData } = await supabase.from('leads').select('id, name').order('name');
@@ -76,10 +79,11 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
   const doneCount = all.filter((t) => t.done).length;
   const pct = all.length ? Math.round((doneCount / all.length) * 100) : 0;
 
-  const cards: { label: string; value: number; sub: string; href: string; badge: string }[] = [
-    { label: 'À faire', value: openCount, sub: 'Tâches ouvertes', href: '/tasks?status=open', badge: 'À faire' },
-    { label: 'En retard', value: overdueCount, sub: 'Échéance dépassée', href: '/tasks?due=overdue', badge: 'Haute' },
-    { label: 'Terminées', value: doneCount, sub: 'Tâches clôturées', href: '/tasks?status=done', badge: 'Terminé' },
+  const cards = [
+    { label: 'À faire', value: openCount, sub: 'Tâches ouvertes', href: '/tasks?status=open', icon: 'tasks', tone: '', current: status === 'open' && due === '' },
+    // Same rule as the figure: late and still to do.
+    { label: 'En retard', value: overdueCount, sub: 'Échéance dépassée', href: '/tasks?due=overdue&status=open', icon: 'clock', tone: 'red', current: status === 'open' && due === 'overdue' },
+    { label: 'Terminées', value: doneCount, sub: 'Tâches clôturées', href: '/tasks?status=done', icon: 'check', tone: 'gold', current: status === 'done' },
   ];
 
   // Preserve search/due/assignee when switching the status segment.
@@ -107,85 +111,57 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
         }
       />
 
-      <div className="grid three" style={{ marginBottom: 18 }}>
+      <div className="grid stat-cards">
         {cards.map((c) => (
-          <Link className="card pad" href={c.href} key={c.label} style={{ color: 'var(--text)' }}>
-            <StatusBadge value={c.badge} />
-            <div style={{ fontSize: 26, fontWeight: 720, margin: '8px 0' }}>{c.value}</div>
-            <div className="small muted">{c.sub}</div>
-          </Link>
+          <StatCard {...c} key={c.label} />
         ))}
       </div>
 
-      <section className="card pad" style={{ marginBottom: 18 }}>
-        <div className="inline" style={{ justifyContent: 'space-between', marginBottom: 9 }}>
-          <strong>Progression globale</strong>
-          <span className="small muted">
-            {doneCount} / {all.length} terminées
-          </span>
-        </div>
-        <div className="progress">
+      <section className="card pad task-progress">
+        <strong>Progression globale</strong>
+        <div className="progress" role="progressbar" aria-label="Tâches terminées" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
           <i style={{ width: `${pct}%` }} />
         </div>
+        <span className="small muted">
+          {doneCount} / {all.length} terminées
+        </span>
       </section>
 
       <section className="card">
-        <form method="get" className="toolbar">
-          <input type="hidden" name="status" value={statusFilter ? status : ''} />
-          <div className="search-box">
-            <Ico name="search" sm />
-            <input name="q" defaultValue={q} placeholder="Titre…" aria-label="Rechercher une tâche" />
-          </div>
-          <select name="due" defaultValue={dueFilters.includes(due) ? due : ''} aria-label="Échéance">
-            <option value="">Toutes les échéances</option>
-            <option value="overdue">En retard</option>
-            <option value="upcoming">À venir</option>
-            <option value="none">Sans échéance</option>
-          </select>
-          <select name="assignee" defaultValue={validAssignee ? assignee : ''} aria-label="Agent assigné">
-            <option value="">Tous les agents</option>
-            <option value="me">Assigné à moi</option>
-            <option value="none">Non assigné</option>
-            {assignees
-              .filter((a) => a.user_id !== user.id)
-              .map((a) => (
-                <option key={a.user_id} value={a.user_id}>
-                  {a.email}
-                </option>
-              ))}
-          </select>
-          <button type="submit" className="btn">
-            Filtrer
-          </button>
-          {filtered ? (
-            <Link className="btn ghost" href="/tasks">
-              <Ico name="x" />
-              Effacer
-            </Link>
-          ) : null}
-          <div className="grow" />
-          <div className="seg">
-            <a className={`btn ${!statusFilter ? 'active' : ''}`} href={statusHref('')}>
-              Toutes
-            </a>
-            <a className={`btn ${status === 'open' ? 'active' : ''}`} href={statusHref('open')}>
-              À faire
-            </a>
-            <a className={`btn ${status === 'done' ? 'active' : ''}`} href={statusHref('done')}>
-              Terminées
-            </a>
-          </div>
-        </form>
+        <TasksToolbar
+          q={q}
+          due={dueFilters.includes(due) ? due : ''}
+          assignee={validAssignee ? assignee : ''}
+          status={statusFilter ? status : ''}
+          filtered={filtered}
+          assignees={assignees}
+          userId={user.id}
+          links={[
+            { label: 'Toutes', status: '', href: statusHref('') },
+            { label: 'À faire', status: 'open', href: statusHref('open') },
+            { label: 'Terminées', status: 'done', href: statusHref('done') },
+          ]}
+        />
 
-        {tasks.length === 0 ? (
-          <Empty>{filtered ? 'Aucune tâche ne correspond au filtre.' : 'Aucune tâche pour l’instant. Ajoutez la première.'}</Empty>
+        {failure ? (
+          <ErrorState action={<RefreshButton />}>Vos tâches n’ont pas pu être chargées. Réessayez.</ErrorState>
+        ) : tasks.length === 0 ? (
+          <Empty
+            action={
+              <Link className={`btn ${filtered ? '' : 'primary'}`} href={filtered ? '/tasks' : '/tasks/new'}>
+                {filtered ? 'Effacer les filtres' : 'Nouvelle tâche'}
+              </Link>
+            }
+          >
+            {filtered ? 'Aucune tâche ne correspond à ces filtres.' : 'Aucune tâche pour l’instant. Ajoutez la première.'}
+          </Empty>
         ) : (
           <div className="table-wrap">
-            <table>
+            <table className="rows task-rows">
               <thead>
                 <tr>
                   {['', 'Tâche', 'Prospect', 'Échéance', 'Priorité', 'Assigné', 'Statut', 'Actions'].map((h, i) => (
-                    <th key={i}>{h}</th>
+                    <th key={i}>{h || <span className="sr-only">Terminer</span>}</th>
                   ))}
                 </tr>
               </thead>
@@ -194,13 +170,13 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
                   const overdue = !t.done && t.due != null && t.due < today;
                   return (
                     <tr key={t.id}>
-                      <td>
+                      <td className="cell-check">
                         <TaskCheck id={t.id} done={t.done} label={`Terminer ${t.title}`} />
                       </td>
-                      <td>
+                      <td className="cell-main">
                         <strong className={t.done ? 'done' : ''}>{t.title}</strong>
                       </td>
-                      <td>
+                      <td data-label="Prospect">
                         {t.lead_id ? (
                           <Link className="text-link" href={`/leads/${t.lead_id}`}>
                             {leadName.get(t.lead_id) ?? '—'}
@@ -209,29 +185,32 @@ export default async function TasksPage({ searchParams }: PageProps<'/tasks'>) {
                           '—'
                         )}
                       </td>
-                      <td style={overdue ? { color: '#c0262d' } : undefined}>
+                      <td data-label="Échéance" className={overdue ? 'late' : undefined}>
                         {dateFmt(t.due)}
-                        {overdue ? ' (en retard)' : ''}
+                        {overdue ? <span className="tiny">En retard</span> : null}
                       </td>
-                      <td>
+                      <td data-label="Priorité">
                         <StatusBadge value={t.priority} />
                       </td>
-                      <td>{t.assigned_to ? assigneeEmail.get(t.assigned_to) ?? '—' : '—'}</td>
-                      <td>
+                      <td data-label="Assigné" className="cell-contact">{t.assigned_to ? assigneeEmail.get(t.assigned_to) ?? '—' : '—'}</td>
+                      <td data-label="Statut">
                         <StatusBadge value={t.done ? 'Terminée' : 'À faire'} />
                       </td>
-                      <td>
+                      <td className="cell-go">
                         <div className="inline">
-                          <Link className="btn ghost" href={`/tasks/${t.id}/edit`}>
+                          <Link className="btn" href={`/tasks/${t.id}/edit`} aria-label={`Modifier ${t.title}`}>
                             <Ico name="edit" sm />
                             Modifier
                           </Link>
-                          <form action={deleteTask}>
-                            <input type="hidden" name="id" value={t.id} />
-                            <button type="submit" className="btn ghost danger" title="Supprimer" aria-label="Supprimer">
-                              <Ico name="trash" sm />
-                            </button>
-                          </form>
+                          <ConfirmForm
+                            action={deleteTask}
+                            fields={{ id: t.id }}
+                            title="Supprimer cette tâche ?"
+                            text={`« ${t.title} » sera supprimée définitivement.`}
+                            confirmLabel="Supprimer la tâche"
+                            className="icon-btn danger"
+                            ariaLabel={`Supprimer ${t.title}`}
+                          />
                         </div>
                       </td>
                     </tr>

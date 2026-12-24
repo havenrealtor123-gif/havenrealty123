@@ -69,7 +69,7 @@ export function InquiryEditForm({
         </div>
       </div>
 
-      {state.error ? <p style={{ color: '#c0262d', margin: 0 }}>{state.error}</p> : null}
+      {state.error ? <p className="form-msg error" role="alert">{state.error}</p> : null}
 
       <div className="inline">
         <button type="submit" className="btn primary" disabled={pending}>

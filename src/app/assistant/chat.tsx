@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ConfirmForm } from '../../components/form-controls';
+import { Ico } from '../../lib/ui/icons';
 
 export type PickerItem = { type: 'lead' | 'property'; id: string; label: string; hint: string };
 
@@ -73,9 +75,7 @@ function inline(text: string, keyPrefix: string): React.ReactNode[] {
       nodes.push(<strong key={`${keyPrefix}-b${i}`}>{token.slice(2, -2)}</strong>);
     } else {
       nodes.push(
-        <code key={`${keyPrefix}-c${i}`} style={{ background: '#f2f2f2', padding: '1px 4px', borderRadius: 4 }}>
-          {token.slice(1, -1)}
-        </code>,
+        <code key={`${keyPrefix}-c${i}`}>{token.slice(1, -1)}</code>,
       );
     }
     last = match.index + token.length;
@@ -84,8 +84,6 @@ function inline(text: string, keyPrefix: string): React.ReactNode[] {
   if (last < text.length) nodes.push(text.slice(last));
   return nodes;
 }
-
-const cellStyle: React.CSSProperties = { border: '1px solid #e5e5e5', padding: '4px 8px', textAlign: 'left' };
 
 function Markdown({ text }: { text: string }) {
   const lines = text.split('\n');
@@ -118,12 +116,12 @@ function Markdown({ text }: { text: string }) {
       }
       const [head, ...body] = rows;
       blocks.push(
-        <div key={`k${key++}`} style={{ overflowX: 'auto', margin: '8px 0' }}>
-          <table style={{ borderCollapse: 'collapse', fontSize: 14, minWidth: 320 }}>
+        <div key={`k${key++}`} className="ai-table">
+          <table>
             <thead>
               <tr>
                 {head.map((c, n) => (
-                  <th key={n} style={{ ...cellStyle, background: '#fafafa' }}>
+                  <th key={n}>
                     {inline(c, `h${key}-${n}`)}
                   </th>
                 ))}
@@ -133,7 +131,7 @@ function Markdown({ text }: { text: string }) {
               {body.map((row, r) => (
                 <tr key={r}>
                   {row.map((c, n) => (
-                    <td key={n} style={cellStyle}>
+                    <td key={n}>
                       {inline(c, `d${key}-${r}-${n}`)}
                     </td>
                   ))}
@@ -149,7 +147,7 @@ function Markdown({ text }: { text: string }) {
     const heading = /^(#{1,4})\s+(.*)$/.exec(line);
     if (heading) {
       blocks.push(
-        <p key={`k${key++}`} style={{ margin: '12px 0 4px', fontWeight: 700, fontSize: 15 }}>
+        <p key={`k${key++}`} className="ai-title">
           {inline(heading[2], `t${key}`)}
         </p>,
       );
@@ -166,11 +164,9 @@ function Markdown({ text }: { text: string }) {
       }
       const List = ordered ? 'ol' : 'ul';
       blocks.push(
-        <List key={`k${key++}`} style={{ margin: '6px 0', paddingLeft: 22 }}>
+        <List key={`k${key++}`}>
           {items.map((item, n) => (
-            <li key={n} style={{ margin: '2px 0' }}>
-              {inline(item, `l${key}-${n}`)}
-            </li>
+            <li key={n}>{inline(item, `l${key}-${n}`)}</li>
           ))}
         </List>,
       );
@@ -189,7 +185,7 @@ function Markdown({ text }: { text: string }) {
       i += 1;
     }
     blocks.push(
-      <p key={`k${key++}`} style={{ margin: '6px 0', whiteSpace: 'pre-wrap' }}>
+      <p key={`k${key++}`} className="ai-said">
         {inline(paragraph.join('\n'), `p${key}`)}
       </p>,
     );
@@ -223,7 +219,7 @@ export function AssistantChat({
   const [loaded, setLoaded] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
-  const logEnd = useRef<HTMLDivElement>(null);
+  const log = useRef<HTMLDivElement>(null);
 
   // Conversation history is kept in the browser only: no transcript table, and
   // nothing about this tenant leaves the session.
@@ -247,7 +243,8 @@ export function AssistantChat({
   }, [messages, storageKey, loaded]);
 
   useEffect(() => {
-    logEnd.current?.scrollIntoView({ block: 'end' });
+    // Only the conversation scrolls, never the page.
+    if (messages.length) log.current?.scrollTo({ top: log.current.scrollHeight });
   }, [messages, busy]);
 
   const transcript = useCallback(
@@ -341,7 +338,7 @@ export function AssistantChat({
         }
       } catch (error) {
         if (!(error instanceof DOMException && error.name === 'AbortError')) {
-          patch((m) => ({ ...m, error: 'Connexion interrompue. Réessaie.' }));
+          patch((m) => ({ ...m, error: 'Connexion interrompue. Réessayez.' }));
         }
       } finally {
         abort.current = null;
@@ -453,259 +450,149 @@ export function AssistantChat({
     setAttached((old) => (old.some((a) => a.type === item.type && a.id === item.id) ? old : [...old, item]));
   };
 
-  const button: React.CSSProperties = {
-    padding: '6px 10px',
-    cursor: 'pointer',
-    border: '1px solid #ddd',
-    borderRadius: 6,
-    background: '#fff',
-    fontSize: 13,
-  };
-  const chip: React.CSSProperties = { ...button, borderRadius: 999, borderColor: '#cfd8ea', background: '#f6f8fd' };
+  const off = busy || !configured;
 
   return (
-    <section style={{ marginTop: 16 }}>
-      <style>{`
-        .haven-ai-log { max-height: 60vh; }
-        @media (max-width: 760px) {
-          .haven-ai-log { max-height: none; }
-          .haven-ai-bubble { max-width: 100% !important; }
-        }
-      `}</style>
-
-      {/* Raccourcis */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+    <section className="ai-chat">
+      <div className="ai-shortcuts">
         {SHORTCUTS.map((s) => (
-          <button key={s.label} type="button" style={chip} disabled={busy || !configured} onClick={() => send(s.prompt)}>
+          <button key={s.label} type="button" className="ai-chip" disabled={off} onClick={() => send(s.prompt)}>
             {s.label}
           </button>
         ))}
       </div>
 
-      {/* Pièces jointes */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 12 }}>
-        <label htmlFor="haven-ai-attach" style={{ fontSize: 13, color: '#555' }}>
-          Joindre :
-        </label>
-        <select
-          id="haven-ai-attach"
-          defaultValue=""
-          onChange={(e) => {
-            attach(e.target.value);
-            e.target.value = '';
-          }}
-          style={{ padding: 6, maxWidth: 260 }}
-        >
-          <option value="">Un lead ou un bien…</option>
-          <optgroup label="Leads">
-            {leads.map((l) => (
-              <option key={`lead:${l.id}`} value={`lead:${l.id}`}>
-                {l.label} — {l.hint}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="Biens">
-            {properties.map((p) => (
-              <option key={`property:${p.id}`} value={`property:${p.id}`}>
-                {p.label} — {p.hint}
-              </option>
-            ))}
-          </optgroup>
-        </select>
-        {attached.map((a) => (
-          <span key={`${a.type}:${a.id}`} style={{ ...chip, display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-            {a.type === 'lead' ? 'Lead' : 'Bien'} · {a.label}
-            <button
-              type="button"
-              aria-label={`Retirer ${a.label}`}
-              onClick={() => setAttached((old) => old.filter((x) => !(x.type === a.type && x.id === a.id)))}
-              style={{ border: 0, background: 'transparent', cursor: 'pointer', fontSize: 14, lineHeight: 1 }}
-            >
-              ×
-            </button>
-          </span>
-        ))}
-      </div>
-
       {/* Conversation */}
-      <div
-        className="haven-ai-log"
-        style={{
-          border: '1px solid #e5e5e5',
-          borderRadius: 10,
-          padding: 16,
-          overflowY: 'auto',
-          background: '#fff',
-          minHeight: 220,
-        }}
-      >
+      <div className="haven-ai-log" ref={log} tabIndex={0} role="log" aria-label="Conversation avec l’assistant">
         {messages.length === 0 ? (
-          <div>
-            <p style={{ marginTop: 0, color: '#555' }}>
+          <div className="ai-start">
+            <span className="kpi-icon gold">
+              <Ico name="spark" />
+            </span>
+            <p>
               Posez une question sur vos leads, vos biens, vos tâches ou vos rendez-vous. L’assistant lit vos données
               réelles et n’invente aucun chiffre.
             </p>
-            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 6 }}>
+            <ul>
               {SUGGESTIONS.map((s) => (
                 <li key={s}>
-                  <button
-                    type="button"
-                    style={{ ...button, textAlign: 'left', width: '100%' }}
-                    disabled={busy || !configured}
-                    onClick={() => send(s)}
-                  >
-                    {s}
+                  <button type="button" className="ai-suggestion" disabled={off} onClick={() => send(s)}>
+                    <span>{s}</span>
+                    <Ico name="arrow" sm />
                   </button>
                 </li>
               ))}
             </ul>
           </div>
         ) : (
-          <div style={{ display: 'grid', gap: 14 }}>
-            {messages.map((m) => (
-              <div key={m.id} style={{ display: 'flex', justifyContent: m.role === 'user' ? 'flex-end' : 'flex-start' }}>
-                <div
-                  className="haven-ai-bubble"
-                  style={{
-                    maxWidth: '85%',
-                    background: m.role === 'user' ? '#eef2fb' : '#fafafa',
-                    border: '1px solid #ececec',
-                    borderRadius: 10,
-                    padding: '10px 12px',
-                  }}
-                >
-                  <div style={{ fontSize: 12, color: '#888', marginBottom: 4 }}>
-                    {m.role === 'user' ? 'Vous' : 'Assistant'}
-                  </div>
-
+          messages.map((m) => (
+            <div key={m.id} className={`ai-message ${m.role}`}>
+              <div className="haven-ai-bubble">
+                <div className="ai-who">
+                  <strong>{m.role === 'user' ? 'Vous' : 'Assistant'}</strong>
                   {m.role === 'assistant' && m.engine ? (
-                    <div style={{ fontSize: 11, marginBottom: 6 }}>
-                      <span
-                        style={{
-                          display: 'inline-block',
-                          padding: '1px 7px',
-                          borderRadius: 999,
-                          background: m.engine === 'direct' ? '#eafbea' : '#eef2fb',
-                          color: m.engine === 'direct' ? '#1a7f37' : '#3a4a7a',
-                          border: `1px solid ${m.engine === 'direct' ? '#bfe6bf' : '#cfd8ea'}`,
-                        }}
-                      >
-                        {m.engine === 'direct' ? 'Réponse directe · sans IA' : `IA · ${m.model ?? 'Claude'}`}
-                      </span>
-                    </div>
-                  ) : null}
-
-                  {(m.tools ?? []).length > 0 ? (
-                    <div style={{ fontSize: 12, color: '#6a6a6a', marginBottom: 6 }}>
-                      Données consultées :{' '}
-                      {[...new Set(m.tools)].map((t) => TOOL_LABELS[t] ?? t).join(', ')}
-                    </div>
-                  ) : null}
-
-                  {m.role === 'user' ? (
-                    <div style={{ whiteSpace: 'pre-wrap' }}>{m.content}</div>
-                  ) : (
-                    <Markdown text={m.content} />
-                  )}
-
-                  {(m.proposals ?? []).map((p) => (
-                    <div
-                      key={p.id}
-                      style={{
-                        marginTop: 10,
-                        border: '1px solid #e2d6b8',
-                        background: '#fffdf5',
-                        borderRadius: 8,
-                        padding: 10,
-                      }}
-                    >
-                      <div style={{ fontSize: 13, fontWeight: 600 }}>Action à confirmer</div>
-                      <div style={{ fontSize: 14, margin: '4px 0 8px' }}>{p.summary}</div>
-                      {p.state === 'pending' ? (
-                        canEdit ? (
-                          <div style={{ display: 'flex', gap: 8 }}>
-                            <button
-                              type="button"
-                              style={{ ...button, borderColor: '#1a7f37', color: '#1a7f37', fontWeight: 600 }}
-                              onClick={() => void confirm(m.id, p)}
-                            >
-                              Confirmer
-                            </button>
-                            <button type="button" style={button} onClick={() => ignore(m.id, p.id)}>
-                              Ignorer
-                            </button>
-                          </div>
-                        ) : (
-                          <div style={{ fontSize: 13, color: '#8a6d3b' }}>
-                            Votre rôle (lecteur) ne permet pas d’exécuter cette action.
-                          </div>
-                        )
-                      ) : (
-                        <div
-                          style={{
-                            fontSize: 13,
-                            color: p.state === 'done' ? '#1a7f37' : p.state === 'failed' ? '#c0262d' : '#777',
-                          }}
-                        >
-                          {p.state === 'running' ? 'Exécution…' : p.result}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-
-                  {m.error ? (
-                    <div role="alert" style={{ marginTop: 8, color: '#c0262d', fontSize: 13 }}>
-                      {m.error}
-                    </div>
-                  ) : null}
-
-                  {m.role === 'assistant' && m.content.trim() !== '' ? (
-                    <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-                      <button type="button" style={button} onClick={() => void copy(m)}>
-                        {copied === m.id ? 'Copié' : 'Copier'}
-                      </button>
-                      <button type="button" style={button} disabled={busy} onClick={regenerate}>
-                        Régénérer
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={m.rating === 'up'}
-                        style={{ ...button, borderColor: m.rating === 'up' ? '#1a7f37' : '#ddd' }}
-                        onClick={() => rate(m.id, 'up')}
-                      >
-                        Utile
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={m.rating === 'down'}
-                        style={{ ...button, borderColor: m.rating === 'down' ? '#c0262d' : '#ddd' }}
-                        onClick={() => rate(m.id, 'down')}
-                      >
-                        À revoir
-                      </button>
-                    </div>
+                    <span className={`badge ${m.engine === 'direct' ? 'green' : 'purple'}`}>
+                      {m.engine === 'direct' ? 'Réponse directe · sans IA' : `IA · ${m.model ?? 'Claude'}`}
+                    </span>
                   ) : null}
                 </div>
+
+                {(m.tools ?? []).length > 0 ? (
+                  <div className="ai-sources">
+                    Données consultées : {[...new Set(m.tools)].map((t) => TOOL_LABELS[t] ?? t).join(', ')}
+                  </div>
+                ) : null}
+
+                {m.role === 'user' ? <div className="ai-said">{m.content}</div> : <Markdown text={m.content} />}
+
+                {(m.proposals ?? []).map((p) => (
+                  <div key={p.id} className="ai-proposal">
+                    <strong>Action à confirmer</strong>
+                    <p>{p.summary}</p>
+                    {p.state === 'pending' ? (
+                      canEdit ? (
+                        <div className="inline">
+                          <button type="button" className="btn primary" onClick={() => void confirm(m.id, p)}>
+                            <Ico name="check" sm />
+                            Confirmer
+                          </button>
+                          <button type="button" className="btn" onClick={() => ignore(m.id, p.id)}>
+                            Ignorer
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="small">Votre rôle (lecteur) ne permet pas d’exécuter cette action.</div>
+                      )
+                    ) : (
+                      <div className={`ai-result ${p.state}`} role="status">
+                        {p.state === 'running' ? 'Exécution…' : p.result}
+                      </div>
+                    )}
+                  </div>
+                ))}
+
+                {m.error ? (
+                  <p className="form-msg error" role="alert">
+                    {m.error}
+                  </p>
+                ) : null}
+
+                {m.role === 'assistant' && m.content.trim() !== '' ? (
+                  <div className="ai-actions">
+                    <button type="button" onClick={() => void copy(m)}>
+                      <Ico name={copied === m.id ? 'check' : 'copy'} sm />
+                      {copied === m.id ? 'Copié' : 'Copier'}
+                    </button>
+                    <button type="button" disabled={busy} onClick={regenerate}>
+                      Régénérer
+                    </button>
+                    <button type="button" aria-pressed={m.rating === 'up'} onClick={() => rate(m.id, 'up')}>
+                      Utile
+                    </button>
+                    <button type="button" aria-pressed={m.rating === 'down'} onClick={() => rate(m.id, 'down')}>
+                      À revoir
+                    </button>
+                  </div>
+                ) : null}
               </div>
-            ))}
-          </div>
+            </div>
+          ))
         )}
         {busy ? (
-          <p aria-live="polite" style={{ color: '#777', fontSize: 13, margin: '10px 0 0' }}>
-            L’assistant réfléchit…
+          <p aria-live="polite" className="ai-thinking">
+            <i />
+            <i />
+            <i />
+            <span>L’assistant réfléchit…</span>
           </p>
         ) : null}
-        <div ref={logEnd} />
       </div>
 
       {/* Saisie */}
       <form
+        className="ai-composer"
         onSubmit={(e) => {
           e.preventDefault();
           send(input);
         }}
-        style={{ marginTop: 12, display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}
       >
+        {attached.length ? (
+          <div className="ai-attached">
+            {attached.map((a) => (
+              <span key={`${a.type}:${a.id}`} className="ai-attachment">
+                <Ico name={a.type === 'lead' ? 'user' : 'building'} sm />
+                {a.type === 'lead' ? 'Lead' : 'Bien'} · {a.label}
+                <button
+                  type="button"
+                  aria-label={`Retirer ${a.label}`}
+                  onClick={() => setAttached((old) => old.filter((x) => !(x.type === a.type && x.id === a.id)))}
+                >
+                  <Ico name="x" sm />
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : null}
         <textarea
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -719,31 +606,61 @@ export function AssistantChat({
           placeholder={configured ? 'Posez votre question… (Entrée pour envoyer)' : 'Assistant non configuré'}
           aria-label="Votre question"
           disabled={!configured}
-          style={{ flex: '1 1 260px', padding: 10, fontFamily: 'inherit', fontSize: 14, resize: 'vertical' }}
         />
-        {busy ? (
-          <button type="button" onClick={stop} style={{ ...button, padding: '10px 14px' }}>
-            Arrêter
-          </button>
-        ) : (
-          <button
-            type="submit"
-            disabled={!configured || input.trim() === ''}
-            style={{ ...button, padding: '10px 14px', fontWeight: 600 }}
+        <div className="ai-bar">
+          <select
+            id="haven-ai-attach"
+            aria-label="Joindre un lead ou un bien"
+            value=""
+            onChange={(e) => attach(e.target.value)}
           >
-            Envoyer
-          </button>
-        )}
-        {messages.length > 0 ? (
-          <button type="button" onClick={clear} style={{ ...button, padding: '10px 14px', color: '#c0262d' }}>
-            Supprimer la conversation
-          </button>
-        ) : null}
+            <option value="">Joindre un lead ou un bien…</option>
+            <optgroup label="Leads">
+              {leads.map((l) => (
+                <option key={`lead:${l.id}`} value={`lead:${l.id}`}>
+                  {l.label} — {l.hint}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Biens">
+              {properties.map((p) => (
+                <option key={`property:${p.id}`} value={`property:${p.id}`}>
+                  {p.label} — {p.hint}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+          {busy ? (
+            <button type="button" className="btn" onClick={stop}>
+              <Ico name="x" />
+              Arrêter
+            </button>
+          ) : (
+            <button type="submit" className="btn primary" disabled={!configured || input.trim() === ''}>
+              <Ico name="send" />
+              Envoyer
+            </button>
+          )}
+        </div>
       </form>
-      <p style={{ fontSize: 12, color: '#888', marginTop: 8 }}>
-        Les réponses s’appuient sur vos données Haven. Aucune donnée n’est modifiée sans votre confirmation, et aucun
-        e-mail ni SMS n’est envoyé depuis Haven. La conversation reste dans ce navigateur.
-      </p>
+      <div className="ai-foot">
+        <p className="small muted">
+          Les réponses s’appuient sur vos données Haven. Aucune donnée n’est modifiée sans votre confirmation, et aucun
+          e-mail ni SMS n’est envoyé depuis Haven. La conversation reste dans ce navigateur.
+        </p>
+        {messages.length > 0 ? (
+          <ConfirmForm
+            action={async () => clear()}
+            fields={{}}
+            title="Supprimer la conversation ?"
+            text="Elle sera effacée de ce navigateur. Vos données Haven ne changent pas."
+            confirmLabel="Supprimer"
+            className="btn ghost danger"
+          >
+            Supprimer la conversation
+          </ConfirmForm>
+        ) : null}
+      </div>
     </section>
   );
 }

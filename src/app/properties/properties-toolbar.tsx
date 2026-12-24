@@ -1,5 +1,8 @@
 'use client';
 
+import Form from 'next/form';
+import Link from 'next/link';
+import { FormProgress } from '../../components/form-controls';
 import { Ico } from '../../lib/ui/icons';
 import { STATUSES, TYPES } from './constants';
 
@@ -40,7 +43,7 @@ export function PropertiesToolbar({
   const submit = (e: { currentTarget: { form: HTMLFormElement | null } }) => e.currentTarget.form?.requestSubmit();
 
   return (
-    <form method="get" className="toolbar">
+    <Form action="/properties" scroll={false} className="toolbar" key={[q, city, price, type, status, transaction, published, view].join('|')}>
       {/* Keep the active view (Liste / Cartes) across a filter change. */}
       <input type="hidden" name="view" value={view === 'grid' ? 'grid' : ''} />
       <div className="search-box">
@@ -102,22 +105,23 @@ export function PropertiesToolbar({
         <option value="false">Non publié</option>
       </select>
       {filtered ? (
-        <a className="btn ghost" href="/properties">
+        <Link scroll={false} className="btn ghost" href="/properties">
           <Ico name="x" />
           Effacer
-        </a>
+        </Link>
       ) : null}
       <div className="grow" />
       <div className="seg">
-        <a className={`btn ${view !== 'grid' ? 'active' : ''}`} href={tableHref}>
+        <Link scroll={false} className={`btn ${view !== 'grid' ? 'active' : ''}`} href={tableHref}>
           <Ico name="list" />
           Liste
-        </a>
-        <a className={`btn ${view === 'grid' ? 'active' : ''}`} href={gridHref}>
+        </Link>
+        <Link scroll={false} className={`btn ${view === 'grid' ? 'active' : ''}`} href={gridHref}>
           <Ico name="grid" />
           Cartes
-        </a>
+        </Link>
       </div>
-    </form>
+      <FormProgress />
+    </Form>
   );
 }

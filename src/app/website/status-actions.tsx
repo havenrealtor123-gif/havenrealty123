@@ -45,16 +45,16 @@ export function StatusActions({
   };
 
   return (
-    <>
-      <button type="button" className="btn ghost" onClick={copy}>
-        <Ico name="copy" /> {copied ? 'Lien copié' : 'Copier le lien public'}
+    <div className="inline site-hero-actions">
+      <button type="button" className="btn" onClick={copy}>
+        <Ico name={copied ? 'check' : 'copy'} /> {copied ? 'Lien copié' : 'Copier le lien public'}
       </button>
       {canEdit ? (
-        <button type="button" className="btn ghost" onClick={toggle} disabled={pending}>
+        <button type="button" className="btn" onClick={toggle} disabled={pending} aria-busy={pending}>
           <Ico name={enabled ? 'x' : 'check'} /> {enabled ? 'Désactiver le site' : 'Activer le site'}
         </button>
       ) : null}
-      {error ? <span className="small" role="alert" style={{ color: '#c0262d' }}>{error}</span> : null}
-    </>
+      {error ? <p className="form-msg error" role="alert">{error}</p> : null}
+    </div>
   );
 }

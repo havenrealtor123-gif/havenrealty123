@@ -18,7 +18,7 @@ export default async function EditTaskPage({ params }: PageProps<'/tasks/[id]/ed
   if (!shell) redirect('/auth/login');
   const supabase = await createClient();
 
-  const { data } = await supabase.from('tasks').select('id, title, due, priority, lead_id, assigned_to').eq('id', id).maybeSingle();
+  const { data } = await supabase.from('tasks').select('id, title, due, priority, lead_id, assigned_to, done').eq('id', id).maybeSingle();
   if (!data) notFound();
   const task = data as TaskValues;
 
@@ -38,12 +38,10 @@ export default async function EditTaskPage({ params }: PageProps<'/tasks/[id]/ed
           </Link>
         }
       />
-      <div className="grid two">
-        <div className="stack">
-          <Card title="Détails de la tâche">
-            <TaskEditForm task={task} leads={leads} assignees={assignees} />
-          </Card>
-        </div>
+      <div className="form-page">
+        <Card title="Détails de la tâche">
+          <TaskEditForm task={task} leads={leads} assignees={assignees} />
+        </Card>
       </div>
     </AppShell>
   );

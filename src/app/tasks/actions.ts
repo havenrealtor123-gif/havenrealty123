@@ -50,7 +50,7 @@ export async function addTask(_prev: TaskState, formData: FormData): Promise<Tas
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { error: 'Session expirée, reconnecte-toi.' };
+  if (!user) return { error: 'Session expirée, reconnectez-vous.' };
 
   const { data: membership } = await supabase
     .from('tenant_members')
@@ -80,7 +80,7 @@ export async function updateTask(_prev: TaskState, formData: FormData): Promise<
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { error: 'Session expirée, reconnecte-toi.' };
+  if (!user) return { error: 'Session expirée, reconnectez-vous.' };
 
   // RLS scopes the update to the user's tenant.
   const { data: updated, error } = await supabase.from('tasks').update({ ...parsed.fields }).eq('id', id).select('id').maybeSingle();

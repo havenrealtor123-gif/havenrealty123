@@ -69,7 +69,7 @@ export async function signup(_prev: AuthState, formData: FormData): Promise<Auth
   }
 
   return {
-    message: 'Compte créé. Vérifie ta boîte mail pour confirmer ton adresse, puis connecte-toi.',
+    message: 'Compte créé. Vérifiez votre boîte mail pour confirmer votre adresse, puis connectez-vous.',
   };
 }
 
@@ -95,7 +95,7 @@ export async function changePassword(_prev: AuthState, formData: FormData): Prom
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
-    return { error: 'Session expirée. Reconnecte-toi, puis réessaie.' };
+    return { error: 'Session expirée. Reconnectez-vous, puis réessayez.' };
   }
 
   const { error } = await supabase.auth.updateUser({ password });

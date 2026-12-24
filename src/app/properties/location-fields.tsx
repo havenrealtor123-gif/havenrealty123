@@ -95,7 +95,7 @@ export function LocationFields({ value }: { value?: LocationValues }) {
       </div>
       {message ? <p className="small muted" role="status" style={{ margin: 0 }}>{message}</p> : null}
       {position ? (
-        <div style={{ position: 'relative', height: 280, borderRadius: 10, overflow: 'hidden', border: '1px solid var(--line)' }}>
+        <div className="map-box">
           <LocationMap key={mode} latitude={position.latitude} longitude={position.longitude} exact={mode === 'exact'}
             onMove={(latitude, longitude) => setPosition({ latitude, longitude })} onFail={() => setMessage('Carte indisponible. Les coordonnées restent enregistrées.')} />
         </div>

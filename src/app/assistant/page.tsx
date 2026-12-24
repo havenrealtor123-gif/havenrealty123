@@ -9,19 +9,6 @@ import { getAgentContext } from '../../lib/ai/context';
 import { AssistantChat, type PickerItem } from './chat';
 import { AssistantTools, type ToolLead, type ToolProperty } from './generators';
 
-/** Heuristic lead score (0–100) derived from the pipeline stage — real leads
- *  carry no numeric score, so the ranking reflects how advanced each deal is. */
-const STAGE_SCORE: Record<string, number> = {
-  Gagné: 100,
-  Négociation: 85,
-  Visite: 70,
-  Qualifié: 55,
-  Contacté: 40,
-  Nouveau: 20,
-  Perdu: 10,
-};
-const scoreOf = (stage: string) => STAGE_SCORE[stage] ?? 30;
-
 export const metadata: Metadata = { title: 'Assistant IA — Haven' };
 
 /**
@@ -54,11 +41,11 @@ export default async function AssistantPage({ searchParams }: PageProps<'/assist
   const ctx = resolved.context;
 
   const [leadsRes, propsRes] = await Promise.all([
-    ctx.supabase.from('leads').select('id, name, email, stage').order('name').limit(100),
+    ctx.supabase.from('leads').select('id, name, email, stage, score').order('name').limit(100),
     ctx.supabase.from('properties').select('id, address, city').order('city').limit(100),
   ]);
 
-  const leadRows = (leadsRes.data ?? []) as { id: string; name: string; email: string; stage: string }[];
+  const leadRows = (leadsRes.data ?? []) as { id: string; name: string; email: string; stage: string; score: number }[];
   const propRows = (propsRes.data ?? []) as { id: string; address: string; city: string }[];
 
   const leads: PickerItem[] = leadRows.map((l) => ({ type: 'lead', id: l.id, label: l.name, hint: l.email }));
@@ -68,9 +55,9 @@ export default async function AssistantPage({ searchParams }: PageProps<'/assist
   const toolLeads: ToolLead[] = leadRows.map((l) => ({ id: l.id, name: l.name, stage: l.stage }));
   const toolProperties: ToolProperty[] = propRows.map((p) => ({ id: p.id, address: p.address }));
   const topLeads = leadRows
-    .map((l) => ({ ...l, score: scoreOf(l.stage) }))
+    .filter((l) => l.stage !== 'Gagné' && l.stage !== 'Perdu')
     .sort((a, b) => b.score - a.score)
-    .slice(0, 4);
+    .slice(0, 6);
 
   const leadId = Array.isArray(leadParam) ? leadParam[0] : leadParam ?? '';
   const propertyId = Array.isArray(propertyParam) ? propertyParam[0] : propertyParam ?? '';
@@ -88,54 +75,28 @@ export default async function AssistantPage({ searchParams }: PageProps<'/assist
             Connecté à vos données Haven · espace <strong>{ctx.tenantName}</strong> · rôle {roleLabel}
           </>
         }
-        actions={<span className="badge purple">IA en direct</span>}
+        actions={<span className={`badge ${configured ? 'green' : 'gray'}`}>{configured ? 'IA en direct' : 'IA non configurée'}</span>}
       />
 
       <section className="card ai-hero">
         <div>
-          <div className="small" style={{ opacity: 0.8, marginBottom: 8 }}>
-            HAVEN INTELLIGENCE
-          </div>
-          <h1>Moins d’administratif. Plus de relations.</h1>
+          <h2>Moins d’administratif. Plus de relations.</h2>
           <p>Posez vos questions, résumez un prospect, préparez une relance — à partir de vos vraies données.</p>
         </div>
         <Ico name="spark" />
       </section>
 
       {configured ? null : (
-        <div className="notice" style={{ margin: '16px 0', color: '#c0262d' }}>
-          <Ico name="shield" sm /> L’assistant n’est pas configuré : ajoutez <code>ANTHROPIC_API_KEY</code> aux variables
-          d’environnement du serveur, puis redémarrez.
+        <div className="notice ai-off">
+          <Ico name="shield" sm />
+          <span>
+            L’assistant n’est pas configuré : ajoutez <code>ANTHROPIC_API_KEY</code> aux variables d’environnement du
+            serveur, puis redémarrez.
+          </span>
         </div>
       )}
 
-      <div className="grid equal">
-        <Card title="Lead Score" sub="Classement basé sur l’étape du pipeline">
-          {topLeads.length === 0 ? (
-            <Empty>Aucun lead.</Empty>
-          ) : (
-            topLeads.map((l) => {
-              const color = l.score >= 80 ? '#23a477' : l.score >= 55 ? '#d89a40' : '#94a3b8';
-              return (
-                <Link key={l.id} className="list-row" href={`/leads/${l.id}`}>
-                  <Avatar name={l.name} />
-                  <div className="grow strong">{l.name}</div>
-                  <div className="score">
-                    <span>{l.score}</span>
-                    <span className="scorebar">
-                      <i style={{ width: `${l.score}%`, background: color }} />
-                    </span>
-                  </div>
-                </Link>
-              );
-            })
-          )}
-        </Card>
-
-        <AssistantTools configured={configured} leads={toolLeads} properties={toolProperties} />
-      </div>
-
-      <section style={{ marginTop: 18 }}>
+      <div className="grid ai-main">
         <Card
           title="Assistant conversationnel"
           sub="Connecté à vos données Haven · aucune modification sans votre confirmation"
@@ -149,7 +110,32 @@ export default async function AssistantPage({ searchParams }: PageProps<'/assist
             preset={preset}
           />
         </Card>
-      </section>
+        <Card title="Score des leads" sub="Vos opportunités ouvertes les mieux notées">
+          {topLeads.length === 0 ? (
+            <Empty>Aucun lead en cours.</Empty>
+          ) : (
+            topLeads.map((l) => (
+              <Link key={l.id} className="list-row link-row" href={`/leads/${l.id}`}>
+                <Avatar name={l.name} />
+                <span className="grow">
+                  <span className="strong">{l.name}</span>
+                  <span className="small muted agenda-sub">{l.stage}</span>
+                </span>
+                <span className="score">
+                  <span>{l.score}</span>
+                  <span className="scorebar">
+                    <i style={{ width: `${l.score}%` }} />
+                  </span>
+                </span>
+              </Link>
+            ))
+          )}
+        </Card>
+      </div>
+
+      <div className="grid ai-tools">
+        <AssistantTools configured={configured} leads={toolLeads} properties={toolProperties} />
+      </div>
     </AppShell>
   );
 }

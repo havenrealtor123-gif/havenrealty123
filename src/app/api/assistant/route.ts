@@ -43,7 +43,7 @@ export async function POST(request: Request) {
       {
         error:
           resolved.error === 'auth'
-            ? 'Session expirée. Reconnecte-toi pour utiliser l’assistant.'
+            ? 'Session expirée. Reconnectez-vous pour utiliser l’assistant.'
             : 'Aucun espace de travail associé à ce compte.',
       },
       { status: resolved.error === 'auth' ? 401 : 403 },
@@ -181,7 +181,7 @@ export async function POST(request: Request) {
           if (response.stop_reason === 'refusal') {
             send({
               type: 'error',
-              message: 'Le modèle a refusé de traiter cette demande. Reformule-la ou précise ton intention.',
+              message: 'Le modèle a refusé de traiter cette demande. Reformulez-la ou précisez votre intention.',
             });
             break;
           }
@@ -245,11 +245,11 @@ export async function POST(request: Request) {
           finish();
           return;
         }
-        let message = 'L’assistant est momentanément indisponible. Réessaie dans un instant.';
+        let message = 'L’assistant est momentanément indisponible. Réessayez dans un instant.';
         if (error instanceof Anthropic.AuthenticationError) {
           message = 'Clé API Claude invalide ou expirée (ANTHROPIC_API_KEY).';
         } else if (error instanceof Anthropic.RateLimitError) {
-          message = 'Limite de requêtes atteinte. Réessaie dans quelques instants.';
+          message = 'Limite de requêtes atteinte. Réessayez dans quelques instants.';
         } else if (error instanceof Anthropic.BadRequestError) {
           message = `Requête refusée par l’API Claude : ${error.message}`;
         } else if (error instanceof Anthropic.APIError) {

@@ -31,7 +31,7 @@ export async function uploadPropertyPhoto(_prev: PhotoState, formData: FormData)
   const file = formData.get('file');
 
   if (!propertyId) return { error: 'Propriété manquante.' };
-  if (!(file instanceof File) || file.size === 0) return { error: 'Choisis un fichier image.' };
+  if (!(file instanceof File) || file.size === 0) return { error: 'Choisissez un fichier image.' };
   if (file.size > MAX_BYTES) return { error: 'Fichier trop volumineux (max 50 Mo).' };
   const ext = IMAGE_EXT[file.type];
   if (!ext) return { error: 'Format non supporté (JPEG, PNG, WebP ou AVIF).' };
@@ -40,7 +40,7 @@ export async function uploadPropertyPhoto(_prev: PhotoState, formData: FormData)
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { error: 'Session expirée, reconnecte-toi.' };
+  if (!user) return { error: 'Session expirée, reconnectez-vous.' };
 
   // Resolve the property's tenant under the user's RLS (confirms the property
   // is visible to them), then require edit rights before the privileged write.

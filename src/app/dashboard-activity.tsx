@@ -1,58 +1,82 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { Ico } from '../lib/ui/icons';
-import { Card, Chart } from '../lib/ui/primitives';
+import { Card, Empty } from '../lib/ui/primitives';
+import { CountUp } from '../components/count-up';
+import { TrendChart } from '../components/trend-chart';
+
+export type MonthCount = { label: string; count: number };
 
 /**
- * "Activité commerciale" card, reproducing the prototype's dashboard chart
- * (app.js `dashboard()`): a period selector (6 / 3 months) that switches between
- * two fictive demo series — the current period (solid blue "Leads" line) and the
- * previous period (dashed grey line) — with the running total and growth. The
- * prototype labels this explicitly as demonstration data ("historique fictif"),
- * so the series are static, matching the prototype pixel-for-pixel.
+ * "Activité commerciale": the leads really added each month, against the same
+ * number of months just before. `months` holds the last twelve, oldest first.
  */
-export function DashboardActivity() {
-  const [period, setPeriod] = useState<'6' | '3'>('6');
-
-  const history = period === '6' ? [14, 22, 18, 30, 25, 37] : [30, 25, 37];
-  const previous = period === '6' ? [10, 16, 15, 20, 19, 25] : [20, 19, 25];
-  const labels = period === '6' ? ['Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.'] : ['Oct.', 'Nov.', 'Déc.'];
-
-  const historyTotal = history.reduce((a, b) => a + b, 0);
-  const previousTotal = previous.reduce((a, b) => a + b, 0);
-  const growth = ((historyTotal / previousTotal - 1) * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+export function DashboardActivity({ months, undated }: { months: MonthCount[]; undated: number }) {
+  const [period, setPeriod] = useState<3 | 6>(6);
+  const now = months.slice(-period);
+  const before = months.slice(-2 * period, -period);
+  const sum = (list: MonthCount[]) => list.reduce((s, m) => s + m.count, 0);
+  const total = sum(now), previous = sum(before);
+  const growth = previous ? Math.round((total / previous - 1) * 100) : null;
+  const values = now.map((m) => m.count);
 
   return (
     <Card
       title="Activité commerciale"
-      sub="Évolution des leads · historique fictif"
+      sub="Nouveaux leads par mois"
       action={
-        <select aria-label="Période" value={period} onChange={(e) => setPeriod(e.target.value as '6' | '3')}>
-          <option value="6">6 mois</option>
-          <option value="3">3 mois</option>
-        </select>
+        <div className="seg" role="group" aria-label="Période">
+          {([6, 3] as const).map((p) => (
+            <button type="button" key={p} className={period === p ? 'active' : ''} aria-pressed={period === p} onClick={() => setPeriod(p)}>
+              {p} mois
+            </button>
+          ))}
+        </div>
       }
     >
-      <div className="inline" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
-        <div>
-          <div style={{ fontSize: 27, fontWeight: 720 }}>{historyTotal}</div>
-          <div className="trend">
-            <Ico name="up" sm /> +{growth} % · données de démonstration
+      {total + previous === 0 ? (
+        <Empty
+          action={
+            <Link className="btn" href="/leads">
+              Voir les leads
+            </Link>
+          }
+        >
+          Aucun lead ajouté sur cette période.
+        </Empty>
+      ) : (
+        <>
+          <div className="activity-top">
+            <div>
+              <div className="figure">
+                <CountUp text={String(total)} />
+              </div>
+              {growth === null ? (
+                <div className="small muted">Pas de leads sur la période précédente</div>
+              ) : (
+                <div className={`trend ${growth < 0 ? 'down' : ''}`}>
+                  <Ico name="up" sm /> {growth > 0 ? '+' : ''}
+                  {growth} % <span className="muted">par rapport à la période précédente</span>
+                </div>
+              )}
+            </div>
+            <div className="legend">
+              <span>
+                <i className="key-now" />
+                Leads
+              </span>
+              <span>
+                <i className="key-prev" />
+                Période précédente
+              </span>
+            </div>
           </div>
-        </div>
-        <div className="legend">
-          <span>
-            <i style={{ background: '#3568e8' }} />
-            Leads
-          </span>
-          <span>
-            <i style={{ background: '#9caec9' }} />
-            Période précédente
-          </span>
-        </div>
-      </div>
-      <Chart values={history} labels={labels} kind="line" secondary={previous} />
+          <TrendChart values={values} previous={before.map((m) => m.count)} labels={now.map((m) => m.label)} previousLabels={before.map((m) => m.label)} unit="lead(s)" />
+        </>
+      )}
+      {undated > 0 ? <p className="tiny muted chart-note">{undated} lead(s) sans date de création, non compté(s) ici.</p> : null}
     </Card>
   );
 }

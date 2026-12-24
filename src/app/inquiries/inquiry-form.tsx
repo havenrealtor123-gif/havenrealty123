@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useEffect } from 'react';
 import { Ico } from '../../lib/ui/icons';
 import { addInquiry, type InquiryState } from './actions';
 import { KINDS } from './constants';
@@ -15,13 +15,19 @@ export function InquiryForm({
   properties,
   defaultLeadId = '',
   defaultPropertyId = '',
+  onDone,
 }: {
   leads: LeadOption[];
   properties: PropertyOption[];
   defaultLeadId?: string;
   defaultPropertyId?: string;
+  /** Called once the inquiry is saved. */
+  onDone: () => void;
 }) {
   const [state, action, pending] = useActionState(addInquiry, initial);
+  useEffect(() => {
+    if (state.message) onDone();
+  }, [state, onDone]);
 
   if (leads.length === 0) {
     return <p className="muted">Ajoutez d’abord un lead avant de créer une demande.</p>;
@@ -70,11 +76,13 @@ export function InquiryForm({
         </div>
       </div>
 
-      {state.error ? <p style={{ color: '#c0262d', margin: 0 }}>{state.error}</p> : null}
-      {state.message ? <p style={{ color: '#1a7f37', margin: 0 }}>{state.message}</p> : null}
+      {state.error ? <p className="form-msg error" role="alert">{state.error}</p> : null}
 
-      <div>
-        <button type="submit" className="btn primary" disabled={pending}>
+      <div className="modal-actions">
+        <button type="button" className="btn" onClick={onDone}>
+          Annuler
+        </button>
+        <button type="submit" className="btn primary" disabled={pending} aria-busy={pending}>
           <Ico name="check" />
           {pending ? 'Ajout…' : 'Créer la demande'}
         </button>

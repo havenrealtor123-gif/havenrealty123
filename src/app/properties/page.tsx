@@ -5,7 +5,10 @@ import { createClient } from '../../lib/supabase/server';
 import { createAdminClient } from '../../lib/supabase/admin';
 import { AppShell } from '../../components/app-shell';
 import { getShellData } from '../../lib/ui/shell-data';
-import { PageHead, StatusBadge, Empty } from '../../lib/ui/primitives';
+import { PageHead, StatusBadge, Empty, ErrorState, Pager } from '../../lib/ui/primitives';
+import { SubmitButton } from '../../components/form-controls';
+import { PropertyPhoto } from '../../components/property-photo';
+import { RefreshButton } from '../../components/refresh-button';
 import { Ico } from '../../lib/ui/icons';
 import { money, surface } from '../../lib/ui/format';
 import { getAgentLocale } from '../../lib/ui/locale';
@@ -84,7 +87,7 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
   if (price === 'low') query = query.lt('price', 200000);
   else if (price === 'mid') query = query.gte('price', 200000).lt('price', 500000);
   else if (price === 'high') query = query.gte('price', 500000);
-  const { data, count } = await query.range(from, from + PAGE_SIZE - 1);
+  const { data, count, error: failure } = await query.range(from, from + PAGE_SIZE - 1);
   const properties = (data ?? []) as Row[];
 
   const total = count ?? 0;
@@ -166,7 +169,7 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
       />
 
       {error === 'publish' ? (
-        <div className="notice" style={{ marginBottom: 16, color: '#c0262d' }}>
+        <div className="form-msg error" role="alert">
           <Ico name="shield" sm /> Impossible de publier : le statut doit être « Actif » ou « Sous contrat ».
         </div>
       ) : null}
@@ -188,20 +191,36 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
         />
 
         <div id="prop-results">
-          {properties.length === 0 ? (
-            <Empty>{filtered ? 'Aucun bien ne correspond à ces filtres.' : 'Aucune propriété pour l’instant. Ajoutez la première.'}</Empty>
+          {failure ? (
+            <ErrorState action={<RefreshButton />}>Vos propriétés n’ont pas pu être chargées. Réessayez.</ErrorState>
+          ) : properties.length === 0 ? (
+            <Empty
+              action={
+                filtered ? (
+                  <Link className="btn" href="/properties">
+                    Effacer les filtres
+                  </Link>
+                ) : (
+                  <Link className="btn primary" href="/properties/new">
+                    Ajouter une propriété
+                  </Link>
+                )
+              }
+            >
+              {filtered ? 'Aucun bien ne correspond à ces filtres.' : 'Aucune propriété pour l’instant. Ajoutez la première.'}
+            </Empty>
           ) : view === 'grid' ? (
-            <div className="grid three" style={{ padding: 16 }}>
+            <div className="property-grid">
               {properties.map((p) => (
                 <Link className="card property-card" href={`/properties/${p.id}`} key={p.id}>
-                  <div className="house">
-                    <PropertyThumb id={p.id} address={p.address} photo={thumb.get(p.id)} />
-                  </div>
-                  <div className="pad">
-                    <div className="inline" style={{ justifyContent: 'space-between' }}>
-                      <h2>{priceLabel(p, currency)}</h2>
+                  <PropertyPhoto id={p.id}>
+                    <div className="house">
+                      <PropertyThumb id={p.id} address={p.address} photo={thumb.get(p.id)} />
                       <StatusBadge value={p.status} />
                     </div>
+                  </PropertyPhoto>
+                  <div className="pad">
+                    <h2>{priceLabel(p, currency)}</h2>
                     <div className="inline v2-pub-line">
                       <span className={`badge ${p.published ? 'green' : 'gray'}`}>{p.published ? 'Publié' : 'Non publié'}</span>
                       <span className="small muted">{p.transaction}</span>
@@ -219,7 +238,7 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
             </div>
           ) : (
             <div className="table-wrap">
-              <table>
+              <table className="rows">
                 <thead>
                   <tr>
                     {['Photo', 'Adresse', 'Prix', 'Ville', 'Statut', 'Publication', 'Vues', 'Favoris', ''].map((h) => (
@@ -230,13 +249,15 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
                 <tbody>
                   {properties.map((p) => (
                     <tr key={p.id}>
-                      <td>
-                        <div className="thumb">
-                          <PropertyThumb id={p.id} address={p.address} photo={thumb.get(p.id)} />
-                        </div>
+                      <td className="cell-photo">
+                        <PropertyPhoto id={p.id}>
+                          <div className="thumb">
+                            <PropertyThumb id={p.id} address={p.address} photo={thumb.get(p.id)} />
+                          </div>
+                        </PropertyPhoto>
                       </td>
-                      <td>
-                        <Link className="strong" href={`/properties/${p.id}`}>
+                      <td className="cell-main">
+                        <Link className="strong row-link" href={`/properties/${p.id}`}>
                           {p.address}
                         </Link>
                         <div className="muted tiny" style={{ marginTop: 4 }}>
@@ -245,34 +266,33 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
                             .join(' · ')}
                         </div>
                       </td>
-                      <td className="strong mono">{priceLabel(p, currency)}</td>
-                      <td>{p.city}</td>
-                      <td>
+                      <td data-label="Prix" className="strong mono">{priceLabel(p, currency)}</td>
+                      <td data-label="Ville">{p.city}</td>
+                      <td data-label="Statut">
                         <StatusBadge value={p.status} />
                       </td>
-                      <td>
+                      <td data-label="Publication" className="cell-pub">
                         <span className={`badge ${p.published ? 'green' : 'gray'}`}>{p.published ? 'Publié' : 'Non publié'}</span>
                         <div className="v2-pub-line">
                           <form action={togglePublish}>
                             <input type="hidden" name="id" value={p.id} />
                             <input type="hidden" name="publish" value={String(!p.published)} />
-                            <button type="submit" className="btn ghost v2-small">
-                              <Ico name={p.published ? 'eye' : 'globe'} sm />
+                            <SubmitButton icon={p.published ? 'eye' : 'globe'} className="btn ghost">
                               {p.published ? 'Dépublier' : 'Publier'}
-                            </button>
+                            </SubmitButton>
                           </form>
                         </div>
                       </td>
-                      <td className="mono">{p.views}</td>
-                      <td className="mono">
+                      <td data-label="Vues" className="mono">{p.views}</td>
+                      <td data-label="Favoris" className="mono">
                         <span className="inline" style={{ gap: 5 }}>
                           <Ico name="heart" sm /> {p.favorites}
                         </span>
                       </td>
-                      <td>
-                        <Link className="btn ghost" href={`/properties/${p.id}`}>
-                          <Ico name="chevron" sm />
+                      <td className="cell-go">
+                        <Link className="btn" href={`/properties/${p.id}`} aria-label={`Détail de ${p.address}`}>
                           Détail
+                          <Ico name="chevron" sm />
                         </Link>
                       </td>
                     </tr>
@@ -287,23 +307,7 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
           <span className="small muted">
             {total} bien(s){filtered ? ' · filtré' : ''}
           </span>
-          {totalPages > 1 ? (
-            <div className="inline">
-              {page > 1 ? (
-                <a className="btn ghost" href={pageHref(page - 1)}>
-                  <Ico name="left" sm />
-                </a>
-              ) : null}
-              <span className="small muted">
-                Page {page} / {totalPages}
-              </span>
-              {page < totalPages ? (
-                <a className="btn ghost" href={pageHref(page + 1)}>
-                  <Ico name="chevron" sm />
-                </a>
-              ) : null}
-            </div>
-          ) : null}
+          <Pager page={page} totalPages={totalPages} href={pageHref} />
         </div>
       </section>
     </AppShell>

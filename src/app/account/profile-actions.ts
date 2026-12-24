@@ -28,7 +28,7 @@ export async function saveProfile(_prev: ProfileState, formData: FormData): Prom
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { error: 'Session expirée, reconnecte-toi.' };
+  if (!user) return { error: 'Session expirée, reconnectez-vous.' };
 
   const row: Record<string, string> = { user_id: user.id, updated_at: new Date().toISOString() };
   for (const field of TEXT_FIELDS) row[field] = String(formData.get(field) ?? '').trim();

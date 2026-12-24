@@ -18,7 +18,7 @@ export async function addMember(_prev: MemberState, formData: FormData): Promise
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { error: 'Session expirée, reconnecte-toi.' };
+  if (!user) return { error: 'Session expirée, reconnectez-vous.' };
 
   // haven_add_member is owner-gated and resolves the invitee in auth.users.
   const { error } = await supabase.rpc('haven_add_member', {

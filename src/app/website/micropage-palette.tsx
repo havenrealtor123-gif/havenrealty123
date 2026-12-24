@@ -71,7 +71,7 @@ export function PaletteCard({ theme, layout, fonts, busy, changed, online, messa
         <button type="button" className="btn ghost" disabled={busy || !changed} onClick={() => { setTyped({}); onCancel(); }}>Annuler</button>
         <a className="btn ghost mpe-see" href="#mpe-preview">Voir l’aperçu</a>
         <span className="small muted">{changed ? (online ? 'Aperçu seulement : votre site n’a pas encore changé.' : 'Aperçu seulement : rien n’est enregistré.') : 'Palette enregistrée.'}</span>
-        {message ? <p className="small" role={message.ok ? 'status' : 'alert'} style={{ margin: 0, flexBasis: '100%', color: message.ok ? undefined : '#c0262d' }}>{message.text}</p> : null}
+        {message ? <p className={`form-msg ${message.ok ? 'ok' : 'error'}`} role={message.ok ? 'status' : 'alert'}>{message.text}</p> : null}
       </div>
     </Card>
   );

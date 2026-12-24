@@ -1,5 +1,8 @@
 'use client';
 
+import Form from 'next/form';
+import Link from 'next/link';
+import { FormProgress } from '../../components/form-controls';
 import { Ico } from '../../lib/ui/icons';
 import { STAGES, TEMPERATURES } from './constants';
 import type { AssigneeOption } from '../../lib/assignees';
@@ -29,7 +32,7 @@ export function LeadsToolbar({
   const submit = (e: { currentTarget: { form: HTMLFormElement | null } }) => e.currentTarget.form?.requestSubmit();
 
   return (
-    <form method="get" className="toolbar">
+    <Form action="/leads" scroll={false} className="toolbar" key={[q, temp, stage, assignee].join('|')}>
       <div className="search-box">
         <Ico name="search" sm />
         <input
@@ -76,10 +79,13 @@ export function LeadsToolbar({
             </option>
           ))}
       </select>
-      <a className="btn ghost" href="/leads">
-        <Ico name="x" />
-        Effacer
-      </a>
-    </form>
+      {q || temp || stage || assignee ? (
+        <Link scroll={false} className="btn ghost" href="/leads">
+          <Ico name="x" />
+          Effacer
+        </Link>
+      ) : null}
+      <FormProgress />
+    </Form>
   );
 }

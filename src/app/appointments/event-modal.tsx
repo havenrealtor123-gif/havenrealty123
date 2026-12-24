@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { Ico } from '../../lib/ui/icons';
+import { Modal } from '../../components/modal';
 import { addAppointment, type AppointmentState } from './actions';
 import { APPOINTMENT_TYPES } from './constants';
 import { DateTimeFields } from './date-time-fields';
@@ -54,36 +54,10 @@ export function EventModal({
     }
   }, [open, state, onClose, router]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [open, onClose]);
-
   if (!open) return null;
 
   return (
-    <div
-      className="modal-back"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <section className="modal" role="dialog" aria-modal="true" aria-label="Nouvel événement">
-        <div className="modal-head">
-          <h2>Nouvel événement</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Fermer">
-            <Ico name="x" />
-          </button>
-        </div>
+    <Modal title="Nouvel événement" onClose={onClose}>
         <form action={action} key={`${defaultDate}|${defaultTitle}|${defaultType}|${defaultLeadId}`}>
           <div className="form-grid">
             <div className="form-field">
@@ -114,7 +88,7 @@ export function EventModal({
             </div>
           </div>
 
-          {state.error ? <p style={{ color: '#c0262d', margin: '10px 0 0' }}>{state.error}</p> : null}
+          {state.error ? <p className="form-msg error" role="alert">{state.error}</p> : null}
 
           <div className="modal-actions">
             <button type="button" className="btn" onClick={onClose}>
@@ -125,7 +99,6 @@ export function EventModal({
             </button>
           </div>
         </form>
-      </section>
-    </div>
+    </Modal>
   );
 }

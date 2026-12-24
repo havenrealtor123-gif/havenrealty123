@@ -1,10 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import Link from 'next/link';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, ViewTransition } from 'react';
+import Link, { useLinkStatus } from 'next/link';
 import { Ico } from '../lib/ui/icons';
-import { Avatar } from '../lib/ui/primitives';
-import { signout } from '../app/auth/actions';
+import { crmFonts } from '../lib/ui/fonts';
+import { HavenMark } from '../lib/ui/roofline';
+import { NavProgress } from './nav-progress';
+import { InlineScript } from './inline-script';
+import { NotificationsMenu, ProfileMenu } from './header-menus';
+import { SearchPalette } from './search-palette';
 
 export type ShellPage =
   | 'index'
@@ -22,22 +26,50 @@ export type ShellPage =
 
 type NavItem = { key: ShellPage; href: string; label: string; icon: string };
 
-// Same order, labels and icons as the prototype's nav; hrefs point to the real routes.
-const NAV_TOP: NavItem[] = [
-  { key: 'index', href: '/', label: 'Dashboard', icon: 'grid' },
-  { key: 'properties', href: '/properties', label: 'Propriétés', icon: 'building' },
-  { key: 'leads', href: '/leads', label: 'Leads', icon: 'users' },
-  { key: 'pipeline', href: '/pipeline', label: 'Pipeline', icon: 'pipeline' },
-  { key: 'calendar', href: '/appointments', label: 'Calendrier', icon: 'calendar' },
-  { key: 'tasks', href: '/tasks', label: 'Tâches', icon: 'tasks' },
-  { key: 'analytics', href: '/analytics', label: 'Analytics', icon: 'chart' },
+const NAV: { label?: string; items: NavItem[] }[] = [
+  {
+    items: [
+      { key: 'index', href: '/', label: 'Dashboard', icon: 'home' },
+      { key: 'properties', href: '/properties', label: 'Propriétés', icon: 'building' },
+      { key: 'leads', href: '/leads', label: 'Leads', icon: 'users' },
+      { key: 'pipeline', href: '/pipeline', label: 'Pipeline', icon: 'pipeline' },
+    ],
+  },
+  {
+    label: 'Gestion',
+    items: [
+      { key: 'calendar', href: '/appointments', label: 'Calendrier', icon: 'calendar' },
+      { key: 'tasks', href: '/tasks', label: 'Tâches', icon: 'tasks' },
+      { key: 'inquiries', href: '/inquiries', label: 'Demandes', icon: 'inbox' },
+      { key: 'analytics', href: '/analytics', label: 'Analytics', icon: 'chart' },
+    ],
+  },
+  {
+    label: 'Outils',
+    items: [
+      { key: 'ai-assistant', href: '/assistant', label: 'Assistant IA', icon: 'spark' },
+      { key: 'website', href: '/website', label: 'Mon site web', icon: 'globe' },
+      { key: 'profile', href: '/profile', label: 'Profil', icon: 'user' },
+      { key: 'settings', href: '/account', label: 'Paramètres', icon: 'settings' },
+    ],
+  },
 ];
-const NAV_BOTTOM: NavItem[] = [
-  { key: 'ai-assistant', href: '/assistant', label: 'Assistant IA', icon: 'spark' },
-  { key: 'website', href: '/website', label: 'Mon site web', icon: 'globe' },
-  { key: 'settings', href: '/account', label: 'Paramètres', icon: 'settings' },
-];
-const ALL = [...NAV_TOP, ...NAV_BOTTOM];
+
+/** Below this width the menu is a drawer (same value in crm.css). */
+const DRAWER = 960;
+
+// Restores the theme and the collapsed menu before the first paint.
+const RESTORE = `try{var b=document.body.classList;b.toggle('dark',localStorage.getItem('haven-theme')==='dark');b.toggle('collapsed',localStorage.getItem('haven-collapsed')==='1')}catch(e){}`;
+
+// Where the active marker was on the previous page: every page mounts its own
+// shell, so the marker starts from there and glides to its new place.
+let lastMarker: number | null = null;
+
+/** Immediate feedback on the clicked item while the next page loads. */
+function PendingHint() {
+  const { pending } = useLinkStatus();
+  return <i className={`nav-pending ${pending ? 'on' : ''}`} aria-hidden="true" />;
+}
 
 export function AppShell({
   active,
@@ -53,20 +85,75 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const [dark, setDark] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const nav = useRef<HTMLElement>(null);
+  const marker = useRef<HTMLSpanElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
 
-  // Apply persisted theme / collapse state after mount (avoids SSR mismatch).
-  useEffect(() => {
+  const placeMarker = useCallback(() => {
+    const link = nav.current?.querySelector<HTMLElement>('a.active');
+    if (!link || !marker.current) return null;
+    marker.current.style.height = `${link.offsetHeight}px`;
+    marker.current.style.transform = `translateY(${link.offsetTop}px)`;
+    marker.current.style.opacity = '1';
+    return link.offsetTop;
+  }, []);
+
+  useLayoutEffect(() => {
     document.body.dataset.page = active;
-    const theme = localStorage.getItem('haven-theme');
-    const collapsed = localStorage.getItem('haven-collapsed') === '1';
-    const isDark = theme === 'dark';
+    const isDark = localStorage.getItem('haven-theme') === 'dark';
     setDark(isDark);
     document.body.classList.toggle('dark', isDark);
-    document.body.classList.toggle('collapsed', collapsed);
-    return () => {
-      document.body.classList.remove('mobile-open');
+    document.body.classList.toggle('collapsed', localStorage.getItem('haven-collapsed') === '1');
+
+    const top = placeMarker();
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (top !== null && lastMarker !== null && lastMarker !== top && !still) {
+      marker.current?.animate(
+        [{ transform: `translateY(${lastMarker}px)` }, { transform: `translateY(${top}px)` }],
+        { duration: 380, easing: 'cubic-bezier(.3,1.25,.5,1)' },
+      );
+    }
+    if (top !== null) lastMarker = top;
+  }, [active, placeMarker]);
+
+  // Fonts and the collapsed menu change the height of the items.
+  useEffect(() => {
+    if (!nav.current) return;
+    const observer = new ResizeObserver(() => {
+      const top = placeMarker();
+      if (top !== null) lastMarker = top;
+    });
+    observer.observe(nav.current);
+    return () => observer.disconnect();
+  }, [placeMarker]);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 12);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (!drawer) return;
+    const button = menuButton.current;
+    nav.current?.querySelector<HTMLElement>('a')?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDrawer(false);
     };
-  }, [active]);
+    const onResize = () => {
+      if (window.innerWidth > DRAWER) setDrawer(false);
+    };
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onResize);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onResize);
+      button?.focus();
+    };
+  }, [drawer]);
 
   const toggleTheme = () => {
     const next = !dark;
@@ -76,120 +163,111 @@ export function AppShell({
   };
 
   const toggleMenu = () => {
-    if (window.innerWidth <= 760) {
-      document.body.classList.toggle('mobile-open');
+    if (window.innerWidth <= DRAWER) {
+      setDrawer((open) => !open);
     } else {
       const collapsed = document.body.classList.toggle('collapsed');
       localStorage.setItem('haven-collapsed', collapsed ? '1' : '0');
     }
   };
 
-  const closeMenu = () => document.body.classList.remove('mobile-open');
-
-  const navLink = (n: NavItem) => (
-    <Link
-      key={n.key}
-      href={n.href}
-      title={n.label}
-      className={active === n.key ? 'active' : ''}
-      aria-current={active === n.key ? 'page' : undefined}
-      onClick={closeMenu}
-    >
-      <Ico name={n.icon} />
-      <span>{n.label}</span>
-      {n.key === 'tasks' && pendingTasks > 0 ? <span className="count">{pendingTasks}</span> : null}
-    </Link>
-  );
-
-  const currentLabel = active === 'profile' ? 'Mon profil' : ALL.find((n) => n.key === active)?.label ?? '';
-  const firstName = displayName.split(' ')[0] || displayName;
-
   return (
     <>
       {/* eslint-disable-next-line @next/next/no-head-element */}
       <link rel="stylesheet" href="/assets/css/style.css" precedence="haven-base" />
       <link rel="stylesheet" href="/assets/css/agent-profile.css" precedence="haven-profile" />
-      <div className="shell">
-        <div className="overlay" onClick={closeMenu} />
+      <link rel="stylesheet" href="/assets/css/crm.css" precedence="haven-crm" />
+      <InlineScript html={RESTORE} />
+      <div className={`shell hv ${crmFonts} ${drawer ? 'drawer-open' : ''}`}>
+        <NavProgress />
+        <a className="skip-link" href="#content">
+          Aller au contenu
+        </a>
+        <div className="overlay" onClick={() => setDrawer(false)} />
         <aside className="sidebar">
-          <Link href="/" className="brand">
-            <div className="brand-mark">
-              <Ico name="home" />
-            </div>
+          <Link href="/" className="brand" aria-label="Haven, retour au dashboard">
+            <HavenMark />
             <span className="brand-name">
-              haven<span style={{ color: 'var(--primary)' }}>.</span>
+              HAVEN
+              <small>CRM Immobilier</small>
             </span>
           </Link>
-          <Link href="/account" className="workspace">
-            <Avatar name={displayName} />
-            <div className="copy">
-              <div className="strong small">{company}</div>
-              <div className="tiny muted">Espace personnel</div>
-            </div>
-            <Ico name="down" sm />
-          </Link>
-          <div className="nav-label">ESPACE DE TRAVAIL</div>
-          <nav className="nav">
-            {NAV_TOP.map(navLink)}
-            <div className="nav-label">INTELLIGENCE &amp; COMPTE</div>
-            {NAV_BOTTOM.map(navLink)}
+          <nav className="nav" aria-label="Navigation principale" ref={nav}>
+            <span className="nav-marker" ref={marker} aria-hidden="true" />
+            {NAV.map((group, i) => (
+              <div className="nav-group" key={group.label ?? i}>
+                {group.label ? <div className="nav-label">{group.label}</div> : null}
+                {group.items.map((n) => (
+                  <Link
+                    key={n.key}
+                    href={n.href}
+                    title={n.label}
+                    className={active === n.key ? 'active' : ''}
+                    aria-current={active === n.key ? 'page' : undefined}
+                    onClick={() => setDrawer(false)}
+                  >
+                    <Ico name={n.icon} />
+                    <span>{n.label}</span>
+                    {n.key === 'tasks' && pendingTasks > 0 ? (
+                      <span className="count" aria-label={`${pendingTasks} tâche(s) en cours`}>
+                        {pendingTasks}
+                      </span>
+                    ) : null}
+                    <PendingHint />
+                  </Link>
+                ))}
+              </div>
+            ))}
           </nav>
           <div className="side-bottom">
-            <div className="side-promo">
-              <div className="inline" style={{ color: 'var(--primary)' }}>
-                <Ico name="spark" sm />
-                <strong className="small">Haven AI</strong>
-              </div>
-              <p className="muted">Concentrez-vous sur vos prochains deals.</p>
-              <Link className="btn block" href="/assistant">
-                <Ico name="arrow" />
-                Ouvrir l’assistant
+            <div className="hv-promo">
+              <strong>HAVEN Pro</strong>
+              <p>Développez votre portefeuille immobilier.</p>
+              <Link className="btn gold" href="/account#abonnement" onClick={() => setDrawer(false)}>
+                Voir mon offre
+                <Ico name="arrow" sm />
               </Link>
-            </div>
-            <div className="inline small muted" style={{ padding: '0 6px' }}>
-              <Ico name="shield" sm />
-              <span className="copy">Haven CRM</span>
             </div>
           </div>
         </aside>
         <main className="main">
-          <header className="topbar">
+          <div className="hv-villa" aria-hidden="true" />
+          <header className={`topbar ${scrolled ? 'scrolled' : ''}`}>
             <div className="top-left">
-              <button type="button" className="icon-btn" onClick={toggleMenu} title="Rétracter ou ouvrir le menu" aria-label="Rétracter ou ouvrir le menu">
+              <button
+                type="button"
+                className="icon-btn"
+                ref={menuButton}
+                onClick={toggleMenu}
+                title="Rétracter ou ouvrir le menu"
+                aria-label="Rétracter ou ouvrir le menu"
+              >
                 <Ico name="menu" />
               </button>
-              <span className="crumb muted">
-                Espace de travail <Ico name="chevron" sm />{' '}
-                <strong style={{ color: 'var(--text)' }}>{currentLabel}</strong>
-              </span>
+              <SearchPalette />
             </div>
             <div className="top-right">
-              <button type="button" className="btn search-trigger" title="Rechercher">
-                <Ico name="search" />
-                <span>Rechercher...</span>
-                <span className="kbd">Ctrl K</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={dark}
+                className="theme-switch"
+                onClick={toggleTheme}
+                title="Changer de thème"
+                aria-label="Mode sombre"
+              >
+                <Ico name="sun" sm />
+                <Ico name="moon" sm />
               </button>
-              <button type="button" className="icon-btn" onClick={toggleTheme} title="Changer de thème" aria-label="Changer de thème">
-                <Ico name={dark ? 'sun' : 'moon'} />
-              </button>
-              <button type="button" className="icon-btn" title="Notifications" aria-label="Notifications">
-                <Ico name="bell" />
-                <span className="dot" />
-              </button>
-              <Link className="inline top-profile-link" href="/profile" title="Voir mon profil" aria-label={`Voir le profil de ${displayName}`}>
-                <Avatar name={displayName} />
-                <span className="top-profile-name small strong">{firstName}</span>
-              </Link>
-              <form action={signout}>
-                <button type="submit" className="icon-btn" title="Se déconnecter" aria-label="Se déconnecter">
-                  <Ico name="logout" />
-                </button>
-              </form>
+              <NotificationsMenu />
+              <ProfileMenu name={displayName} company={company} />
             </div>
           </header>
-          <div className="content" id="content">
-            {children}
-          </div>
+          <ViewTransition name="hv-content" share="hv-page" default="none">
+            <div className="content" id="content" tabIndex={-1}>
+              {children}
+            </div>
+          </ViewTransition>
         </main>
       </div>
     </>

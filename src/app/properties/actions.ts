@@ -104,7 +104,7 @@ export async function addProperty(_prev: PropertyState, formData: FormData): Pro
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { error: 'Session expirée, reconnecte-toi.' };
+  if (!user) return { error: 'Session expirée, reconnectez-vous.' };
 
   // The property must carry a tenant_id the user can edit (RLS enforces it).
   const { data: membership } = await supabase
@@ -146,7 +146,7 @@ export async function updateProperty(_prev: PropertyState, formData: FormData): 
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { error: 'Session expirée, reconnecte-toi.' };
+  if (!user) return { error: 'Session expirée, reconnectez-vous.' };
 
   // Visibilité choisie au formulaire (carte Publication). La contrainte DB
   // n'autorise la publication que pour un bien « Actif » ou « Sous contrat ».

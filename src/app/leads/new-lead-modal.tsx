@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Ico } from '../../lib/ui/icons';
+import { Modal } from '../../components/modal';
 import { addLead, type LeadState } from './actions';
 import { STAGES, TEMPERATURES, SOURCES } from './constants';
 
@@ -35,20 +36,6 @@ export function NewLeadModal({ currency }: { currency: string }) {
     }
   }, [open, state, router]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('keydown', onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [open]);
-
   return (
     <>
       <button type="button" className="btn primary" onClick={openModal}>
@@ -57,19 +44,7 @@ export function NewLeadModal({ currency }: { currency: string }) {
       </button>
 
       {open ? (
-        <div
-          className="modal-back"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closeModal();
-          }}
-        >
-          <section className="modal" role="dialog" aria-modal="true" aria-label="Nouveau prospect">
-            <div className="modal-head">
-              <h2>Nouveau prospect</h2>
-              <button type="button" className="icon-btn" onClick={closeModal} aria-label="Fermer">
-                <Ico name="x" />
-              </button>
-            </div>
+        <Modal title="Nouveau prospect" onClose={closeModal}>
             <form action={action}>
               <div className="form-grid">
                 <div className="form-field">
@@ -86,7 +61,7 @@ export function NewLeadModal({ currency }: { currency: string }) {
                 </div>
                 <div className="form-field">
                   <label htmlFor="nl-budget">Budget ({currency}, 0 si inconnu)</label>
-                  <input id="nl-budget" name="budget" type="number" min={0} step={1000} defaultValue={0} required />
+                  <input id="nl-budget" name="budget" type="number" min={0} step={1} defaultValue={0} required />
                 </div>
                 <div className="form-field">
                   <label htmlFor="nl-source">Source</label>
@@ -124,7 +99,7 @@ export function NewLeadModal({ currency }: { currency: string }) {
                 </div>
               </div>
 
-              {state.error ? <p style={{ color: '#c0262d', margin: '10px 0 0' }}>{state.error}</p> : null}
+              {state.error ? <p className="form-msg error" role="alert">{state.error}</p> : null}
 
               <div className="modal-actions">
                 <button type="button" className="btn" onClick={closeModal}>
@@ -135,8 +110,7 @@ export function NewLeadModal({ currency }: { currency: string }) {
                 </button>
               </div>
             </form>
-          </section>
-        </div>
+        </Modal>
       ) : null}
     </>
   );

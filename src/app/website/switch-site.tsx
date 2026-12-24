@@ -11,12 +11,12 @@ export function SwitchSite({ tenant, kind, label }: { tenant: string; kind: 'web
   const [error, setError] = useState('');
   return (
     <>
-      <button type="button" className="btn primary" disabled={pending} onClick={() => start(async () => {
+      <button type="button" className="btn primary" disabled={pending} aria-busy={pending} onClick={() => start(async () => {
         const result = await putSiteOnline(tenant, kind);
         setError(result.ok ? '' : result.error);
         if (result.ok) router.refresh();
       })}>{pending ? 'Changement…' : label}</button>
-      {error ? <span className="small" role="alert" style={{ color: '#c0262d' }}>{error}</span> : null}
+      {error ? <span className="form-msg error" role="alert">{error}</span> : null}
     </>
   );
 }

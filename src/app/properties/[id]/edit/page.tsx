@@ -6,6 +6,7 @@ import { createAdminClient } from '../../../../lib/supabase/admin';
 import { AppShell } from '../../../../components/app-shell';
 import { getShellData } from '../../../../lib/ui/shell-data';
 import { getAgentLocale } from '../../../../lib/ui/locale';
+import { ConfirmForm } from '../../../../components/form-controls';
 import { PageHead, Card, Empty } from '../../../../lib/ui/primitives';
 import { Ico } from '../../../../lib/ui/icons';
 import { PropertyEditForm, type PropertyValues } from './edit-form';
@@ -64,23 +65,24 @@ export default async function EditPropertyPage({ params }: PageProps<'/propertie
             {photos.length === 0 ? (
               <Empty>Aucune photo pour l’instant.</Empty>
             ) : (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginBottom: 12 }}>
+              <div className="photo-grid">
                 {photos.map((ph) => (
-                  <div key={ph.path} style={{ display: 'grid', gap: 6, justifyItems: 'center' }}>
+                  <div key={ph.path} className="photo-tile">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={ph.url}
                       alt="Photo de la propriété"
-                      style={{ width: 170, height: 128, objectFit: 'cover', borderRadius: 8, display: 'block', border: '1px solid var(--line)' }}
                     />
-                    <form action={deletePropertyPhoto}>
-                      <input type="hidden" name="path" value={ph.path} />
-                      <input type="hidden" name="propertyId" value={id} />
-                      <button type="submit" className="btn ghost danger">
-                        <Ico name="trash" sm />
-                        Supprimer
-                      </button>
-                    </form>
+                    <ConfirmForm
+                      action={deletePropertyPhoto}
+                      fields={{ path: ph.path, propertyId: id }}
+                      title="Supprimer cette photo ?"
+                      text="Elle disparaîtra aussi de votre site public. Cette action est définitive."
+                      confirmLabel="Supprimer la photo"
+                      className="btn ghost danger"
+                    >
+                      Supprimer
+                    </ConfirmForm>
                   </div>
                 ))}
               </div>
