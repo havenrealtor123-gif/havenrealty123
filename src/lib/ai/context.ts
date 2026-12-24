@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '../supabase/server';
+import { mlsForAi, type MlsForAi } from '../mls/ai';
 
 /**
  * Who the AI assistant is acting for. Every assistant tool call is executed
@@ -33,6 +34,8 @@ export type AgentContext = {
   /** The agent's own location profile (RLS self-only), or null if not set. */
   jurisdiction: AgentJurisdiction | null;
   supabase: SupabaseClient;
+  /** What the assistant may do with MLS data; closed by default. */
+  mls: MlsForAi;
 };
 
 type Membership = { tenant_id: string; role: string; tenants: { name: string; plan: string } | null };
@@ -95,6 +98,7 @@ export async function getAgentContext(): Promise<
       members: (memberData ?? []) as { user_id: string; email: string; role: string }[],
       jurisdiction,
       supabase,
+      mls: await mlsForAi(membership.tenant_id, user.id),
     },
   };
 }

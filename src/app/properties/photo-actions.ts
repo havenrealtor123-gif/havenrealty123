@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { createClient } from '../../lib/supabase/server';
 import { createAdminClient } from '../../lib/supabase/admin';
 import { cleanPhoto } from '../../lib/media/clean-photo';
+import { isMlsId } from '../../lib/mls/convert';
 
 export type PhotoState = { error?: string; message?: string };
 
@@ -31,6 +32,7 @@ export async function uploadPropertyPhoto(_prev: PhotoState, formData: FormData)
   const file = formData.get('file');
 
   if (!propertyId) return { error: 'Propriété manquante.' };
+  if (isMlsId(propertyId)) return { error: 'Les photos de ce bien viennent du MLS.' };
   if (!(file instanceof File) || file.size === 0) return { error: 'Choisissez un fichier image.' };
   if (file.size > MAX_BYTES) return { error: 'Fichier trop volumineux (max 50 Mo).' };
   const ext = IMAGE_EXT[file.type];

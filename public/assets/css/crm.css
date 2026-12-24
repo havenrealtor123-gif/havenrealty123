@@ -941,3 +941,11 @@ a.kpi:hover .kpi-go { transform: translateX(3px); color: var(--gold); }
 .hv .feature-fields label { display: flex; align-items: center; gap: 10px; min-height: 40px; margin: 0; font-weight: 500; cursor: pointer; }
 .hv .feature-fields input[type=checkbox] { min-height: 0; padding: 0; flex: none; }
 .hv .feature-fields p { margin-top: 6px; }
+
+/* HAVEN MLS Connect */
+.hv .jump a[aria-current="page"] { background: var(--action); border-color: var(--action); color: var(--on-action); }
+.hv .jump a[aria-current="page"] .ico { color: inherit; }
+.hv .mls-filters { grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); }
+.hv .mls-extras { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 16px 0 0; padding: 0; border: 0; font-size: 13.5px; }
+.hv .mls-extras label { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; }
+.hv .mls-saved:not(:empty) { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }

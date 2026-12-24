@@ -12,7 +12,7 @@ const TABS = [
   ['studio', '/website?tab=studio', 'spark', 'Studio'],
 ];
 
-export function Tabs({ tab }: { tab: string }) {
+export function Tabs({ tab, search = false }: { tab: string; search?: boolean }) {
   const nav = useRef<HTMLElement>(null);
   // On a phone the tabs scroll sideways: bring the current one into view.
   useEffect(() => {
@@ -20,8 +20,8 @@ export function Tabs({ tab }: { tab: string }) {
     if (el && nav.current) nav.current.scrollLeft = el.offsetLeft - (nav.current.clientWidth - el.offsetWidth) / 2;
   }, [tab]);
   return (
-    <nav className="v3-site-tabs" aria-label="Sections du site web" ref={nav}>
-      {TABS.map(([key, href, icon, label]) => (
+    <nav className="v3-site-tabs" aria-label="Sections du site web" ref={nav} style={search ? { gridTemplateColumns: 'repeat(6, minmax(0, 1fr))' } : undefined}>
+      {[...TABS, ...(search ? [['recherche', '/website?tab=recherche', 'search', 'Recherche']] : [])].map(([key, href, icon, label]) => (
         <Link key={key} href={href} className={tab === key ? 'active' : undefined} aria-current={tab === key ? 'page' : undefined}>
           <Ico name={icon} /> {label}
         </Link>

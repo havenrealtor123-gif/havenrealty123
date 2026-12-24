@@ -229,7 +229,8 @@ export async function togglePublish(formData: FormData): Promise<void> {
     }
   }
 
-  await supabase.from('properties').update({ published: publish }).eq('id', id);
+  const { error } = await supabase.from('properties').update({ published: publish }).eq('id', id);
+  if (error?.message.includes('MLS_')) redirect('/properties?error=mls');
   await pushHistory(supabase, id, publish ? 'Publié sur le site' : 'Dépublié du site');
   revalidatePath('/properties');
   revalidatePath(`/properties/${id}`);

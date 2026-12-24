@@ -14,6 +14,11 @@ import { formatPrice, formatSurface, translate } from '../../../core/i18n';
 import { localeFrom, type AgentLocale } from '../../../lib/ui/format';
 import { browserLang, initLang, siteLang, tr } from './lang';
 import { loadMicropage, MicropageView } from './micropage';
+import { readCriteria } from '../../../core/listing-search';
+import type { MicropageListing } from '../../../core/micropage';
+import { getMarketListing, marketNotice, noticesFor, searchPublic, siteSearch, type Notice } from '../../../lib/mls/market';
+import { MlsError } from '../../../lib/mls/types';
+import { legacyQuery, ListedBy, MarketDetail, MlsNotices, SearchForm, SearchView, setNotices } from './property-search';
 import { FavoriteButton, FavCount, FavoritesGrid, Gallery, MenuToggle, StorefrontOverlays } from './storefront-client';
 
 /**
@@ -314,6 +319,7 @@ function PropertyCard({ p, tenant, thumb, contact }: { p: Property; tenant: stri
             {tr('Détails')} <Ico name="arrow" />
           </a>
         </div>
+        <ListedBy id={p.id} />
       </div>
     </article>
   );
@@ -866,6 +872,10 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
   const { data: place } = await supabase.rpc('haven_public_locale', { target: tenant });
   const agentLocale = localeFrom((place as { currency?: string } | null)?.currency, (place as { country?: string } | null)?.country);
   const allProps = ((listData ?? []) as Omit<Property, 'locale'>[]).map((p): Property => ({ ...p, locale: agentLocale }));
+  // HAVEN Property Search and MLS notices: nothing changes while these modules are off.
+  const site = await siteSearch(admin, tenant);
+  setNotices(await noticesFor(admin, tenant, allProps.map((p) => p.id)));
+  const marketNotices: Notice[] = [];
   const cities = [...new Set(allProps.map((p) => p.city).filter(Boolean))];
   // The agent's own city (from their profile) is the storefront's primary area;
   // fall back to the first listing city only when the profile has none.
@@ -883,7 +893,28 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
   );
   let body: React.ReactNode;
 
-  if (view === 'detail') {
+  if (view === 'detail' && one(sp.mls)) {
+    let listing = null;
+    if (site.idx) try { listing = await getMarketListing(admin, site.idx, one(sp.mls).slice(0, 100)); } catch (error) { if (!(error instanceof MlsError)) throw error; }
+    if (listing && site.idx && (listing.status === 'Actif' || listing.status === 'Sous contrat')) {
+      const place = listing.address ?? tr('Adresse non communiquée');
+      marketNotices.push(marketNotice(listing, site.idx.config));
+      body = (
+        <>
+          <Banner eyebrow={tr('DÉTAIL DE LA PROPRIÉTÉ')} title={place} desc={listing.city} home={home} />
+          <MarketDetail l={listing} tenant={tenant} currency={agentLocale.currency} config={site.idx.config} visits={meta.visits} contact={meta.contact} status={one(sp.demande)}
+            gallery={listing.photos.length ? <Gallery photos={listing.photos.map((photo) => photo.url)} alt={place} lang={siteLang()} /> : <div className="hw-gallery"><div className="hw-gallery-main"><Editorial /></div></div>} />
+        </>
+      );
+    } else {
+      body = (
+        <>
+          <Banner eyebrow={tr('ANNONCE')} title={tr('Ce bien n’est pas disponible')} desc={tr('Il est peut-être vendu ou n’est plus publié.')} home={home} />
+          <div className="hw-section hw-wrap"><a className="hw-btn gold" href={`${home}?view=properties`}>{tr('Retour aux propriétés')}</a></div>
+        </>
+      );
+    }
+  } else if (view === 'detail') {
     const id = one(sp.id);
     const p = allProps.find((x) => x.id === id);
     if (!p) {
@@ -922,6 +953,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
                 <p>
                   {p.address}, {p.city}
                 </p>
+                <ListedBy id={p.id} full />
               </div>
             </div>
             <aside className="hw-detail-side">
@@ -971,6 +1003,20 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
         </>
       );
     }
+  } else if (view === 'properties' && site.search) {
+    const { data: searchable } = await supabase.rpc('haven_public_search_listings', { target: tenant });
+    const criteria = readCriteria(legacyQuery(sp));
+    const number = Math.max(1, Math.min(1000, Number.parseInt(one(sp.page), 10) || 1));
+    const results = await searchPublic(admin, site.idx, (searchable ?? []) as MicropageListing[], criteria, { locale: agentLocale, lang: siteLang(), page: number, size: 12 });
+    const thumbs = await listThumbs(admin, tenant, results.own.map((p) => p.id));
+    if (site.idx) for (const listing of results.market) marketNotices.push(marketNotice(listing, site.idx.config));
+    body = (
+      <>
+        <Banner eyebrow={tr('NOTRE CATALOGUE')} title={tr('Trouvez votre prochain bien')} desc={tr('Des propriétés sélectionnées pour vous.')} home={home} />
+        <SearchView home={home} tenant={tenant} criteria={criteria} results={results} number={number} size={12} list={one(sp.layout) === 'list'} locale={agentLocale} site={site} alert={one(sp.alerte)} thumbs={thumbs}
+          card={(item) => { const p = allProps.find((x) => x.id === item.id); return p ? <PropertyCard key={p.id} p={p} tenant={tenant} thumb={thumbs.get(p.id)} contact={meta.contact} /> : null; }} />
+      </>
+    );
   } else if (view === 'properties' || view === 'featured') {
     const isFeatured = view === 'featured';
     const q = one(sp.q).trim().toLowerCase();
@@ -1327,7 +1373,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
                 {tr('Voir les propriétés')} <span aria-hidden="true">↗</span>
               </a>
             </div>
-            {layout === 'modern' ? (
+            {site.search ? <SearchForm home={home} criteria={readCriteria({})} currency={agentLocale.currency} hero /> : layout === 'modern' ? (
               <form className="haven-hero-search" method="get" action={home}>
                 <input type="hidden" name="view" value="properties" />
                 <input name="q" placeholder={tr('Ville, adresse ou mot-clé')} aria-label={tr('Ville, adresse ou mot-clé')} />
@@ -1366,6 +1412,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
       <link rel="stylesheet" href="/assets/website/site.css" precedence="haven-site" />
       <link rel="stylesheet" href="/assets/website/templates.css" precedence="haven-site" />
       <link rel="stylesheet" href="/assets/website/palette.css" precedence="haven-palette" />
+      {site.search ? <link rel="stylesheet" href="/assets/website/search.css" precedence="haven-palette" /> : null}
       <style href="haven-vitrine-fields" precedence="haven-site">
         {'.hw-site .hw-field{border:1px solid var(--hw-line);background:#fff;color:#202832;padding:11px 10px;font:inherit;font-size:14px;width:100%;border-radius:0}' +
           /* On mobile the service cards keep a tall min-height meant for the 4-up
@@ -1377,6 +1424,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
         <Header tenant={tenant} title={title} meta={meta} logo={logoUrl} navigation={publishedStudio?.navigation} />
         {design?.customCss && <style>{design.customCss}</style>}
         <main id="hw-main">{pageCopy && (pageCopy.title || pageCopy.intro) && <section className="hw-section hw-wrap"><h1>{tr(pageCopy.title)}</h1><p>{tr(pageCopy.intro)}</p></section>}{body}</main>
+        <MlsNotices extra={marketNotices} />
         <Footer meta={meta} tenant={tenant} city={heroCity} logo={logoUrl} />
         <StorefrontOverlays
           tenant={tenant}

@@ -42,6 +42,7 @@ export async function GET(request: Request) {
   let query = supabase
     .from('properties')
     .select('address, city, type, transaction, status, price, surface, bedrooms, published, views, favorites, description')
+    .not('id', 'like', 'mls-%') // MLS listings are licensed to be shown here, not to be redistributed
     .order('city');
   if (safeQ) query = query.or(`address.ilike.%${safeQ}%,city.ilike.%${safeQ}%`);
   if (status && STATUSES.includes(status)) query = query.eq('status', status);
