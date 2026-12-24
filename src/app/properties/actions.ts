@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
 import { createAdminClient } from '../../lib/supabase/admin';
 import { cleanListingPhotos } from '../../lib/media/clean-photo';
+import { areaCentre } from '../../lib/geo/geocode';
 import { FEATURES } from '../../core/listing-search';
 import { STATUSES, TRANSACTIONS, TYPES } from './constants';
 
@@ -88,6 +89,18 @@ function parseProperty(formData: FormData): { fields: PropertyFields } | { error
   return { fields: { features, address, city, state, zip, type, transaction, status, price, surface, bedrooms, baths, description, title, neighborhood, rooms, location_mode, latitude, longitude, area_latitude, area_longitude } };
 }
 
+type Area = Pick<PropertyFields, 'neighborhood' | 'city' | 'state' | 'area_latitude' | 'area_longitude'>;
+
+/** Without an exact pin, the public map shows the approximate centre of the area. */
+async function withCentre(fields: PropertyFields, before?: Area): Promise<PropertyFields> {
+  if (fields.location_mode === 'exact' && fields.latitude !== null) return fields;
+  const moved = before && (['neighborhood', 'city', 'state'] as const).some((key) => before[key] !== fields[key]);
+  const untouched = before && before.area_latitude === fields.area_latitude && before.area_longitude === fields.area_longitude;
+  if (fields.area_latitude !== null && !(moved && untouched)) return fields; // placed by the agent, or still right
+  const centre = await areaCentre(fields);
+  return { ...fields, area_latitude: centre?.latitude ?? null, area_longitude: centre?.longitude ?? null };
+}
+
 type SupabaseServer = Awaited<ReturnType<typeof createClient>>;
 
 /** Append one entry to a property's JSONB activity journal (read-modify-write,
@@ -130,7 +143,7 @@ export async function addProperty(_prev: PropertyState, formData: FormData): Pro
   const { error } = await supabase.from('properties').insert({
     tenant_id: tenantId,
     id: crypto.randomUUID(),
-    ...parsed.fields,
+    ...(await withCentre(parsed.fields)),
     published: wantPublished && canPublish,
     history: [{ text: 'Bien créé', at: new Date().toISOString() }],
   });
@@ -157,7 +170,9 @@ export async function updateProperty(_prev: PropertyState, formData: FormData): 
   // n'autorise la publication que pour un bien « Actif » ou « Sous contrat ».
   const wantPublished = String(formData.get('visibility') ?? '') === 'public';
   const canPublish = parsed.fields.status === 'Actif' || parsed.fields.status === 'Sous contrat';
-  const patch: Record<string, unknown> = { ...parsed.fields, published: wantPublished && canPublish };
+  const { data: before } = await supabase.from('properties').select('neighborhood, city, state, area_latitude, area_longitude').eq('id', id).maybeSingle();
+  if (!before) return { error: 'Bien introuvable ou accès refusé.' };
+  const patch: Record<string, unknown> = { ...(await withCentre(parsed.fields, before as Area)), published: wantPublished && canPublish };
 
   // Hiding the address also means hiding the GPS position photos may carry. Done
   // before saving, and only for a listing this user can edit.

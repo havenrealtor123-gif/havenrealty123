@@ -149,6 +149,10 @@ try {
   const [found, ...rest] = await rows('select * from haven_public_search_listings($1)', [a]);
   assert.equal(rest.length, 0); assert.deepEqual([found.id, found.address, found.zip, found.state, found.features], ['pub', null, null, 'Conakry', ['piscine']]);
   assert.ok(!/1 rue A|9\.50912|13\.71221|99123/.test(JSON.stringify(found)));
+  await as(''); await db.exec(`update properties set location_mode='exact', latitude=null, longitude=null where tenant_id='${a}' and id='pub'`); await as('anon');
+  const near = (await rows('select * from haven_public_search_listings($1)', [a]))[0];
+  assert.deepEqual([near.location_mode, near.address, near.zip, near.latitude, near.longitude], ['area', '1 rue A', '99123', 9.516, -13.701]);
+  await as(''); await db.exec(`update properties set location_mode='area', latitude=9.50912, longitude=-13.71221 where tenant_id='${a}' and id='pub'`); await as('anon');
   console.log('PASS: "secteur" mode never exposes the address or exact position, on any site type.');
 
   const send = (who, email, extra = {}) => rows("select haven_public_request($1,$2,'Koffi',$3,'Bonjour','+225','pub','Visite',$4) as r", [a, who, email, extra]);

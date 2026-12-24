@@ -223,7 +223,7 @@ try {
     await form.getByRole('button', { name: 'Rechercher les biens' }).click(); await visitor.waitForURL(/view=properties/);
     assert.ok(!/prix_min|surface|tri=/.test(visitor.url()), visitor.url());
     assert.equal(await visitor.locator('h1').innerText(), '2 biens trouvés'); assert.deepEqual(await cards(visitor), ['Villa au calme', 'Maison familiale']);
-    await visitor.getByRole('search').getByLabel('Garage').check(); await visitor.getByRole('button', { name: 'Rechercher les biens' }).click(); await visitor.waitForURL(/equip=garage/);
+    await visitor.getByRole('search').getByLabel('Garage').check(); await visitor.getByRole('search').getByRole('button', { name: 'Rechercher', exact: true }).click(); await visitor.waitForURL(/equip=garage/);
     assert.deepEqual(await cards(visitor), ['Maison familiale']); assert.equal(await visitor.locator('h1').innerText(), '1 bien trouvé');
     await visitor.locator('.mp-card').click(); await visitor.waitForURL(/view=detail/); assert.deepEqual(await visitor.locator('.mp-tags li').allInnerTexts(), ['Piscine', 'Garage']);
     await visitor.getByRole('link', { name: 'Résultats de recherche' }).click(); await visitor.waitForURL(/view=properties/); assert.deepEqual(await cards(visitor), ['Maison familiale']);
@@ -233,7 +233,7 @@ try {
     await visitor.goto(`${home}?view=properties`); await visitor.getByLabel('Trier par').selectOption('prix-asc'); await visitor.waitForURL(/tri=prix-asc/);
     assert.deepEqual(await cards(visitor), ['Appartement meublé', 'Terrain, Kindia', 'Maison familiale', 'Villa au calme']);
     await visitor.goto(`${home}?view=properties&transaction=Vente`); await visitor.locator('.mp-chips a', { hasText: 'Kipé (1)' }).click(); await visitor.waitForURL(/secteur=/); assert.deepEqual(await cards(visitor), ['Maison familiale']);
-    await visitor.getByRole('search').getByLabel('Prix min.').fill('900'); await visitor.getByRole('search').getByLabel('Prix max.').fill('100'); await visitor.getByRole('button', { name: 'Rechercher les biens' }).click();
+    await visitor.getByRole('search').getByLabel('Prix min.').fill('900'); await visitor.getByRole('search').getByLabel('Prix max.').fill('100'); await visitor.getByRole('search').getByRole('button', { name: 'Rechercher', exact: true }).click();
     await visitor.getByRole('alert').filter({ hasText: 'Le prix minimum dépasse' }).waitFor(); assert.ok(!visitor.url().includes('prix_min'));
     await visitor.goto(`${home}?view=properties&prix_min=900&prix_max=100`); assert.equal((await cards(visitor)).length, 0);
     await visitor.goto(`${home}?view=properties&lieu=introuvable`); await visitor.getByText('Aucun bien ne correspond').waitFor(); await visitor.screenshot({ path: `${out}/recherche-vide.png` });
@@ -256,6 +256,19 @@ try {
     await add(A, 'voisin', { title: 'Maison voisine', neighborhood: 'Kipé', latitude: 9.6, longitude: -13.65 });
     await visitor.goto(`${home}?view=properties`); await visitor.locator('.mp-pin.is-group').click(); assert.equal(await visitor.locator('.mp-pop').count(), 2);
     await rows("delete from properties where id='voisin'");
+  });
+  await step('sans position exacte: zone de la ville sur la carte et la fiche, adresse conservée', async () => {
+    await rows("update properties set area_latitude=10.056, area_longitude=-12.865 where id='terrain'");
+    await visitor.goto(`${home}?view=properties`); await visitor.locator('.mp-pin').first().waitFor(); assert.match(await visitor.getByRole('button', { name: /Terrain, Kindia/ }).getAttribute('class'), /is-area/); await visitor.getByText('1 bien sans position précisée').waitFor();
+    await visitor.goto(`${home}?view=detail&id=terrain`); await visitor.locator('.maplibregl-canvas').waitFor(); assert.equal(await visitor.locator('.maplibregl-marker').count(), 0); assert.match(await visitor.locator('body').innerText(), /terrain rue publique/);
+    await rows("update properties set area_latitude=null, area_longitude=null where id='terrain'");
+  });
+  await step('formulaire compact: choix sur sa propre ligne, hauteur limitée, sur les 5 modèles', async () => {
+    for (const model of MODELS) for (const [view, limit] of [['', 235], ['&view=properties', 175]]) {
+      await agentA.setViewportSize({ width: 1440, height: 900 }); await agentA.goto(`${home}?apercu=micropage&modele=${model}${view}`); const form = agentA.getByRole('search'), [box, deal, place, go] = [await form.boundingBox(), await form.locator('.mp-deal').boundingBox(), await form.locator('.is-place').boundingBox(), await form.locator('.mp-go').boundingBox()];
+      assert.ok(deal.y + deal.height <= place.y, model); assert.ok(box.height <= limit, `${model} ${view} ${box.height}`); if (view) assert.ok(Math.abs(go.y + go.height - place.y - place.height) < 3, model);
+      await form.getByText('Filtres avancés').click(); const [extra, below] = [await form.locator('.mp-extras').boundingBox(), await form.locator('.mp-go').boundingBox()]; assert.ok(extra.y > below.y + below.height, `filtres sous les champs ${model} ${view}`); await form.screenshot({ path: `${out}/filtres-${model}${view ? '-liste' : ''}.png` });
+    }
   });
   await step('mobile: filtres repliés, passage de la liste à la carte', async () => {
     await visitor.setViewportSize({ width: 390, height: 844 }); await visitor.goto(`${home}?view=properties&transaction=Vente`);
@@ -396,6 +409,7 @@ try {
     await agentA.locator('form button[type=submit]').last().click();
     for (let i = 0; i < 30 && !(await rows("select 1 from properties where title='Villa neuve'")).length; i++) await agentA.waitForTimeout(200);
     assert.deepEqual((await rows("select type, rooms, location_mode, features from properties where title='Villa neuve'"))[0], { type: 'Villa', rooms: 7, location_mode: 'exact', features: ['piscine', 'plain-pied'] });
+    assert.deepEqual((await rows("select latitude, area_latitude from properties where title='Villa neuve'"))[0], { latitude: null, area_latitude: 9.6 }); assert.equal(api.geocoded.at(-1).q, 'Conakry'); assert.ok(!api.geocoded.some((g) => /rue/i.test(g.q)), 'adresse jamais envoyée');
     const [{ id }] = await rows("select id from properties where title='Villa neuve'"); assert.match(await text(agentA, `${BASE}/properties/${id}`), /Piscine, Plain-pied/);
     await agentA.goto(`${BASE}/properties/${id}/edit`); assert.equal(await agentA.getByLabel('Piscine').isChecked(), true); await agentA.getByLabel('Piscine').uncheck(); await agentA.locator('button[type=submit][form]').click(); await agentA.waitForURL((u) => !u.pathname.endsWith('/edit'));
     assert.deepEqual((await rows('select features from properties where id=$1', [id]))[0].features, ['plain-pied']);
