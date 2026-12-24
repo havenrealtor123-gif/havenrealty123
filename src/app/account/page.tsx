@@ -58,7 +58,6 @@ export default async function AccountPage() {
 
   const brandValues: BrandValues = {
     accent: profile.accent || '#3568e8',
-    theme: profile.theme || 'light',
     logo_url: await imageUrl(profile.logo_url || ''),
   };
 
@@ -68,7 +67,6 @@ export default async function AccountPage() {
     notif_tasks: profile.notif_tasks ?? true,
     notif_digest: profile.notif_digest ?? false,
     accent: brandValues.accent,
-    theme: brandValues.theme,
   };
 
   const jurisdiction: JurisdictionValues = {

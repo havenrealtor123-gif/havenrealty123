@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, ViewTransition } from 'react';
 import Link, { useLinkStatus } from 'next/link';
 import { Ico } from '../lib/ui/icons';
+import { setDark, useDark } from '../lib/ui/theme';
 import { crmFonts } from '../lib/ui/fonts';
 import { HavenMark } from '../lib/ui/roofline';
 import { NavProgress } from './nav-progress';
@@ -84,7 +85,7 @@ export function AppShell({
   pendingTasks?: number;
   children: React.ReactNode;
 }) {
-  const [dark, setDark] = useState(false);
+  const dark = useDark();
   const [drawer, setDrawer] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const nav = useRef<HTMLElement>(null);
@@ -102,9 +103,6 @@ export function AppShell({
 
   useLayoutEffect(() => {
     document.body.dataset.page = active;
-    const isDark = localStorage.getItem('haven-theme') === 'dark';
-    setDark(isDark);
-    document.body.classList.toggle('dark', isDark);
     document.body.classList.toggle('collapsed', localStorage.getItem('haven-collapsed') === '1');
 
     const top = placeMarker();
@@ -155,12 +153,10 @@ export function AppShell({
     };
   }, [drawer]);
 
-  const toggleTheme = () => {
-    const next = !dark;
-    setDark(next);
-    document.body.classList.toggle('dark', next);
-    localStorage.setItem('haven-theme', next ? 'dark' : 'light');
-  };
+  useLayoutEffect(() => {
+    document.body.classList.toggle('dark', dark);
+  }, [dark]);
+  const toggleTheme = () => setDark(!dark);
 
   const toggleMenu = () => {
     if (window.innerWidth <= DRAWER) {

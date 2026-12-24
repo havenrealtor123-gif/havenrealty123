@@ -87,6 +87,10 @@ try {
     await noOverflow(page);
     assert.equal((await page.locator('.sidebar').boundingBox()).width, 256);
   });
+  await step('dashboard buttons open the creation forms', async () => {
+    await page.getByRole('link', { name: 'Ajouter un bien' }).click(); await page.waitForURL(/properties\/new/); await page.goto(BASE);
+    await page.getByRole('link', { name: 'Nouveau lead' }).click(); await page.waitForURL(/leads\/new/); await page.goto(BASE);
+  });
   await step('period switch', async () => {
     await page.getByRole('button', { name: '3 mois' }).click();
     await page.waitForTimeout(900);
@@ -208,6 +212,13 @@ try {
     await page.waitForURL(/leads$/); assert.equal((await sql('select 1 from leads where id=$1', [lead[13].id])).length, 0);
     await page.goto(`${BASE}/leads/${lead[1].id}/edit`); await shot(page, 'lead-modifier');
   });
+  await step('pipeline values cover open deals only', async () => {
+    await sql("insert into leads(tenant_id,name,email,phone,stage,budget) values ($1,'Gagné test','g@example.com','1','Gagné',9000000),($1,'Perdu test','p@example.com','2','Perdu',7000000)", [A]);
+    const [{ open }] = await sql("select sum(budget)::int as open from leads where tenant_id=$1 and stage not in ('Gagné','Perdu')", [A]);
+    await page.goto(`${BASE}/pipeline`); const figure = async (label) => Number((await page.locator('.stat-card', { hasText: label }).locator('.value').innerText()).replace(/\D/g, ''));
+    assert.equal(await figure('Valeur brute'), open); assert.ok(await figure('Valeur pondérée') <= open);
+    await sql("delete from leads where name in ('Gagné test','Perdu test')");
+  });
   await step('pipeline: selector, drag and drop, refused move', async () => {
     await page.goto(`${BASE}/pipeline`); await shot(page, 'pipeline');
     const col = (s) => page.locator(`[data-drop-stage="${s}"]`);
@@ -323,7 +334,8 @@ try {
     const profile = async () => (await sql("select * from agent_profiles where user_id='33333333-3333-4333-8333-333333333333'"))[0];
     await page.goto(`${BASE}/account`); await page.getByLabel('Téléphone').fill('06 11 22 33 44'); await page.locator('#settings-form input[type=file]').setInputFiles(`${out}/photo.jpg`); await page.getByRole('button', { name: 'Enregistrer le profil' }).click(); await page.getByText('Profil enregistré.').waitFor();
     assert.equal((await profile()).phone, '06 11 22 33 44'); assert.ok((await profile()).photo_url); await page.locator('#settings-form .avatar img').waitFor();
-    await page.locator('#brand-form').getByLabel('Thème').selectOption('dark'); await page.getByRole('button', { name: 'Appliquer' }).click(); await page.getByText('Préférences enregistrées.').waitFor(); assert.equal((await profile()).theme, 'dark'); assert.equal(await page.locator('#theme').inputValue(), 'dark');
+    await page.locator('#brand-form').getByLabel('Thème').selectOption('dark'); await page.getByRole('button', { name: 'Appliquer' }).click(); await page.getByText('Préférences enregistrées.').waitFor(); assert.equal((await profile()).theme, 'dark'); assert.equal(await page.locator('#theme').inputValue(), 'dark'); assert.ok(await page.evaluate(() => document.body.classList.contains('dark')));
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#theme')?.value === 'dark', null, { timeout: 10000 }); await page.getByRole('switch', { name: 'Mode sombre' }).click(); assert.equal(await page.locator('#theme').inputValue(), 'light');
     await page.getByLabel('Zone d’activité').fill('Bordeaux centre'); await page.getByRole('button', { name: 'Enregistrer la localisation' }).click(); await page.getByText('Localisation enregistrée.').waitFor(); assert.equal((await profile()).activity_zone, 'Bordeaux centre');
     await page.getByLabel('Résumé hebdomadaire').click(); await page.locator('#notifications').getByText('Enregistré', { exact: true }).waitFor(); assert.equal((await profile()).notif_digest, true); assert.equal((await profile()).notif_leads, true); assert.equal(await page.getByLabel('Résumé hebdomadaire').isChecked(), true);
     await page.getByLabel('Nouveau mot de passe').fill('Motdepasse1!'); await page.getByLabel('Confirmer le mot de passe').fill('autrechose'); await page.getByRole('button', { name: 'Changer le mot de passe' }).click(); await page.getByText('ne correspondent pas').waitFor();

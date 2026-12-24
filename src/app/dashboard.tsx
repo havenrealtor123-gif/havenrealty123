@@ -55,11 +55,11 @@ function Greeting({ displayName, place }: { displayName: string; place?: string 
       }
       actions={
         <>
-          <Link className="btn" href="/properties">
+          <Link className="btn" href="/properties/new">
             <Ico name="plus" />
             Ajouter un bien
           </Link>
-          <Link className="btn primary" href="/leads">
+          <Link className="btn primary" href="/leads/new">
             <Ico name="plus" />
             Nouveau lead
           </Link>

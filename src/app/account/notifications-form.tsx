@@ -11,7 +11,6 @@ export type NotifValues = {
   notif_tasks: boolean;
   notif_digest: boolean;
   accent: string;
-  theme: string;
 };
 
 const LABELS: Record<string, string> = {

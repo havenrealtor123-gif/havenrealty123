@@ -2,19 +2,26 @@
 
 import { useActionState } from 'react';
 import { savePreferences, type ProfileState } from './profile-actions';
+import { setDark, useDark } from '../../lib/ui/theme';
 import { Ico } from '../../lib/ui/icons';
 import { FileDrop, SubmitButton } from '../../components/form-controls';
 
 const initial: ProfileState = {};
 
+async function apply(prev: ProfileState, data: FormData) {
+  const result = await savePreferences(prev, data);
+  if (!result.error) setDark(data.get('theme') === 'dark');
+  return result;
+}
+
 export type BrandValues = {
   accent: string;
-  theme: string;
   logo_url: string;
 };
 
 export function BrandForm({ values }: { values: BrandValues }) {
-  const [state, action] = useActionState(savePreferences, initial);
+  const [state, action] = useActionState(apply, initial);
+  const theme = useDark() ? 'dark' : 'light';
 
   return (
     <form action={action} className="card pad" id="brand-form">
@@ -51,7 +58,7 @@ export function BrandForm({ values }: { values: BrandValues }) {
         </div>
         <div className="form-field">
           <label htmlFor="theme">Thème</label>
-          <select id="theme" key={values.theme} name="theme" defaultValue={values.theme}>
+          <select id="theme" key={theme} name="theme" defaultValue={theme}>
             <option value="light">Clair</option>
             <option value="dark">Sombre</option>
           </select>

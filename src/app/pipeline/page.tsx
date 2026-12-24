@@ -24,14 +24,15 @@ export default async function PipelinePage() {
   const { currency } = await getAgentLocale();
 
   const openLeads = leads.filter((l) => !CLOSED.includes(l.stage));
-  const totalBudget = leads.reduce((s, l) => s + (l.budget || 0), 0);
-  // Weighted value: prototype weights Fermé gagné at 100 %, Sous contrat 90 %,
+  // Both values cover the deals still open: won and lost ones are no longer in the pipeline.
+  const totalBudget = openLeads.reduce((s, l) => s + (l.budget || 0), 0);
+  // Weighted value: Sous contrat 90 %,
   // Négociation 60 %, Visite 40 %, Qualifié 25 %, Contacté 10 %, Nouveau 5 %.
   const WEIGHTS: Record<string, number> = {
     Nouveau: 0.05, Contacté: 0.1, Qualifié: 0.25, Visite: 0.4,
-    'Négociation': 0.6, 'Sous contrat': 0.9, 'Gagné': 1, Perdu: 0,
+    'Négociation': 0.6, 'Sous contrat': 0.9,
   };
-  const weighted = leads.reduce((s, l) => s + (l.budget || 0) * (WEIGHTS[l.stage] ?? 0), 0);
+  const weighted = openLeads.reduce((s, l) => s + (l.budget || 0) * (WEIGHTS[l.stage] ?? 0), 0);
 
   const cards: [string, string, string, string][] = [
     ['users', '', 'Opportunités ouvertes', String(openLeads.length)],
