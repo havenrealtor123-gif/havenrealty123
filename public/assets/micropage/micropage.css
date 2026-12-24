@@ -480,7 +480,7 @@ html:has(.mp-view[open]){overflow:hidden}
 .mp-tags{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}.mp-tags li{padding:8px 14px;border-radius:min(var(--r),99px);background:var(--tint);font-weight:600;font-size:15px}
 .mp-link,.mp-tools p a{display:inline-flex;align-items:center;min-height:44px;font-weight:600;color:var(--ink);text-decoration:underline!important;text-underline-offset:3px}
 
-.mp .mp-page .mp-main{gap:24px}
+.mp .mp-page .mp-main{gap:20px}
 .mp-results{display:grid;gap:16px}.mp-found .mp-card{align-content:start}
 .mp-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px}
 .mp-tools p{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px}
@@ -593,7 +593,24 @@ html:has(.mp-view[open]){overflow:hidden}
 
 /* "Aller à l'accueil", top right of every page but the home */
 .mp-back>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mp .mp-home{flex:none;padding:0 18px 0 14px;border:1px solid var(--line);border-radius:min(var(--r),99px);background:var(--card);color:var(--ink);transition:background .2s,color .2s,border-color .2s}
+.mp .mp-home{display:inline-flex;align-items:center;gap:8px;min-height:44px;flex:none;padding:0 18px 0 14px;border:1px solid var(--line);border-radius:min(var(--r),99px);background:var(--card);color:var(--ink);transition:background .2s,color .2s,border-color .2s}
 .mp .mp-home:hover{background:var(--main);border-color:var(--main);color:var(--on)}
 .mp-home-short{display:none}
 @media(max-width:520px){.mp-home-long{display:none}.mp-home-short{display:inline}}
+
+/* results / sub-page header: title and the home button on one line, a touch smaller */
+.mp-phead{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;min-width:0}
+.mp-phead h1{min-width:0}
+.mp-phead .mp-home{flex:none}
+.mp-page .mp-phead h1{font-size:26px}
+[data-model=immersion] .mp-page .mp-phead h1{font-size:32px}
+[data-model=carnet] .mp-page .mp-phead h1{font-size:36px}
+[data-model=riviera] .mp-page .mp-phead h1{font-size:30px}
+[data-model=mosaique] .mp-page .mp-phead h1{font-size:clamp(26px,5vw,38px)}
+@media(min-width:1040px){
+  .mp-page .mp-phead h1{font-size:30px}
+  [data-model=immersion] .mp-page .mp-phead h1{font-size:40px}
+  [data-model=carnet] .mp-page .mp-phead h1{font-size:50px}
+  [data-model=riviera] .mp-page .mp-phead h1{font-size:34px}
+  [data-model=mosaique] .mp-page .mp-phead h1{font-size:44px}
+}
