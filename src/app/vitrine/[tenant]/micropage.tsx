@@ -297,9 +297,11 @@ function Listings({ t, areas, selected, found, items, number, pages }: {
     pin: shortPrice(p.price, page.locale.currency, siteLang()), thumb: t.thumbs.get(p.id) ?? '', latitude: p.latitude!, longitude: p.longitude!, area: p.location_mode === 'area',
   }));
   const unplaced = items.length - located.length;
+  const zone = criteria.zone;
+  const mapped = pins.length > 0 || zone.length > 0; // an empty zone stays on the map, to be cleared or redrawn
   const total = tr(items.length > 1 ? '{n} biens trouvés' : '{n} bien trouvé', { n: items.length });
   return (
-    <div className={pins.length ? 'mp-page has-map' : 'mp-page'}>
+    <div className={mapped ? 'mp-page has-map' : 'mp-page'}>
       <Top t={t} label={tr('Accueil')} />
       <main className="mp-main">
         <h1>{searching && items.length ? total : searching ? tr('Résultats de recherche') : selected ? tr('Biens à {name}', { name: selected.name }) : tr('Tous les biens disponibles')}</h1>
@@ -310,14 +312,19 @@ function Listings({ t, areas, selected, found, items, number, pages }: {
             {chips.map((area) => <a key={area.key} href={t.link(to(area.key))} aria-current={area.key === selected?.key ? 'true' : undefined}>{area.name} ({inside(area)})</a>)}
           </nav>
         ) : null}
-        {items.length ? (
+        {items.length || zone.length ? (
           <div className="mp-results">
             <div className="mp-tools">
               <p className="mp-soft">{searching ? selected?.name : total}{searching ? <a href={t.link({ view: 'properties' })}>{tr('Effacer les filtres')}</a> : null}</p>
               <MicropageSort lang={siteLang()} value={criteria.sort} />
             </div>
             <div className="mp-found">
-              <div className="mp-list">{items.slice(start, start + PAGE_SIZE).map((p) => <Listing key={p.id} t={t} p={p} />)}</div>
+              {items.length ? <div className="mp-list">{items.slice(start, start + PAGE_SIZE).map((p) => <Listing key={p.id} t={t} p={p} />)}</div> : (
+                <div className="mp-empty">
+                  <h2>{pricesReversed(criteria) ? tr('Le prix minimum dépasse le prix maximum.') : tr('Aucun bien dans cette zone')}</h2>
+                  <p className="mp-soft">{tr('Dessinez une zone plus grande, effacez-la, ou changez les filtres.')}</p>
+                </div>
+              )}
               {pages > 1 ? (
                 <nav className="mp-pages" aria-label={tr('Pages')}>
                   {number > 1 ? <a rel="prev" href={t.link(to(selected?.key, number - 1))}><Ico name="back" />{tr('Précédent')}</a> : <span />}
@@ -327,7 +334,7 @@ function Listings({ t, areas, selected, found, items, number, pages }: {
               ) : null}
               {pins.length && unplaced ? <p className="mp-soft mp-unplaced">{tr(unplaced > 1 ? '{n} biens sans position précisée ne figurent que dans la liste.' : '{n} bien sans position précisée ne figure que dans la liste.', { n: unplaced })}</p> : null}
             </div>
-            {pins.length ? <MicropageResultsMap lang={siteLang()} items={pins} /> : null}
+            {mapped ? <MicropageResultsMap lang={siteLang()} items={pins} zone={zone} /> : null}
           </div>
         ) : searching ? (
           <div className="mp-empty">

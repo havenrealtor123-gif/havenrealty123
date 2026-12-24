@@ -1,20 +1,62 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { areaCircle, MAP_STYLE } from '../../../components/location-map';
 import { translator, type Lang } from '../../../core/i18n';
+import { simplify, writeZone, type Point } from '../../../core/listing-search';
 
 /** What the map receives: never an address, and in "secteur" mode only the rounded centre of the area. */
 export type MapItem = { id: string; href: string; title: string; place: string; price: string; pin: string; thumb: string; latitude: number; longitude: number; area: boolean };
 
+const Pen = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.500L16.500 4a2.100 2.100 0 013 3L8.500 18.500 4 20zM14.500 6l3 3" /></svg>;
+
 const NEAR = 46; // pixels under which two pins would overlap
 
-export function MicropageResultsMap({ lang, items }: { lang: Lang; items: MapItem[] }) {
+export function MicropageResultsMap({ lang, items, zone }: { lang: Lang; items: MapItem[]; zone: Point[] }) {
   const tr = translator(lang);
   const box = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false); // phones and tablets: list or map
   const [failed, setFailed] = useState(false);
+  const router = useRouter();
+  const shownMap = useRef<import('maplibre-gl').Map | null>(null);
+  const [ready, setReady] = useState(false);
+  const [drawing, setDrawing] = useState(false);
+  const [small, setSmall] = useState(false);
+  const [trace, setTrace] = useState<Point[]>([]); // pixels, while the pointer is down
+  const [waiting, startTransition] = useTransition();
+
+  // The zone goes in the address like every other criterion, and the server does the filtering.
+  const apply = (next: Point[]) => {
+    const query = new URLSearchParams(window.location.search);
+    // The zone replaces the chosen area: both say where.
+    for (const key of ['zone', 'page', ...(next.length ? ['secteur'] : [])]) query.delete(key);
+    if (next.length) query.set('zone', writeZone(next));
+    setDrawing(false); setSmall(false);
+    startTransition(() => router.push(`${window.location.pathname}?${query}`, { scroll: false }));
+  };
+  const at = (event: React.PointerEvent<SVGSVGElement>): Point => {
+    const { left, top } = event.currentTarget.getBoundingClientRect();
+    return [event.clientX - left, event.clientY - top];
+  };
+  const finish = () => {
+    const outline = simplify(trace);
+    setTrace([]);
+    const [xs, ys] = [outline.map(([x]) => x), outline.map(([, y]) => y)];
+    const view = shownMap.current;
+    if (!view) return;
+    if (outline.length < 3 || Math.max(...xs) - Math.min(...xs) < 16 || Math.max(...ys) - Math.min(...ys) < 16) { setSmall(true); return; }
+    // Zoomed far out, the map repeats the world: bring the outline back to the real one.
+    const world = Math.round(view.getCenter().lng / 360) * 360;
+    apply(outline.map((point): Point => { const { lat, lng } = view.unproject(point); return [Math.max(-90, Math.min(90, lat)), Math.max(-180, Math.min(180, lng - world))]; }));
+  };
+  useEffect(() => {
+    if (!drawing) return;
+    const leave = (event: KeyboardEvent) => { if (event.key === 'Escape') { setDrawing(false); setTrace([]); } };
+    window.addEventListener('keydown', leave);
+    return () => window.removeEventListener('keydown', leave);
+  }, [drawing]);
 
   useEffect(() => {
     const holder = box.current;
@@ -26,9 +68,10 @@ export function MicropageResultsMap({ lang, items }: { lang: Lang; items: MapIte
     const start = () => void import('maplibre-gl').then(({ default: maplibre }) => {
       if (stopped) return;
       const bounds = new maplibre.LngLatBounds();
-      for (const p of items) bounds.extend([p.longitude, p.latitude]);
+      if (zone.length) for (const [lat, lng] of zone) bounds.extend([lng, lat]);
+      else for (const p of items) bounds.extend([p.longitude, p.latitude]);
       const view = map = new maplibre.Map({
-        container: holder, style: MAP_STYLE, bounds, fitBoundsOptions: { padding: 64, maxZoom: 14 }, attributionControl: { compact: true },
+        container: holder, style: MAP_STYLE, bounds, fitBoundsOptions: zone.length ? { padding: 48, maxZoom: 17 } : { padding: 64, maxZoom: 14 }, attributionControl: { compact: true },
         dragRotate: false, pitchWithRotate: false, locale: { 'NavigationControl.ZoomIn': t('Zoom avant'), 'NavigationControl.ZoomOut': t('Zoom arrière') },
       });
       view.addControl(new maplibre.NavigationControl({ showCompass: false }));
@@ -84,9 +127,18 @@ export function MicropageResultsMap({ lang, items }: { lang: Lang; items: MapIte
       };
       view.on('load', () => {
         ready = true;
+        shownMap.current = view; setReady(true);
+        const main = getComputedStyle(holder).getPropertyValue('--main').trim() || '#0e5c49';
+        if (zone.length) {
+          const ring = [...zone, zone[0]].map(([lat, lng]) => [lng, lat]);
+          view.addSource('zone', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } } });
+          view.addLayer({ id: 'zone', type: 'fill', source: 'zone', paint: { 'fill-color': main, 'fill-opacity': 0.1 } });
+          // A dark edge: the pale colour of a dark model would be lost on the map.
+          view.addLayer({ id: 'zone-edge', type: 'line', source: 'zone', layout: { 'line-join': 'round' }, paint: { 'line-color': '#17211e', 'line-width': 5, 'line-opacity': 0.6 } });
+          view.addLayer({ id: 'zone-line', type: 'line', source: 'zone', layout: { 'line-join': 'round' }, paint: { 'line-color': main, 'line-width': 3 } });
+        }
         const areas = items.filter((p) => p.area);
         if (areas.length) {
-          const main = getComputedStyle(holder).getPropertyValue('--main').trim() || '#0e5c49';
           view.addSource('areas', { type: 'geojson', data: { type: 'FeatureCollection', features: areas.map((p) => areaCircle(p.latitude, p.longitude)) } });
           view.addLayer({ id: 'areas', type: 'fill', source: 'areas', paint: { 'fill-color': main, 'fill-opacity': 0.14 } });
         }
@@ -99,8 +151,8 @@ export function MicropageResultsMap({ lang, items }: { lang: Lang; items: MapIte
     // Loaded only once visible: on phones, when the visitor asks for the map.
     const seen = new ResizeObserver(() => { if (!started && holder.clientWidth > 0 && holder.clientHeight > 0) { started = true; start(); } });
     seen.observe(holder);
-    return () => { stopped = true; seen.disconnect(); map?.remove(); };
-  }, [items, lang]);
+    return () => { stopped = true; seen.disconnect(); shownMap.current = null; map?.remove(); };
+  }, [items, lang, zone]);
 
   return (
     <>
@@ -110,6 +162,22 @@ export function MicropageResultsMap({ lang, items }: { lang: Lang; items: MapIte
       </button>
       <div className="mp-map mp-results-map" role="group" aria-label={tr('Carte des biens')}>
         {failed ? <p className="mp-map-off" role="status">{tr('Carte indisponible pour le moment.')}</p> : <div ref={box} />}
+        {drawing && !failed ? (
+          <svg className="mp-sheet" aria-hidden="true"
+            onPointerDown={(event) => { if (!event.isPrimary || event.button) return; event.currentTarget.setPointerCapture(event.pointerId); setSmall(false); setTrace([at(event)]); }}
+            onPointerMove={(event) => { if (!event.isPrimary || !trace.length) return; const point = at(event); setTrace((line) => [...line, point]); }}
+            onPointerUp={(event) => { if (event.isPrimary && trace.length) finish(); }}
+            onPointerCancel={() => setTrace([])}>
+            <polygon points={trace.map((point) => point.join()).join(' ')} />
+          </svg>
+        ) : null}
+        <p className="mp-draw" aria-busy={waiting}>
+          {drawing ? <button type="button" onClick={() => { setDrawing(false); setTrace([]); setSmall(false); }}>{tr('Annuler')}</button> : <>
+            {ready && !failed ? <button type="button" disabled={waiting} onClick={() => { setDrawing(true); box.current?.parentElement?.scrollIntoView({ block: 'nearest' }); }}><Pen />{zone.length ? tr('Redessiner') : tr('Dessiner une zone')}</button> : null}
+            {zone.length ? <button type="button" disabled={waiting} onClick={() => apply([])}>{tr('Effacer la zone')}</button> : null}
+          </>}
+          <span role="status">{drawing ? (small ? tr('Zone trop petite, recommencez.') : tr('Entourez la zone voulue d’un seul trait.')) : zone.length ? (items.length ? tr(items.length > 1 ? '{n} biens dans cette zone' : '{n} bien dans cette zone', { n: items.length }) : tr('Aucun bien dans cette zone')) : null}</span>
+        </p>
       </div>
     </>
   );

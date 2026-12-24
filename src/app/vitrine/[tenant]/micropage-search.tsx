@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react';
 import { translator, type Lang } from '../../../core/i18n';
-import { advancedCount, FEATURES, filterCount, SEARCH_TYPES, SORTS, type Criteria } from '../../../core/listing-search';
+import { advancedCount, FEATURES, filterCount, SEARCH_TYPES, SORTS, writeZone, type Criteria } from '../../../core/listing-search';
 
 const FORM = 'mp-search';
 const amount = (value: FormDataEntryValue | null) => Number(String(value ?? '').trim());
@@ -17,7 +17,7 @@ export function MicropageSearch({ lang, action, keep, criteria, places, currency
   const id = useId();
   const [error, setError] = useState('');
   const [shown, setShown] = useState(false);
-  const used = filterCount(criteria);
+  const used = filterCount({ ...criteria, zone: [] }); // the drawn zone is on the map, not in this form
   const unit = lang === 'en' ? 'SQ FT' : 'm²';
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -48,6 +48,7 @@ export function MicropageSearch({ lang, action, keep, criteria, places, currency
   return (
     <form id={FORM} className={compact ? 'mp-search is-row' : 'mp-search'} role="search" aria-label={tr('Critères de recherche')} action={action} onSubmit={submit} data-shown={shown || undefined}>
       {keep.map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
+      {criteria.zone.length ? <input type="hidden" name="zone" value={writeZone(criteria.zone)} /> : null}
       {compact ? (
         <button type="button" className="mp-fold" aria-expanded={shown} onClick={() => setShown(!shown)}>
           <Sliders /><span>{used ? tr('Filtres ({n})', { n: used }) : tr('Filtres')}</span><Chevron />
