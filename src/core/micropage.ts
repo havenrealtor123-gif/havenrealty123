@@ -23,6 +23,8 @@ export const REASONS = ['Acheter', 'Louer', 'Vendre', 'Estimation', 'Autre'] as 
 export const SELLER_REASONS = ['Vendre', 'Estimation'];
 
 export type Testimonial = { text: string; author: string; role: string; rating: number };
+/** One key handover: the first photo is the cover. Shown only once `consent` is ticked. */
+export type Handover = { id: string; caption: string; photos: string[]; consent: boolean; hidden: boolean };
 export type AreaSetting = { key: string; image: string; hidden: boolean };
 
 export type MicropageContent = {
@@ -39,6 +41,7 @@ export type MicropageContent = {
   testimonials: Testimonial[];
   featured: string[]; // listing ids; empty = most recent
   areas: AreaSetting[]; // order, image and visibility overrides
+  handovers: Handover[];
   theme: MicropageTheme;
 };
 
@@ -67,11 +70,14 @@ export type MicropageListing = {
 export const FEATURED_MAX = 8;
 export const FEATURED_DEFAULT = 4;
 export const TESTIMONIALS_MAX = 12;
+export const HANDOVERS_MAX = 20;
+export const HANDOVER_PHOTOS_MAX = 10;
+export const HANDOVER_CAPTION_MAX = 60;
 
 export const EMPTY_MICROPAGE: MicropageContent = {
   templateId: '', name: '', intro: '', photo: '', cover: '', phone: '', whatsapp: '', email: '',
   socials: { facebook: '', instagram: '', linkedin: '', tiktok: '', youtube: '' },
-  figure: { value: '', label: '' }, testimonials: [], featured: [], areas: [], theme: EMPTY_THEME,
+  figure: { value: '', label: '' }, testimonials: [], featured: [], areas: [], handovers: [], theme: EMPTY_THEME,
 };
 
 const record = (value: unknown): Record<string, unknown> =>
@@ -84,6 +90,15 @@ const list = (value: unknown) => (Array.isArray(value) ? value : []);
 export const ownMedia = (value: unknown, tenant: string) => {
   const path = text(value, 300);
   return path.startsWith(`${tenant}/`) && !path.includes('..') && !path.includes('//') ? path : '';
+};
+
+/** Photos of the key handovers have their own folder: they are erased with their album. */
+export const handoverPath = (tenant: string, id: string) => `${tenant}/micropage/remises/${id}.webp`;
+export const smallPath = (path: string) => path.replace(/\.webp$/, '-s.webp');
+const handoverPhoto = (value: unknown, tenant: string) => {
+  const path = ownMedia(value, tenant);
+  const id = /\/([0-9a-f-]{36})\.webp$/.exec(path)?.[1];
+  return id && path === handoverPath(tenant, id) ? path : '';
 };
 
 /** Accepts "https://instagram.com/x", "instagram.com/x" or "@x"; '' when it is not that network. */
@@ -112,6 +127,7 @@ export function sanitizeMicropage(raw: unknown, tenant: string): MicropageConten
   const socials = record(r.socials);
   const figure = record(r.figure);
   const seen = new Set<string>();
+  const albums = new Set<string>();
   return {
     templateId: /^[a-z0-9]+(-[a-z0-9]+)*$/.test(text(r.templateId, 60)) ? text(r.templateId, 60) : '',
     name: text(r.name, 90),
@@ -133,6 +149,11 @@ export function sanitizeMicropage(raw: unknown, tenant: string): MicropageConten
       const a = record(item);
       return { key: text(a.key, 170), image: ownMedia(a.image, tenant), hidden: a.hidden === true };
     }).filter((a) => a.key && !seen.has(a.key) && Boolean(seen.add(a.key))),
+    handovers: list(r.handovers).slice(0, HANDOVERS_MAX).map((item) => {
+      const h = record(item);
+      const photos = [...new Set(list(h.photos).map((path) => handoverPhoto(path, tenant)).filter(Boolean))].slice(0, HANDOVER_PHOTOS_MAX);
+      return { id: text(h.id, 40), caption: text(h.caption, HANDOVER_CAPTION_MAX), photos, consent: h.consent === true, hidden: h.hidden === true };
+    }).filter((h) => /^[\w-]+$/.test(h.id) && (h.caption || h.photos.length) && !albums.has(h.id) && Boolean(albums.add(h.id))),
     theme: sanitizeTheme(r.theme),
   };
 }

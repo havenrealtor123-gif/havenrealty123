@@ -439,6 +439,64 @@ try {
   });
 
   await agentA.goto(modeles); await agentA.locator('.mpe-check', { hasText: 'Terrain' }).click(); await agentA.locator('.mpe-area', { hasText: 'Nongo' }).getByLabel('Visible').check(); await save(agentA);
+  const albumsOnline = async () => { await visitor.goto(home); return visitor.locator('.mp-key-name').allInnerTexts(); };
+  const publishNow = async () => { await agentA.getByRole('button', { name: 'Publier la micropage' }).click(); const sure = agentA.getByRole('button', { name: 'Confirmer' }); if (await sure.isVisible()) await sure.click(); };
+  const handoverFiles = () => [...api.files.keys()].filter((key) => key.includes('/micropage/remises/'));
+  const album = (name) => agentA.getByRole('group', { name, exact: true });
+  await step('remises de clés: album créé par l’agent, accord obligatoire, publication', async () => {
+    assert.deepEqual(await albumsOnline(), []); assert.equal(await visitor.locator('.mp-keys').count(), 0);
+    await agentA.setViewportSize({ width: 1440, height: 900 }); await agentA.goto(modeles);
+    const shot = async (color, name) => ({ name, mimeType: 'image/jpeg', buffer: await gps(color) });
+    await agentA.getByRole('button', { name: 'Nouvel album' }).click(); await agentA.getByLabel('Légende de l’album').fill('Famille Martin - Columbus');
+    const files = []; for (const color of ['#aa3322', '#22aa33', '#2233aa']) files.push(await shot(color, color + '.jpg'));
+    await album('Famille Martin - Columbus').locator('input[type=file]').setInputFiles(files); await agentA.getByText('3 / 10 photos').waitFor(); await agentA.locator('.mpe-photos img').nth(2).waitFor();
+    assert.equal(handoverFiles().length, 6);
+    for (const key of handoverFiles()) { const meta = await sharp(api.files.get(key).bytes).metadata(); assert.equal(meta.exif, undefined); assert.equal(meta.format, 'webp'); assert.ok(meta.width <= (key.endsWith('-s.webp') ? 800 : 2000)); }
+    await publishNow(); await agentA.getByText('confirmez l’accord des personnes').waitFor(); assert.deepEqual(await albumsOnline(), []);
+    await agentA.goto(home + '?apercu=micropage'); assert.equal(await agentA.locator('.mp-key').count(), 1); await agentA.goto(modeles);
+    await album('Famille Martin - Columbus').getByLabel(/J’ai l’accord/).check(); await publishNow(); await agentA.getByText('Votre micropage est en ligne.').waitFor(); await agentA.locator('.mpe-album').first().screenshot({ path: `${out}/remises-crm.png` });
+    assert.deepEqual(await albumsOnline(), ['Famille Martin - Columbus']);
+    assert.ok(await visitor.evaluate(() => { const [a, b] = ['.mp-areas', '.mp-keys'].map((s) => document.querySelector(s).getBoundingClientRect().top); return a < b && document.querySelector('.mp-areas').closest('section').nextElementSibling.matches('.mp-keys'); }), 'juste après les secteurs');
+  });
+  await step('remises de clés: photos en grand, flèches, clavier, légende, zoom, retour', async () => {
+    await visitor.goto(home); await visitor.getByRole('button', { name: /Famille Martin/ }).click(); const view = visitor.locator('dialog.mp-view'); await view.waitFor();
+    await view.getByText('1 / 3').waitFor(); assert.equal(await view.locator('.mp-view-caption').innerText(), 'Famille Martin - Columbus'); const first = await view.locator('img').getAttribute('src');
+    await visitor.screenshot({ path: `${out}/remises-grand.png` }); await view.getByRole('button', { name: 'Image suivante' }).click(); await view.getByText('2 / 3').waitFor(); assert.notEqual(await view.locator('img').getAttribute('src'), first);
+    await visitor.keyboard.press('ArrowRight'); await view.getByText('3 / 3').waitFor(); await visitor.keyboard.press('ArrowRight'); await view.getByText('1 / 3').waitFor(); await view.getByRole('button', { name: 'Zoomer', exact: true }).click(); await view.locator('[data-zoomed]').waitFor();
+    await visitor.keyboard.press('Escape'); await view.waitFor({ state: 'detached' }); assert.match(await visitor.evaluate(() => document.activeElement.innerText), /Famille Martin/);
+  });
+  await step('remises de clés: couverture, masquer, supprimer, photos effacées', async () => {
+    const cover = () => rows("select published->'handovers'->0->'photos' as p from micropages where tenant_id=$1", [A]).then(([r]) => r.p); const before = await cover();
+    await agentA.goto(modeles); const martin = album('Famille Martin - Columbus'); await martin.getByRole('button', { name: 'Choisir la photo 3 comme couverture' }).click(); await martin.getByRole('button', { name: 'Retirer la photo 2' }).click(); await save(agentA);
+    assert.equal(handoverFiles().length, 6, 'encore en ligne: rien n’est effacé'); assert.deepEqual(await cover(), before);
+    await publishNow(); await agentA.getByText('Votre micropage est en ligne.').waitFor(); assert.deepEqual(await cover(), [before[2], before[1]]); assert.equal(handoverFiles().length, 4);
+    await martin.getByLabel('Visible').uncheck(); await publishNow(); await agentA.getByText('Votre micropage est en ligne.').waitFor(); assert.deepEqual(await albumsOnline(), []);
+    const direct = await (await fetch(`${API}/rest/v1/rpc/haven_public_micropage`, { method: 'POST', headers: { apikey: PUBLIC_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ target: A }) })).text(); assert.ok(direct.includes('Awa Camara') && !direct.includes('Martin'));
+    await martin.getByRole('button', { name: 'Supprimer l’album' }).click(); await publishNow(); await agentA.getByText('Votre micropage est en ligne.').waitFor(); assert.equal(handoverFiles().length, 0);
+  });
+  await step('remises de clés: photo d’un autre agent refusée, isolation', async () => {
+    const id = '99999999-9999-4999-8999-999999999999'; api.files.set(`haven-media/${B}/micropage/remises/${id}.webp`, { bytes: await gps('#000'), mime: 'image/webp', id, created: '2026-12-01' });
+    const [{ draft }] = await rows('select draft from micropages where tenant_id=$1', [A]);
+    await rows('update micropages set draft=$2 where tenant_id=$1', [A, { ...draft, handovers: [{ id: 'x', caption: 'Volée', consent: true, photos: [`${B}/micropage/remises/${id}.webp`, `${A}/properties/villa/1.jpg`] }] }]);
+    await agentA.goto(home + '?apercu=micropage'); assert.equal(await agentA.locator('.mp-key').count(), 0); await agentA.goto(modeles); await save(agentA); assert.equal(handoverFiles().length, 1, 'fichier de l’autre agent intact');
+    api.files.delete(`haven-media/${B}/micropage/remises/${id}.webp`);
+  });
+  await step('remises de clés: 7 albums, 3 à 5 visibles sur ordinateur, défilement et flèches, 5 modèles', async () => {
+    const names = ['Thomas & Sarah - Columbus', 'Famille Martin - Columbus', 'Aminata - Dublin', 'Les Ouédraogo-Vandenbroucke, première maison - Westerville', 'Karim & Julie - Powell', 'Famille Barry - Hilliard', 'Emma - Gahanna'], colors = ['#c98d5b', '#5b8dc9', '#7fae6a', '#a98bc2', '#c2a94f', '#5fa7a0', '#b86d6d'];
+    const handovers = []; for (const [i, caption] of names.entries()) { const id = `00000000-0000-4000-8000-00000000000${i}`, path = `${A}/micropage/remises/${id}.webp`; for (const p of [path, path.replace('.webp', '-s.webp')]) api.files.set(`haven-media/${p}`, { bytes: await gps(colors[i]), mime: 'image/jpeg', id: p, created: '2026-12-01' }); handovers.push({ id: `a${i}`, caption, consent: true, hidden: false, photos: [path] }); }
+    await rows("update micropages set draft = jsonb_set(draft, '{handovers}', $2::jsonb) where tenant_id=$1", [A, JSON.stringify(handovers)]);
+    for (const model of MODELS) for (const width of [1920, 1440, 1100, 1040, 820, 390, 360]) {
+      await agentA.setViewportSize({ width, height: 900 }); await agentA.goto(`${home}?apercu=micropage&modele=${model}`); const keys = agentA.locator('.mp-keys'); await keys.getByRole('button', { name: 'Albums suivants' }).waitFor(); await keys.scrollIntoViewIfNeeded();
+      const shown = () => keys.locator('.mp-keys-row').evaluate((row) => { const box = row.getBoundingClientRect(); return [...row.children].map((e) => e.getBoundingClientRect()).filter((r) => r.left >= box.left - 2 && r.right <= box.right + 2).length; });
+      const n = await shown(); assert.ok(width >= 1040 ? n >= 3 && n <= 5 : n >= 1 && n <= 4, `${model} ${width}: ${n} albums`);
+      if ([1440, 390].includes(width)) await keys.screenshot({ path: `${out}/remises-${model}-${width}.png` });
+      const next = keys.getByRole('button', { name: 'Albums suivants' }); assert.equal(await keys.getByRole('button', { name: 'Albums précédents' }).getAttribute('aria-disabled'), 'true');
+      for (let i = 0; i < 8 && (await next.getAttribute('aria-disabled')) !== 'true'; i++) { await next.click(); await agentA.waitForTimeout(700); } assert.equal(await next.getAttribute('aria-disabled'), 'true', `${model} ${width}: fin atteinte`);
+      const size = await agentA.evaluate(() => [document.documentElement.scrollWidth, innerWidth]); assert.ok(size[0] <= size[1], `${model} ${width}`);
+    }
+    await english.goto(home); // the public version has no album
+    assert.equal(await english.locator('.mp-keys').count(), 0);
+  });
   await step('12. cinq modèles × mobile, tablette, ordinateur: aucun débordement', async () => {
     for (const model of MODELS) for (const width of [360, 390, 820, 1440]) for (const view of ['', '&view=properties', '&view=detail&id=villa']) {
       await agentA.setViewportSize({ width, height: 900 }); await agentA.goto(`${home}?apercu=micropage&modele=${model}${view}`); await agentA.locator(`.mp[data-model=${model}]`).waitFor(); await agentA.evaluate(() => document.fonts.ready);

@@ -36,6 +36,7 @@ export const EN: Record<string, string> = {
   '{n} bien trouvé': '{n} property found', '{n} biens trouvés': '{n} properties found', 'Effacer les filtres': 'Clear filters', Filtres: 'Filters', 'Filtres ({n})': 'Filters ({n})',
   'Aucun bien ne correspond à votre recherche': 'No property matches your search', 'Modifiez ou effacez les filtres, ou contactez votre agent.': 'Change or clear the filters, or contact your agent.',
   'Afficher la carte': 'Show the map', 'Afficher la liste': 'Show the list', 'Carte des biens': 'Map of the properties', 'Carte indisponible pour le moment.': 'The map is unavailable at the moment.',
+  'Nos remises de clés': 'Key handovers', 'Albums précédents': 'Previous albums', 'Albums suivants': 'Next albums', photos: 'photos',
   'Dessiner une zone': 'Draw an area', Redessiner: 'Redraw', 'Effacer la zone': 'Clear area', Annuler: 'Cancel', 'Entourez la zone voulue d’un seul trait.': 'Circle the area you want in a single stroke.', 'Zone trop petite, recommencez.': 'Area too small, please try again.',
   '{n} bien dans cette zone': '{n} property in this area', '{n} biens dans cette zone': '{n} properties in this area', 'Aucun bien dans cette zone': 'No property in this area', 'Dessinez une zone plus grande, effacez-la, ou changez les filtres.': 'Draw a larger area, clear it, or change the filters.',
   'Secteur approximatif': 'Approximate area', 'Zoom avant': 'Zoom in', 'Zoom arrière': 'Zoom out', 'Résultats de recherche': 'Search results',

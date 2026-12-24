@@ -103,7 +103,7 @@ try {
   await assert.rejects(rows("select haven_publish_micropage($1,'micropage-carnet')", [b]), /Access denied/);
   await assert.rejects(rows("select haven_set_site_type($1,'website')", [b]), /Access denied/);
   await as('anon');
-  assert.equal(await page(), null);
+  assert.equal(await page(), null); // never published
   await assert.rejects(rows('select * from micropages'), /permission denied/);
   await assert.rejects(rows('select haven_save_micropage($1,$2)', [a, {}]), /permission denied/);
   await as('authenticated', owner);
@@ -137,6 +137,11 @@ try {
   await as('');
   await db.exec(`update properties set location_mode='area', neighborhood='Kaloum', latitude=9.50912, longitude=-13.71221, area_latitude=9.5155, area_longitude=-13.7008, public_details='{"address":"1 rue A"}' where tenant_id='${a}' and id='pub'`);
   await as('anon');
+  const album = (id, more) => ({ id, caption: id, photos: [], consent: true, hidden: false, ...more });
+  const publishWith = async (handovers) => { await as(''); const [{ published }] = await rows('select published from micropages where tenant_id=$1', [a]); await rows('update micropages set published=$2 where tenant_id=$1', [a, { ...published, handovers }]); await as('anon'); const seen = (await page()).content; await as(''); await rows('update micropages set published=$2 where tenant_id=$1', [a, published]); await as('anon'); assert.equal(seen.name, published.name); return seen.handovers; };
+  assert.deepEqual((await publishWith([album('un'), album('masque', { hidden: true }), album('sans-accord', { consent: false }), album('faux', { consent: 'true' }), 'x', null, album('deux')])).map((item) => item.id), ['un', 'deux']);
+  assert.deepEqual(await publishWith([album('masque', { hidden: true })]), []); assert.equal(await publishWith('texte'), 'texte'); assert.equal(await publishWith(undefined), undefined);
+  console.log('PASS: hidden albums and albums without agreement never leave the database.');
   const [area] = await rows('select * from haven_public_micropage_listings($1)', [a]);
   assert.equal(area.address, null);
   assert.equal(area.latitude, 9.516);

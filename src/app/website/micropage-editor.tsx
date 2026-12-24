@@ -6,7 +6,8 @@ import { Badge, Card } from '../../lib/ui/primitives';
 import { Ico } from '../../lib/ui/icons';
 import { FEATURED_DEFAULT, FEATURED_MAX, SOCIALS, TESTIMONIALS_MAX, whatsappLink, type AreaSetting, type MicropageContent, type MicropageLayout, type Testimonial } from '../../core/micropage';
 import { themeVars, type MicropageTheme } from '../../core/micropage-theme';
-import { publishMicropage, saveMicropage, saveMicropageTheme, uploadMicropageMedia } from './micropage-actions';
+import { publishMicropage, saveMicropage, saveMicropageTheme, uploadHandoverPhoto, uploadMicropageMedia } from './micropage-actions';
+import { HandoversCard } from './handovers-card';
 import { PaletteCard } from './micropage-palette';
 import { SwitchSite } from './switch-site';
 
@@ -87,6 +88,20 @@ export function MicropageEditor({ tenant, canEdit, online, publishedAt, initial,
       } catch { setMessage({ ok: false, text: 'Téléversement impossible. L’image doit faire moins de 8 Mo.' }); }
     });
   };
+  const sendPhotos = (files: (() => Promise<File>)[], added: (path: string) => void, progress: (done: number) => void) => start(async () => {
+    try {
+      for (const [index, file] of files.entries()) {
+        const data = new FormData();
+        data.set('tenant', tenant); data.set('file', await file());
+        const result = await uploadHandoverPhoto(data);
+        if (!result.ok) { setMessage({ ok: false, text: result.error }); break; }
+        setUrls((known) => ({ ...known, [result.path]: result.url }));
+        added(result.path);
+        progress(index + 1);
+      }
+    } catch { setMessage({ ok: false, text: 'Téléversement impossible. Réessayez.' }); }
+    progress(files.length);
+  });
   const picker = (label: string, path: string, fallback: string, apply: (path: string) => void) => (
     <div className="mpe-media">
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -212,6 +227,9 @@ export function MicropageEditor({ tenant, canEdit, online, publishedAt, initial,
               </div>
             )) : <p className="muted">Aucun secteur pour le moment. La section reste masquée sur votre page.</p>}
           </Card>
+
+          <HandoversCard albums={content.handovers} urls={urls} busy={busy} send={sendPhotos}
+            change={(next) => { set({}); setContent((value) => ({ ...value, handovers: next(value.handovers) })); }} />
 
           <Card title="Chiffre clé">
             <div className="form-grid">

@@ -51,6 +51,12 @@
 #content .mpe-media input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
 #content .mpe-quote { display:grid; gap:10px; justify-items:stretch; padding-bottom:16px; margin-bottom:16px; border-bottom:1px solid var(--line); }
 #content .mpe-quote > button { justify-self:start; }
+#content .mpe-album input[type=checkbox] { width:18px; height:18px; flex:none; }
+#content .mpe-agree { display:flex; gap:10px; align-items:flex-start; cursor:pointer; }
+#content .mpe-photos { display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:12px; margin:0; padding:0; list-style:none; }
+#content .mpe-photos li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; align-items:center; font-size:13px; }
+#content .mpe-photos img, #content .mpe-photos li > span { grid-column:1/-1; width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:8px; background:var(--panel2); display:grid; place-items:center; }
+#content .mpe-photos .btn { padding-inline:8px; min-width:0; }
 #content .mpe-preview { position:sticky; top:96px; }
 #content .mpe-frame { position:relative; height:min(680px,70vh); overflow:hidden; border:1px solid var(--line); border-radius:12px; background:var(--panel2); }
 #content .mpe-frame iframe { border:0; display:block; width:100%; height:100%; }
