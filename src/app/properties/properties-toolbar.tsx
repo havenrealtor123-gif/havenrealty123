@@ -3,6 +3,7 @@
 import Form from 'next/form';
 import Link from 'next/link';
 import { FormProgress } from '../../components/form-controls';
+import { compact } from '../../lib/ui/format';
 import { Ico } from '../../lib/ui/icons';
 import { STATUSES, TYPES } from './constants';
 
@@ -26,6 +27,7 @@ export function PropertiesToolbar({
   tableHref,
   gridHref,
   filtered,
+  currency,
 }: {
   q: string;
   city: string;
@@ -39,6 +41,7 @@ export function PropertiesToolbar({
   tableHref: string;
   gridHref: string;
   filtered: boolean;
+  currency: string;
 }) {
   const submit = (e: { currentTarget: { form: HTMLFormElement | null } }) => e.currentTarget.form?.requestSubmit();
 
@@ -74,9 +77,9 @@ export function PropertiesToolbar({
       </select>
       <select name="price" defaultValue={price} aria-label="Prix" onChange={submit}>
         <option value="">Tous les prix</option>
-        <option value="low">Moins de 200 k€</option>
-        <option value="mid">200 k€ – 500 k€</option>
-        <option value="high">500 k€ et +</option>
+        <option value="low">Moins de {compact(200000, currency)}</option>
+        <option value="mid">{compact(200000, currency)} – {compact(500000, currency)}</option>
+        <option value="high">{compact(500000, currency)} et +</option>
       </select>
       <select name="type" defaultValue={type} aria-label="Type de bien" onChange={submit}>
         <option value="">Tous les types</option>

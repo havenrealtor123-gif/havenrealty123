@@ -4,8 +4,9 @@ import { mailReady } from '../../../../lib/mls/alerts';
 import { encryptionReady } from '../../../../lib/mls/crypto';
 import { DEMO_MAPPING, demoFetch } from '../../../../lib/mls/demo';
 import { FLAGS } from '../../../../lib/mls/flags';
+import { currencyCode } from '../../../../lib/ui/format';
 import { adapterFor, callMls, clientFor, loadConfig, readSecret, rows, saveSecret } from '../../../../lib/mls/server';
-import { MlsError, type DemoFailure, type MlsConfig, type MlsConnection } from '../../../../lib/mls/types';
+import { MlsError, type DemoFailure, type MlsConfig, type MlsConnection, type MlsStatus } from '../../../../lib/mls/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +14,9 @@ const text = (value: unknown, max = 200) => String(value ?? '').trim().slice(0, 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const ids = (value: unknown) => [...new Set((Array.isArray(value) ? value : []).map((v) => String(v)).filter((v) => UUID.test(v)))];
 const codes = (value: unknown) => (Array.isArray(value) ? value : text(value, 1000).split(',')).map((v) => String(v).trim().slice(0, 60)).filter(Boolean).slice(0, 30);
+
+/** Status codes of this MLS; an empty list keeps the usual ones. */
+const statuses = (value: unknown) => Object.fromEntries((['Actif', 'Sous contrat', 'Vendu'] as MlsStatus[]).map((name) => [name, codes((value as Record<string, unknown> | undefined)?.[name])]).filter(([, list]) => list.length));
 
 /** Everything the panel shows. Real figures only, and never a secret: just which ones exist. */
 export async function GET() {
@@ -53,6 +57,7 @@ export async function POST(request: Request) {
       const result = id ? await db.from('mls_configs').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id).select('id').maybeSingle() : await db.from('mls_configs').insert(patch).select('id').single();
       const rule = Object.entries({
         mls_public_needs_idx: 'Publication et recherche IDX exigent une clé de rôle IDX.', mls_rights_need_proof: 'Indiquez la référence de l’accord (licence MLS) avant d’ouvrir un droit.',
+        mls_indexing_needs_rights: 'L’indexation par Google exige une clé de rôle IDX et la référence de l’accord.',
         mls_demo_is_isolated: 'Le mode Démonstration s’attribue à des agents précis.', mls_live_is_tested: 'Testez la connexion avec succès avant de passer en production.', mls_token_is_single: 'Un jeton d’accès appartient à un seul agent : sélectionnez-le, et lui seul.',
       }).find(([name]) => result.error?.message.includes(name))?.[1];
       if (rule) throw new AdminError(400, rule);
@@ -80,14 +85,20 @@ export async function POST(request: Request) {
           const { count } = await db.from('mls_connections').select('id', { count: 'exact', head: true }).eq('config_id', id);
           if (count) throw new AdminError(400, 'Des agents sont connectés : déconnectez-les avant de passer de la démonstration à la production, ou l’inverse.');
         }
+        const currency = currencyCode(text(p.currency) || 'USD');
+        if (!currency) throw new AdminError(400, 'Devise inconnue. Indiquez son code à trois lettres, par exemple USD.');
+        if (before && before.currency !== currency) {
+          const { count } = await db.from('mls_connections').select('id', { count: 'exact', head: true }).eq('config_id', id);
+          if (count) throw new AdminError(400, 'Des agents sont connectés : leurs annonces sont dans la devise actuelle. Déconnectez-les avant d’en changer.');
+        }
         const saved = await store({
           name: text(p.name, 80), mode: changed && mode === 'live' ? 'disabled' : mode, adapter: p.adapter === 'reso' ? 'reso' : 'spark', auth_method: method,
           api_role: ['idx', 'vow'].includes(text(p.api_role)) ? text(p.api_role) : 'private', client_id: text(p.client_id, 300), site_origin: origin,
-          replication: p.replication === true, shared_catalog: p.shared_catalog === true, currency: text(p.currency, 3).toUpperCase() || 'USD', tenants: ids(p.tenants),
+          replication: p.replication === true, shared_catalog: p.shared_catalog === true, currency, tenants: ids(p.tenants),
           own_minutes: Number(p.own_minutes) || 15, saved_minutes: Number(p.saved_minutes) || 30, reconcile_hours: Number(p.reconcile_hours) || 12, quota: Number(p.quota) || 1500,
-          allow_publication: p.allow_publication === true, allow_idx_search: p.allow_idx_search === true, allow_ai: p.allow_ai === true,
+          allow_publication: p.allow_publication === true, allow_idx_search: p.allow_idx_search === true, allow_ai: p.allow_ai === true, allow_indexing: p.allow_indexing === true,
           license_reference: text(p.license_reference), license_until: /^\d{4}-\d\d-\d\d$/.test(text(p.license_until)) ? text(p.license_until) : null, suspended: p.suspended === true,
-          mapping: mode === 'demo' ? DEMO_MAPPING : { rental: codes(mapping?.rental), land: codes(mapping?.land), ...(mapping?.statuses ? { statuses: mapping.statuses } : {}), ...(mapping?.types ? { types: mapping.types } : {}) },
+          mapping: mode === 'demo' ? DEMO_MAPPING : { rental: codes(mapping?.rental), land: codes(mapping?.land), statuses: statuses(mapping?.statuses), ...(mapping?.types ? { types: mapping.types } : {}) },
           ...(changed ? { tested_at: null, test_message: 'À tester de nouveau' } : {}),
         });
         await audit(before ? 'Configuration MLS modifiée' : 'Configuration MLS créée', `${text(p.name, 80)} · ${mode}`);

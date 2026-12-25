@@ -159,13 +159,39 @@ try {
     await hugo.context().close();
   });
   await step('9. site settings: search the whole MLS', async () => {
-    current = agent; await agent.goto(`${BASE}/website?tab=recherche`); await agent.getByLabel(/Tout le MLS/).check(); await agent.getByRole('button', { name: 'Enregistrer' }).click(); await agent.getByText('Réglages enregistrés').waitFor(); await shot(agent, 'reglages-site'); await wide(agent);
+    current = agent; await agent.goto(`${BASE}/website?tab=recherche`); await agent.getByLabel(/Hybride/).check(); await agent.getByRole('button', { name: 'Enregistrer' }).click(); await agent.getByText('Réglages enregistrés').waitFor(); await shot(agent, 'reglages-site'); await wide(agent);
     current = visitor; await visitor.goto(site(A, 'view=properties')); await visitor.getByText(/Autres biens du MLS/).waitFor(); await shot(visitor, 'idx-resultats'); await wide(visitor);
     const total = Number.parseInt(await visitor.locator('.hw-list-toolbar [role=status]').innerText(), 10); assert.ok(total > 200);
     const seen = new Set(); for (let p = 1; p <= Math.ceil(total / 12); p++) { const html = await (await fetch(site(A, `view=properties&page=${p}`))).text(); for (const [, key] of html.matchAll(/<article class="hw-property"[^>]*>.*?href="[^"]*(?:mls|id)=([^"&]+)"/gs)) { assert.ok(!seen.has(key), `twice: ${key}`); seen.add(key); } }
     assert.equal(seen.size, total, 'counter = listings really shown');
     await visitor.locator('.hps-map summary').click(); await visitor.waitForTimeout(1500);
   });
+  const robots = async (query, tenant = A) => (await (await fetch(site(tenant, query))).text()).match(/<meta name="robots" content="([^"]*)"/)?.[1];
+  await step('9b. search engines: own pages open; searches, previews and MLS pages closed', async () => {
+    assert.equal(await robots('', B), 'index, follow'); assert.equal(await robots('view=properties', B), 'index, follow'); assert.equal(await robots('view=detail&id=hugo-1', B), 'index, follow');
+    for (const query of ['view=properties&lieu=x', 'view=detail&id=absent', 'view=properties&page=2', 'apercu=micropage', 'view=inconnue']) assert.equal(await robots(query, B), 'noindex, nofollow', query);
+    const html = await (await fetch(site(A, 'view=properties'))).text(), [, key] = html.match(/mls=([^"&]+)/); assert.equal(await robots('view=properties'), 'noindex, nofollow'); assert.equal(await robots(`view=detail&mls=${key}`), 'noindex, nofollow');
+    assert.equal(await robots('view=contact', B), 'index, follow');
+    await sql('update mls_configs set allow_indexing=true where id=$1', [CFG]); assert.equal(await robots(`view=detail&mls=${key}`), 'noindex, nofollow', 'never a demonstration'); await sql('update mls_configs set allow_indexing=false where id=$1', [CFG]);
+    assert.match(await robots('', '99999999-9999-4999-8999-999999999999'), /^noindex/);
+  });
+  await step('9c. MLS alone: site and micropage, logo and office on each card, outage told plainly', async () => {
+    current = agent; await agent.goto(`${BASE}/website?tab=recherche`); await agent.getByLabel(/IDX seul/).check(); await agent.getByRole('button', { name: 'Enregistrer' }).click(); await agent.getByText('Réglages enregistrés').waitFor(); assert.equal((await sql('select site_mode from mls_site_settings where tenant_id=$1', [A]))[0].site_mode, 'idx_only');
+    current = visitor; await visitor.goto(site(A, 'view=properties')); await visitor.locator('article.hw-property').first().waitFor(); await shot(visitor, 'idx-seul'); await wide(visitor);
+    assert.equal(await visitor.getByText('12 Oak Street').count(), 0); assert.equal(await visitor.getByText(/Autres biens du MLS/).count(), 0); assert.equal(await visitor.locator('article a[href*="view=detail&id="]').count(), 0); assert.equal(await visitor.locator('article .hps-logo').count(), 12);
+    await sql("update sites set site_type='micropage' where tenant_id=$1", [A]); await visitor.goto(site(A, 'view=properties')); await visitor.locator('.mp-card').first().waitFor(); assert.equal(await visitor.locator('.mp-card').count(), 12); assert.equal(await visitor.locator('.mp-card[href*="mls="]').count(), 12); await shot(visitor, 'idx-seul-micropage'); await wide(visitor);
+    await sql("update mls_configs set demo='{\"failure\":\"down\"}' where id=$1", [CFG]);
+    await visitor.goto(site(A, 'view=properties&prix_min=4321')); await visitor.getByText('La recherche est momentanément indisponible').waitFor(); assert.equal(await visitor.locator('.mp-card').count(), 0);
+    await sql("update sites set site_type='website' where tenant_id=$1", [A]); await visitor.goto(site(A, 'view=properties&prix_min=4321')); await visitor.getByText('La recherche est momentanément indisponible').waitFor(); assert.equal(await visitor.getByText('seuls les biens de votre agent').count(), 0); assert.equal(await visitor.getByText('0 bien trouvé').count(), 0); await shot(visitor, 'idx-seul-panne');
+    await sql("update mls_configs set demo='{}' where id=$1", [CFG]); await sql("update mls_site_settings set site_mode='idx' where tenant_id=$1", [A]);
+  });
+  await step('9d. administrator: status codes saved, currency locked once agents are connected', async () => {
+    current = admin; const edit = () => panel.locator('[data-config="Flexmls démo"]').getByRole('button', { name: 'Modifier' }).click(), save = () => panel.getByRole('button', { name: 'Enregistrer la configuration' }).click();
+    await panel.getByRole('button', { name: 'Ajouter un MLS' }).click(); await panel.getByLabel('Nom', { exact: true }).fill('Autre MLS'); await panel.getByLabel('Client ID').fill('x'); await panel.getByLabel('Adresse de HAVEN').fill(BASE); await panel.getByLabel('Statuts MLS « Actif »').fill('Active, Coming Soon'); await save(); await panel.locator('[data-config="Autre MLS"]').waitFor();
+    assert.deepEqual((await sql("select mapping from mls_configs where name='Autre MLS'"))[0].mapping.statuses, { Actif: ['Active', 'Coming Soon'] }); await edit(); await panel.getByLabel('Devise').fill('EUR'); await save(); await panel.getByText('Des agents sont connectés').waitFor();
+    await panel.getByLabel('Devise').fill('USD'); await save(); await panel.getByRole('button', { name: 'Ajouter un MLS' }).waitFor(); await sql("delete from mls_configs where name='Autre MLS'");
+  });
+  await sql('delete from mls_visitor_usage');
   await step('10. visit request for a listing of another agency', async () => {
     await visitor.goto(site(A, 'view=properties&page=2')); await visitor.locator('article a[href*="mls="]').first().click(); await visitor.getByRole('button', { name: 'Demander une visite' }).waitFor(); await shot(visitor, 'idx-fiche');
     await visitor.getByLabel('Prénom').fill('Paul'); await visitor.getByLabel('Nom', { exact: true }).fill('Garnier'); await visitor.getByLabel('Adresse e-mail').fill('paul@example.com'); await visitor.locator('#demande [name=consent]').check(); await visitor.getByRole('button', { name: 'Demander une visite' }).click(); await visitor.getByText('Votre demande a bien été envoyée').waitFor();

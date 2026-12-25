@@ -4,9 +4,11 @@ import { createClient } from '../supabase/server';
 import { localeFrom, type AgentLocale } from '../ui/format';
 import { digest } from './crypto';
 import { features, type Db, type Features } from './flags';
-import { clientFor, clientSecret, licensed, log, readSecret, rows, usable } from './server';
+import { clientFor, clientSecret, currencyMatches, licensed, log, readSecret, rows, usable } from './server';
 import { revokeToken } from './oidc';
 import type { MlsConfig, MlsConnection } from './types';
+
+export { currencyMatches };
 
 export type MlsLink = { config: MlsConfig; connection: MlsConnection | null };
 export type AgentMls = {
@@ -43,8 +45,6 @@ export async function getAgentMls(): Promise<AgentMls | null> {
   return { ...base, links, active: ready.find((link) => link.config.api_role !== 'idx') ?? ready[0] ?? null };
 }
 
-/** Prices are stored as numbers in the agent's currency: another currency would make them false. */
-export const currencyMatches = (config: MlsConfig, locale: AgentLocale) => config.currency === locale.currency;
 export const canPublish = (config: MlsConfig) => config.api_role === 'idx' && config.allow_publication && licensed(config);
 
 export async function disconnect(db: Db, config: MlsConfig, connection: MlsConnection, actor: string): Promise<void> {

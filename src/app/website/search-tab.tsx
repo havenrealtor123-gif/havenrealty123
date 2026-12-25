@@ -6,6 +6,8 @@ import { rows } from '../../lib/mls/server';
 import { Card } from '../../lib/ui/primitives';
 import { saveSearchSettings } from './search-settings-actions';
 
+const NEEDS = 'Demande une clé IDX, l’accord du MLS, un compte connecté et un profil dans la devise du MLS.';
+
 /** "Mon site web", tab "Recherche": what visitors can search, and where listings come from. */
 export async function SearchTab({ tenant, saved }: { tenant: string; saved: boolean }) {
   const agent = await getAgentMls();
@@ -28,7 +30,7 @@ export async function SearchTab({ tenant, saved }: { tenant: string; saved: bool
             {check('alerts', 'Alertes des visiteurs', features.smart_matching ? 'Un visiteur enregistre sa recherche ; vous êtes prévenu quand un nouveau bien y correspond.' : 'Pas encore ouvertes à votre espace.', settings.alerts, features.smart_matching)}
           </Card>
           <Card title="Étendue de la recherche">
-            {([['standard', 'Mes biens publiés', 'Vos biens HAVEN et vos annonces MLS publiées. Aucun compte Flexmls nécessaire.', true], ['idx', 'Tout le MLS (IDX)', idx ? 'Vos biens d’abord, puis ceux des autres agences avec les mentions obligatoires.' : 'Demande une clé IDX, l’accord du MLS et un compte connecté.', Boolean(idx)]] as const).map(([value, label, help, open]) => (
+            {([['standard', 'Local : mes biens publiés', 'Vos biens HAVEN et vos annonces MLS publiées. Aucun compte Flexmls nécessaire.', true], ['idx', 'Hybride : mes biens, puis tout le MLS (IDX)', idx ? 'Vos biens d’abord, puis ceux des autres agences avec les mentions obligatoires.' : NEEDS, Boolean(idx)], ['idx_only', 'IDX seul : le MLS uniquement', idx ? 'Les résultats viennent du MLS seul. Vos biens ajoutés à la main n’apparaissent plus dans la recherche ; ils restent sur votre page d’accueil.' : NEEDS, Boolean(idx)]] as const).map(([value, label, help, open]) => (
               <label className="list-row" key={value}><input type="radio" name="site_mode" value={value} defaultChecked={(idx ? settings.site_mode : 'standard') === value} disabled={!open || !agent.canEdit} /><span className="grow"><strong>{label}</strong><span className="small muted" style={{ display: 'block' }}>{help}</span></span></label>
             ))}
           </Card>

@@ -206,6 +206,7 @@ export default async function PropertiesPage({ searchParams }: PageProps<'/prope
           tableHref={viewHref('table')}
           gridHref={viewHref('grid')}
           filtered={filtered}
+          currency={currency}
         />
 
         <div id="prop-results">

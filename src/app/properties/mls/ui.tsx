@@ -22,7 +22,7 @@ export function MlsTabs({ agent, tab }: { agent: AgentMls | null; tab: 'own' | '
 export const mlsPrice = (l: NormalizedListing, currency: string) => `${money(l.price, currency)}${l.transaction === 'Location' ? ' /mois' : ''}`;
 export const mlsPlace = (l: NormalizedListing) => l.address ?? HIDDEN_ADDRESS;
 
-export function MlsCard({ l, locale, demo, children }: { l: NormalizedListing; locale: AgentLocale; demo: boolean; children?: ReactNode }) {
+export function MlsCard({ l, locale, currency, demo, children }: { l: NormalizedListing; locale: AgentLocale; /** Of the MLS, whatever the agent's profile says. */ currency: string; demo: boolean; children?: ReactNode }) {
   const href = `/properties/mls/${encodeURIComponent(l.key)}`;
   return (
     <article className="card property-card">
@@ -30,7 +30,7 @@ export function MlsCard({ l, locale, demo, children }: { l: NormalizedListing; l
         <div className="house"><PropertyThumb id={l.key} address={mlsPlace(l)} photo={l.photos[0]?.thumb || l.photos[0]?.url} /><StatusBadge value={l.status} /></div>
       </Link>
       <div className="pad">
-        <h2>{mlsPrice(l, locale.currency)}</h2>
+        <h2>{mlsPrice(l, currency)}</h2>
         <div className="inline v2-pub-line"><Badge tone={demo ? 'amber' : 'purple'}>{demo ? 'MLS · Démonstration' : 'MLS'}</Badge><span className="small muted">{l.transaction}</span></div>
         <strong><Link href={href}>{mlsPlace(l)}</Link></strong>
         <div className="muted small">{l.type} · {l.city}{l.zip ? ` ${l.zip}` : ''}</div>

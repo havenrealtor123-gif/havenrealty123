@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient } from '../../lib/supabase/server';
+import { cleanCurrency, currencyError } from '../../lib/ui/currency';
 
 export type JurisdictionState = { error?: string; message?: string };
 
@@ -33,8 +34,12 @@ export async function saveJurisdiction(_prev: JurisdictionState, formData: FormD
   const row: Record<string, string> = { user_id: user.id, updated_at: new Date().toISOString() };
   for (const field of FIELDS) row[field] = String(formData.get(field) ?? '').trim();
 
+  const currency = cleanCurrency(row.currency, row.country);
+  if (currency.error) return { error: currency.error };
+  row.currency = currency.code;
+
   const { error } = await supabase.from('agent_profiles').upsert(row, { onConflict: 'user_id' });
-  if (error) return { error: error.message };
+  if (error) return { error: currencyError(error.message) };
 
   revalidatePath('/account');
   return { message: 'Localisation enregistrée.' };

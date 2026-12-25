@@ -105,10 +105,19 @@ async function syncOwn(db: Db, config: MlsConfig, connection: MlsConnection, job
     await checkpoint();
   }
 
+  if (full) await refreshRules(db, config, connection);
   if (full) job.stats.removed = rows<number>(await db.rpc('mls_remove_unseen', { connection: connection.id, since: state.since }));
   const now = new Date().toISOString();
   rows(await db.from('mls_connections').update({ cursor_at: state.to, last_sync_at: now, last_error: '', ...(full ? { last_reconcile_at: now } : {}) }).eq('id', connection.id));
   return true;
+}
+
+/** The MLS may change its notices and display rules: read again once a day. */
+async function refreshRules(db: Db, config: MlsConfig, connection: MlsConnection): Promise<void> {
+  if (Date.now() - Date.parse(config.capabilities.readAt ?? '1970-01-01') < 24 * 3_600_000) return;
+  try {
+    rows(await db.from('mls_configs').update({ capabilities: await callMls(db, config, connection, (adapter, token) => adapter.capabilities(token)) }).eq('id', config.id));
+  } catch (error) { if (!(error instanceof MlsError)) throw error; } // the previous rules stay
 }
 
 /** Followed listings, one by one. A withdrawn listing keeps its reference, not its data. */

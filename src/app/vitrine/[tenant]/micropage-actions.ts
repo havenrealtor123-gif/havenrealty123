@@ -1,11 +1,10 @@
 'use server';
 
-import { createHmac } from 'node:crypto';
-import { headers } from 'next/headers';
 import { marketKey, openListing, siteSearch } from '../../../lib/mls/market';
 import { createAdminClient } from '../../../lib/supabase/admin';
 import { translate } from '../../../core/i18n';
 import { browserLang } from './lang';
+import { visitorKey } from './visitor';
 import { REASONS, SELLER_REASONS } from '../../../core/micropage';
 
 export type RequestResult = { ok: boolean; text: string };
@@ -59,10 +58,8 @@ async function handle(formData: FormData): Promise<RequestResult> {
     if (SELLER_REASONS.includes(reason)) kind = 'Vente / estimation';
   }
 
-  const incoming = await headers();
-  const address = incoming.get('x-real-ip') || incoming.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown';
   // Only a keyed fingerprint is stored, for one day; never the IP address.
-  const visitor = createHmac('sha256', process.env.SUPABASE_SECRET_KEY ?? '').update(address).digest('hex').slice(0, 32);
+  const visitor = await visitorKey();
 
   const admin = createAdminClient();
   if (visit) {
@@ -73,7 +70,7 @@ async function handle(formData: FormData): Promise<RequestResult> {
   const wanted = field('property', 110), key = marketKey(wanted);
   let about = '';
   if (key) {
-    const listing = await openListing(admin, (await siteSearch(admin, tenant)).idx, key);
+    const listing = await openListing(admin, (await siteSearch(admin, tenant, visitor)).idx, key);
     if (!listing) return fail('Ce bien n’est plus disponible');
     about = `\n\nAnnonce MLS n° ${listing.number}`;
     extra.mlsNumber = listing.number;

@@ -3,6 +3,7 @@ import type { AgentContext } from './context';
 import { STAGES } from '../../app/leads/constants';
 import { INQUIRY_STATUSES, KINDS } from '../../app/inquiries/constants';
 import { CALCULATOR_NAMES, CALCULATOR_TOOLS, runCalculator } from './calculators';
+import { cleanCurrency, currencyError } from '../ui/currency';
 import { MLS_TOOL, runMlsTool } from '../mls/ai';
 
 export const PROPERTY_STATUSES = ['Actif', 'Sous contrat', 'Brouillon', 'Vendu', 'Loué', 'Archivé'];
@@ -477,7 +478,8 @@ export async function runReadTool(name: string, rawInput: unknown, ctx: AgentCon
         taches: { a_faire: tasksOpen.count ?? 0, en_retard: overdue.count ?? 0 },
         rendez_vous_a_venir: appts.count ?? 0,
         demandes: { total: inqs.count ?? 0, nouvelles: newInqs.count ?? 0 },
-        portefeuille_eur: { total: portfolio, actif_et_sous_contrat: activePortfolio },
+        devise: ctx.locale.currency,
+        portefeuille: { total: portfolio, actif_et_sous_contrat: activePortfolio },
         taux_de_conversion_pourcent:
           totalLeads > 0 ? Math.round(((stages['Gagné'] ?? 0) / totalLeads) * 1000) / 10 : null,
       };
@@ -640,8 +642,10 @@ export async function runReadTool(name: string, rawInput: unknown, ctx: AgentCon
           ville: p.city,
           statut: p.status,
           transaction: p.transaction,
-          prix_eur: p.price,
-          surface_m2: p.surface,
+          prix: p.price,
+          devise: ctx.locale.currency,
+          surface: p.surface,
+          unite_surface: ctx.locale.unit,
           chambres: p.bedrooms,
           publie: p.published,
           a_une_description: Boolean(str(p.description)),
@@ -675,8 +679,10 @@ export async function runReadTool(name: string, rawInput: unknown, ctx: AgentCon
           ville: p.city,
           statut: p.status,
           transaction: p.transaction,
-          prix_eur: p.price,
-          surface_m2: p.surface,
+          prix: p.price,
+          devise: ctx.locale.currency,
+          surface: p.surface,
+          unite_surface: ctx.locale.unit,
           chambres: p.bedrooms,
           description: p.description || null,
           publie: p.published,
@@ -844,7 +850,8 @@ export async function runReadTool(name: string, rawInput: unknown, ctx: AgentCon
         leads_par_etape: byStage,
         leads_par_canal: sources,
         biens_par_statut: tally(props, 'status', PROPERTY_STATUSES),
-        valeur_portefeuille_par_statut_eur: valueByStatus,
+        devise: ctx.locale.currency,
+        valeur_portefeuille_par_statut: valueByStatus,
         demandes_par_statut: tally(inqs, 'status', INQUIRY_STATUSES),
         demandes_par_type: tally(inqs, 'kind', KINDS),
         demandes_par_semaine: buckets,
@@ -1076,11 +1083,18 @@ export async function executeAction(name: string, rawInput: unknown, ctx: AgentC
       for (const f of fields) if (f in input) changes[f] = str(input[f]);
       if (Object.keys(changes).length === 0) return { ok: false, message: 'Aucun champ de localisation à modifier.' };
 
+      if (changes.currency) {
+        const country = changes.country ?? ctx.jurisdiction?.country ?? '';
+        const currency = cleanCurrency(changes.currency, country);
+        if (currency.error) return { ok: false, message: currency.error };
+        changes.currency = currency.code;
+      }
+
       // The profile is the agent's own (RLS self-only); upsert on user_id.
       const { error } = await db
         .from('agent_profiles')
         .upsert({ user_id: ctx.userId, ...changes, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
-      if (error) return { ok: false, message: error.message };
+      if (error) return { ok: false, message: currencyError(error.message) };
       return {
         ok: true,
         message: `Localisation professionnelle mise à jour (${Object.keys(changes).join(', ')}).`,

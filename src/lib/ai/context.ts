@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '../supabase/server';
+import { localeFrom, type AgentLocale } from '../ui/format';
 import { mlsForAi, type MlsForAi } from '../mls/ai';
 
 /**
@@ -34,6 +35,8 @@ export type AgentContext = {
   /** The agent's own location profile (RLS self-only), or null if not set. */
   jurisdiction: AgentJurisdiction | null;
   supabase: SupabaseClient;
+  /** Currency and unit of the workspace's amounts, as in the CRM and on the site. */
+  locale: AgentLocale;
   /** What the assistant may do with MLS data; closed by default. */
   mls: MlsForAi;
 };
@@ -85,6 +88,9 @@ export async function getAgentContext(): Promise<
     .maybeSingle();
   if (profile) jurisdiction = profile as AgentJurisdiction;
 
+  const { data: place } = await supabase.rpc('haven_public_locale', { target: membership.tenant_id });
+  const owner = place as { currency?: string; country?: string } | null;
+
   return {
     ok: true,
     context: {
@@ -98,6 +104,7 @@ export async function getAgentContext(): Promise<
       members: (memberData ?? []) as { user_id: string; email: string; role: string }[],
       jurisdiction,
       supabase,
+      locale: localeFrom(owner?.currency, owner?.country),
       mls: await mlsForAi(membership.tenant_id, user.id),
     },
   };

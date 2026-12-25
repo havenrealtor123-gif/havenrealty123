@@ -37,7 +37,7 @@ export default async function MlsExplorerPage({ searchParams }: PageProps<'/prop
 }
 
 async function Explorer({ agent, sp }: { agent: AgentMls; sp: Record<string, string | string[] | undefined> }) {
-  const link = agent.active!, { config } = link, { currency, unit } = agent.locale;
+  const link = agent.active!, { config } = link, { unit } = agent.locale, { currency } = config;
   const one = (key: string) => String([sp[key] ?? ''].flat()[0]).trim();
   const criteria = readCriteria(sp);
   const adapter = adapterFor(clientFor(agent.db, config), config);
@@ -100,7 +100,7 @@ async function Explorer({ agent, sp }: { agent: AgentMls; sp: Record<string, str
         {problem ? <ErrorState action={<RefreshButton />}>{problem}</ErrorState>
           : !result?.items.length ? <Empty>Aucune annonce du MLS ne correspond à ces critères.</Empty>
           : <div className="property-grid">{result.items.map((l) => (
-            <MlsCard key={l.key} l={l} locale={agent.locale} demo={config.mode === 'demo'}>
+            <MlsCard key={l.key} l={l} locale={agent.locale} currency={currency} demo={config.mode === 'demo'}>
               {keys.has(l.key) ? <span className="badge green">Suivie</span> : agent.canEdit ? <form action={saveListing}><input type="hidden" name="key" value={l.key} /><SubmitButton className="btn ghost" icon="heart">Suivre</SubmitButton></form> : null}
             </MlsCard>))}</div>}
         <div className="table-foot">

@@ -30,14 +30,14 @@ export async function LeadMls({ leadId }: { leadId: string }) {
   const ids = rows<{ listing_id: string }[]>(links).map((x) => x.listing_id);
   const alerts = rows<{ id: string; query: string; active: boolean; created_at: string }[]>(alertRows);
   if (!ids.length && !alerts.length) return null;
-  const listings = ids.length ? rows<{ id: string; listing_key: string; data: NormalizedListing | null }[]>(await db.from('mls_listings').select('id, listing_key, data').in('id', ids)) : [];
+  const listings = ids.length ? rows<{ id: string; config_id: string; listing_key: string; data: NormalizedListing | null }[]>(await db.from('mls_listings').select('id, config_id, listing_key, data').in('id', ids)) : [];
   const hits = alerts.length ? rows<{ alert_id: string }[]>(await db.from('property_alert_hits').select('alert_id').in('alert_id', alerts.map((a) => a.id)).eq('is_new', true).limit(1000)) : [];
   return (
     <Card title="MLS et alertes">
       {listings.map((l) => (
         <Link className="list-row link-row" key={l.id} href={`/properties/mls/${encodeURIComponent(l.listing_key)}`}>
           <span className="thumb"><Ico name="building" /></span>
-          <div className="grow"><strong>{l.data?.address ?? (l.data ? 'Adresse non communiquée' : 'Annonce indisponible')}</strong><div className="muted small">{l.data ? `${money(l.data.price, agent.locale.currency)} · ${l.data.city}` : 'Retirée du MLS ou à resynchroniser'}</div></div>
+          <div className="grow"><strong>{l.data?.address ?? (l.data ? 'Adresse non communiquée' : 'Annonce indisponible')}</strong><div className="muted small">{l.data ? `${money(l.data.price, agent.links.find((x) => x.config.id === l.config_id)?.config.currency ?? agent.locale.currency)} · ${l.data.city}` : 'Retirée du MLS ou à resynchroniser'}</div></div>
           <Badge tone="purple">MLS</Badge>
         </Link>
       ))}

@@ -37,7 +37,7 @@ export function JurisdictionForm({ values }: { values: JurisdictionValues }) {
         {text('city', 'Ville', 'Paris')}
         {text('county', 'Comté / département', 'Paris (75)')}
         {text('activity_zone', 'Zone d’activité', 'Grand Paris')}
-        {text('currency', 'Devise', 'EUR')}
+        {text('currency', 'Devise (code à 3 lettres)', 'EUR')}
         {text('language', 'Langue', 'fr')}
         {text('tax_system', 'Système fiscal applicable')}
         <div className="form-field full">

@@ -46,7 +46,7 @@ export async function runAlerts(db: Db, { only, budgetMs = 15_000 }: { only?: st
       if (!site.features.smart_matching) continue;
       const started = new Date().toISOString(), first = !alert.checked_at;
       const criteria = readCriteria(read(alert.query));
-      const refs = searchListings(listings, criteria, locale.unit, alert.lang).map((l) => ({ ref: l.id, label: isMlsId(l.id) ? MLS_LABEL : `${l.address ?? (l.neighborhood || l.type)}, ${l.city}` }));
+      const refs = searchListings(site.only ? [] : listings, criteria, locale.unit, alert.lang).map((l) => ({ ref: l.id, label: isMlsId(l.id) ? MLS_LABEL : `${l.address ?? (l.neighborhood || l.type)}, ${l.city}` }));
       if (site.idx) try {
         // Only what has changed since the last check; the first time, the newest ones.
         const { items } = await searchMarket(db, site.idx, toMarket(criteria, alert.lang === 'fr'), { skip: 0, limit: 25, ...(first ? {} : { since: alert.checked_at! }) });

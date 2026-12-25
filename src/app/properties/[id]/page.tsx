@@ -290,7 +290,7 @@ export default async function PropertyDetailPage({ params }: PageProps<'/propert
               <dl className="facts">
                 <div><dt>Numéro MLS</dt><dd>{notice?.number || '—'}</dd></div>
                 <div><dt>Agence</dt><dd>{notice?.office || '—'}</dd></div>
-                <div><dt>Dernière synchronisation</dt><dd>{notice?.updated ? new Date(notice.updated).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—'}</dd></div>
+                <div><dt>Dernière synchronisation</dt><dd>{notice?.read ? new Date(notice.read).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—'}</dd></div>
               </dl>
               <p className="small muted" style={{ marginTop: 10 }}>Prix, statut, photos et description se modifient dans Flexmls. La prochaine synchronisation les reprendra ici.</p>
               {notice?.disclaimer ? <p className="tiny muted" style={{ marginTop: 8 }}>{notice.disclaimer}</p> : null}

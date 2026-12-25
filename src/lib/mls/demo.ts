@@ -47,7 +47,7 @@ function listing(seed: string, n: number, agent: string, office: string): Row {
       PrivateRemarks: 'CONFIDENTIEL: code du portail 4821', PrivateOfficeRemarks: 'CONFIDENTIEL: commission',
       PoolPrivateYN: !land && hash % 3 === 0, GarageYN: !land && hash % 2 === 0, WaterfrontYN: hash % 7 === 0, NewConstructionYN: hash % 6 === 0, FireplaceYN: hash % 4 === 0,
       ListAgentId: agent, ListAgentFirstName: 'Agent', ListAgentLastName: 'Démo', ListOfficeName: office, ListOfficePhone: '(555) 555-0100', ListOfficeEmail: 'bureau@example.com',
-      ModificationTimestamp: new Date(START + n * 3_600_000).toISOString(), Photos: [0, 1, 2, 3].map(photo),
+      ModificationTimestamp: new Date(START + n * 3_600_000).toISOString(), ListingUpdateTimestamp: new Date(START + n * 3_600_000).toISOString(), Photos: [0, 1, 2, 3].map(photo),
     },
   };
 }
@@ -97,6 +97,12 @@ export function compile(filter: string): Test {
       return (f) => typeof f.Latitude === 'number' && typeof f.Longitude === 'number' && inZone([f.Latitude, f.Longitude], shape);
     }
     const first = value(next());
+    if ((op === 'Eq' || op === 'Ne') && tokens[at] === ',') {
+      const list = [first];
+      while (tokens[at] === ',') { at++; list.push(value(next())); }
+      const any: Test = (f) => list.some((item) => { const v = read(f, name, item); return item instanceof RegExp ? item.test(v as string) : v === item; });
+      return op === 'Eq' ? any : (f) => !any(f);
+    }
     if (op === 'Bt') { if (next() !== ',') throw bad(); const last = value(next()); return (f) => { const v = read(f, name, first) as number; return v >= (first as number) && v <= (last as number); }; }
     const equal: Test = (f) => { const v = read(f, name, first); return first instanceof RegExp ? first.test(v as string) : v === first; };
     if (op === 'Eq') return equal;
@@ -143,8 +149,8 @@ export function demoFetch(config: MlsConfig): typeof fetch {
     const path = url.pathname.replace(/^\/v1/, ''), q = url.searchParams;
     const results = (Results: unknown[], TotalRows = Results.length) => reply(200, { D: { Success: true, Results, Pagination: { TotalRows } } });
     if (path === '/my/account') return results([{ Id: `demo-${agent}`, Name: 'Agent Démo (fictif)', Mls: 'MLS de démonstration', MlsId: 'demo-mls', UserType: 'Member' }]);
-    if (path === '/system') return results([{ Mls: 'MLS de démonstration', MlsId: 'demo-mls', Configuration: [{ IdxDisclaimerTextOnly: 'Démonstration : annonces fictives. En production, le texte officiel du MLS s’affiche ici.' }] }]);
-    if (path === '/standardfields') return results([Object.fromEntries(['PoolPrivateYN', 'GarageYN', 'WaterfrontYN', 'NewConstructionYN', 'FireplaceYN'].map((name) => [name, { Searchable: true, Type: 'Boolean' }]))]);
+    if (path === '/system') return results([{ Mls: 'MLS de démonstration', MlsId: 'demo-mls', DisplayCompliance: { 'demo-mls': { View: { Summary: { DisplayCompliance: ['ListOfficeName'] }, Detail: { DisplayCompliance: ['ListOfficeName', 'ListOfficePhone', 'ListOfficeEmail', 'ListingUpdateTimestamp'] } } } }, Configuration: [{ IdxLogoSmall: '/assets/crm/villa-jour.webp', IdxDisclaimerTextOnly: 'Démonstration : annonces fictives. En production, le texte officiel du MLS s’affiche ici.' }] }]);
+    if (path === '/standardfields') return results([Object.fromEntries(['PoolPrivateYN', 'GarageYN', 'WaterfrontYN', 'NewConstructionYN', 'FireplaceYN', 'SubdivisionName'].map((name) => [name, { Searchable: true, Type: 'Boolean' }]))]);
     const rows = demoListings(config, `demo-${agent}`);
     if (path === '/listings' || path === '/my/listings') {
       let found: Row[];

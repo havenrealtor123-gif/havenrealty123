@@ -62,7 +62,7 @@ export default async function MlsListingPage({ params }: PageProps<'/properties/
         <div className="stack">
           <section className="card pad">
             <PropertyGallery id={l.key} address={mlsPlace(l)} photos={l.photos.map((p) => p.url)} />
-            <div className="price-line"><div className="figure">{mlsPrice(l, locale.currency)}</div><StatusBadge value={l.status} /></div>
+            <div className="price-line"><div className="figure">{mlsPrice(l, config.currency)}</div><StatusBadge value={l.status} /></div>
             <hr className="divider" />
             <h2>Description</h2>
             <p className="muted" style={{ marginTop: 9, whiteSpace: 'pre-wrap' }}>{l.description || 'Aucune description dans le MLS.'}</p>

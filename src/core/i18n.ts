@@ -45,6 +45,10 @@ export const EN: Record<string, string> = {
   // Property search
   'Trouvez votre bien': 'Find your property', 'Critères de recherche': 'Search criteria', Projet: 'Project',
   Lieu: 'Location', 'Ville, code postal, quartier ou adresse': 'City, ZIP code, neighborhood or address',
+  'Le MLS ne connaît pas l’un de ces critères. Retirez-le pour voir des biens.': 'The MLS does not support one of these criteria. Remove it to see homes.',
+  'La recherche est momentanément indisponible. Réessayez dans quelques minutes.': 'The search is temporarily unavailable. Please try again in a few minutes.',
+  'Vous avez fait beaucoup de recherches : seuls les biens de votre agent sont affichés pour quelques minutes.': 'You have made many searches: only your agent’s homes are shown for a few minutes.',
+  'Vous avez fait beaucoup de recherches. Réessayez dans quelques minutes.': 'You have made many searches. Please try again in a few minutes.',
   'Type de bien': 'Property type', 'Tous les types': 'All types', 'Prix min. ({currency})': 'Min. price ({currency})', 'Prix max. ({currency})': 'Max. price ({currency})',
   Indifférent: 'Any', 'Filtres avancés': 'Advanced filters', 'Surface minimum ({unit})': 'Minimum living area ({unit})', Caractéristiques: 'Property features',
   Piscine: 'Swimming pool', Garage: 'Garage', Jardin: 'Garden', 'Bord de l’eau': 'Waterfront', 'Construction neuve': 'New construction', Cheminée: 'Fireplace', 'Visite libre': 'Open house', 'Plain-pied': 'Single story',

@@ -21,7 +21,6 @@ function toSpark(row: Fields): { Id: string; StandardFields: Fields } {
       ...row, UnparsedFirstLineAddress: typeof row.UnparsedAddress === 'string' ? row.UnparsedAddress.split(',')[0] : '',
       MlsStatus: row.MlsStatus ?? row.StandardStatus, MlsId: row.OriginatingSystemID ?? '',
       BedsTotal: row.BedroomsTotal, BathsTotal: row.BathroomsTotalInteger, BuildingAreaTotal: row.LivingArea,
-      PoolPrivateYN: row.PoolPrivateYN,
       Photos: media.map((m, i) => ({ Primary: i === 0, Privacy: 'Public', Uri1280: m.MediaURL, Uri640: m.MediaURL })),
     },
   };
