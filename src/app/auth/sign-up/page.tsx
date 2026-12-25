@@ -11,9 +11,9 @@ export default function SignUpPage() {
       title="Créer votre compte"
       subtitle="Lancez votre espace immobilier Haven."
       footer={
-        <p className="small muted" style={{ margin: 0 }}>
+        <>
           Déjà un compte ? <Link href="/auth/login">Se connecter</Link>
-        </p>
+        </>
       }
     >
       <SignUpForm />

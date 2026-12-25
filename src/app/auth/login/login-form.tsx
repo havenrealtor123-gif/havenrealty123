@@ -21,12 +21,12 @@ export function LoginForm() {
       </div>
 
       {state.error ? (
-        <p className="v2-form-error" role="alert" style={{ color: '#c0262d', margin: 0 }}>
+        <p className="form-msg error" role="alert">
           {state.error}
         </p>
       ) : null}
 
-      <button type="submit" className="btn primary block" disabled={pending}>
+      <button type="submit" className="btn primary block" disabled={pending} aria-busy={pending}>
         <Ico name="lock" />
         {pending ? 'Connexion…' : 'Se connecter'}
       </button>

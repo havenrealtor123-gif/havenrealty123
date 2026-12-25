@@ -21,13 +21,13 @@ export function SignUpForm() {
       </div>
 
       {state.error ? (
-        <p role="alert" style={{ color: '#c0262d', margin: 0 }}>
+        <p className="form-msg error" role="alert">
           {state.error}
         </p>
       ) : null}
-      {state.message ? <p style={{ color: '#1a7f37', margin: 0 }}>{state.message}</p> : null}
+      {state.message ? <p className="form-msg ok" role="status">{state.message}</p> : null}
 
-      <button type="submit" className="btn primary block" disabled={pending}>
+      <button type="submit" className="btn primary block" disabled={pending} aria-busy={pending}>
         <Ico name="check" />
         {pending ? 'Création…' : 'Créer mon compte'}
       </button>

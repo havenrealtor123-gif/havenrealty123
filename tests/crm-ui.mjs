@@ -360,6 +360,26 @@ try {
     await page.locator('.hv-panel').getByRole('button', { name: 'Se déconnecter' }).click();
     await page.waitForURL(/auth\/login/);
   });
+  await step('sign-in and sign-up pages', async () => {
+    // Same look when it opens directly and when it follows a sign-out (the CRM's styles are then still loaded).
+    const look = (p) => p.evaluate(() => ['.auth-villa', '.auth-villa h2', '.auth-card', '.auth-card h1', '#login-email', '.auth-card .btn', '.auth-foot a'].map((q) => { const e = document.querySelector(q), r = e.getBoundingClientRect(), c = getComputedStyle(e); return [q, r.x, r.y, r.width, r.height, c.color, c.backgroundColor, c.fontSize, c.fontFamily].join(' '); }));
+    await page.locator('.auth-card').waitFor(); await page.waitForTimeout(800); const after = await look(page);
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'fr-FR' });
+    await context.addInitScript(() => { const s = document.createElement('style'); s.textContent = 'nextjs-portal{display:none}'; document.addEventListener('DOMContentLoaded', () => document.head.append(s)); });
+    const fresh = await context.newPage(); fresh.setDefaultTimeout(30000);
+    fresh.on('pageerror', (e) => problems.push(`${fresh.url()}: ${e.message}`));
+    fresh.on('console', (m) => { if (m.type() === 'error' && !m.location().url.endsWith('/favicon.ico')) problems.push(`${fresh.url()}: ${m.text().slice(0, 500)}`); });
+    await fresh.goto(`${BASE}/auth/login`); await shot(fresh, 'connexion');
+    assert.deepEqual(after, await look(fresh));
+    await fresh.locator('input[name=email]').fill('claire@example.com'); await fresh.locator('input[name=password]').fill('mauvais'); await fresh.keyboard.press('Enter');
+    await fresh.locator('.auth-card .form-msg.error').waitFor(); await shot(fresh, 'connexion-erreur');
+    const theme = fresh.getByRole('switch', { name: 'Mode sombre' }); await theme.click(); assert.equal(await theme.getAttribute('aria-checked'), 'true');
+    await fresh.reload(); assert.ok(await fresh.evaluate(() => document.body.classList.contains('dark'))); await shot(fresh, 'connexion-sombre');
+    await fresh.getByRole('link', { name: 'Créer un compte' }).click(); await fresh.waitForURL(/sign-up/); await fresh.getByRole('heading', { name: 'Créer votre compte' }).waitFor(); await shot(fresh, 'inscription-sombre');
+    await fresh.goto(`${BASE}/auth/login?error=confirmation`); await fresh.getByText('Le lien de confirmation est invalide').waitFor();
+    for (const [width, height] of [[390, 844], [320, 640], [834, 1112]]) { await fresh.setViewportSize({ width, height }); await fresh.waitForTimeout(300); assert.ok(await fresh.evaluate((w) => document.documentElement.scrollWidth <= w, width), `overflow at ${width}`); await shot(fresh, `connexion-${width}`); }
+    await context.close();
+  });
 
   const phone = await login('claire@example.com', { viewport: { width: 390, height: 844 }, hasTouch: true });
   await step('phone', async () => {

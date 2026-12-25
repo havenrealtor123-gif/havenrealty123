@@ -13,13 +13,13 @@ export default async function LoginPage({ searchParams }: PageProps<'/auth/login
       title="Bienvenue sur Haven"
       subtitle="Connectez-vous à votre espace immobilier."
       footer={
-        <p className="small muted" style={{ margin: 0 }}>
+        <>
           Pas encore de compte ? <Link href="/auth/sign-up">Créer un compte</Link>
-        </p>
+        </>
       }
     >
       {error === 'confirmation' ? (
-        <div className="notice" style={{ marginBottom: 12, color: '#c0262d' }}>
+        <div className="form-msg error" role="alert">
           Le lien de confirmation est invalide ou a expiré. Reconnectez-vous ou redemandez un lien.
         </div>
       ) : null}
