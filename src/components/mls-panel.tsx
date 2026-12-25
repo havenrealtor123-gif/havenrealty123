@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { MlsConfig } from '../lib/mls/types';
+import { useConfirm } from './admin-confirm';
 
 type Tenant = { id: string; name: string; company: string };
 type Data = {
@@ -22,7 +23,9 @@ export function MlsPanel() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [editing, setEditing] = useState<MlsConfig | null>(null);
+  const { ask, window: confirmation } = useConfirm();
 
   const reload = useCallback(async () => {
     try {
@@ -35,41 +38,44 @@ export function MlsPanel() {
   useEffect(() => { void reload(); }, [reload]);
 
   async function act(type: string, payload: Record<string, unknown>): Promise<boolean> {
-    setBusy(true); setMessage('');
+    setBusy(true); setMessage(''); setFailed(false);
     try {
       const response = await fetch('/api/admin/mls', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type, payload }) });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.error || 'Action refusée.');
       setMessage(body.message || 'Enregistré.'); await reload(); return true;
-    } catch (e) { setMessage(e instanceof Error ? e.message : 'Action refusée.'); return false; } finally { setBusy(false); }
+    } catch (e) { setFailed(true); setMessage(e instanceof Error ? e.message : 'Action refusée.'); return false; } finally { setBusy(false); }
   }
 
-  if (error) return <section className="card pad haven-studio"><h2>MLS Providers</h2><p role="alert">{error}</p><button className="btn" onClick={() => void reload()}>Réessayer</button></section>;
-  if (!data) return <section className="card pad haven-studio"><h2>MLS Providers</h2><p role="status">Chargement…</p></section>;
+  if (error) return <section className="card pad a-failure"><h2>MLS Providers</h2><p role="alert">{error}</p><button className="btn" onClick={() => void reload()}>Réessayer</button></section>;
+  if (!data) return <div role="status" aria-label="Chargement…"><span className="skeleton-card" /></div>;
   const { figures, ready, canEdit } = data;
   const name = (id: string) => { const t = data.tenants.find((x) => x.id === id); return t?.company || t?.name || id.slice(0, 8); };
   return (
-    <section className="card pad haven-studio" id="mls-providers">
-      <h2>MLS Providers</h2>
-      <p className="muted">HAVEN MLS Connect : Flexmls (Spark API, RESO). Tout est désactivé tant que vous ne l’ouvrez pas.</p>
-      <p role="status" aria-live="polite">{message}</p>
-      <dl className="a-detail">
-        {([['Agents connectés', figures.connections], ['À reconnecter', figures.broken], ['Annonces synchronisées', figures.listings], ['Annonces MLS publiées', figures.published], ['Synchronisations en attente', figures.waiting], ['Échecs sur 24 h', figures.failed]] as const).map(([label, value]) => <div key={label}><dt className="small muted">{label}</dt><dd><strong>{value}</strong></dd></div>)}
+    <section className="haven-studio" id="mls-providers">
+      <header className="a-section-head"><h2>MLS Providers</h2><p className="muted">HAVEN MLS Connect : Flexmls (Spark API, RESO). Tout est désactivé tant que vous ne l’ouvrez pas.</p></header>
+      <p role="status" aria-live="polite" className={`a-status ${failed ? 'refused' : ''}`}>{message}</p>
+      <dl className="card a-figures">
+        {([['Agents connectés', figures.connections], ['À reconnecter', figures.broken], ['Annonces synchronisées', figures.listings], ['Annonces MLS publiées', figures.published], ['Synchronisations en attente', figures.waiting], ['Échecs sur 24 h', figures.failed]] as const).map(([label, value]) => <div key={label} className={value && (label === 'À reconnecter' || label === 'Échecs sur 24 h') ? 'bad' : ''}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl>
-      {!ready.encryption ? <p className="a-note">Clé de chiffrement absente (MLS_ENCRYPTION_KEY) : aucun secret ni compte ne peut être enregistré.</p> : null}
-      {!ready.cron ? <p className="a-note">Planificateur non configuré (CRON_SECRET) : seules les synchronisations lancées à la main fonctionnent.</p> : null}
-      {!ready.mail ? <p className="a-note">Aucun service d’e-mail configuré : les alertes préviennent l’agent, pas le visiteur.</p> : null}
+      {!ready.encryption ? <p className="a-note warn">Clé de chiffrement absente (MLS_ENCRYPTION_KEY) : aucun secret ni compte ne peut être enregistré.</p> : null}
+      {!ready.cron ? <p className="a-note warn">Planificateur non configuré (CRON_SECRET) : seules les synchronisations lancées à la main fonctionnent.</p> : null}
+      {!ready.mail ? <p className="a-note warn">Aucun service d’e-mail configuré : les alertes préviennent l’agent, pas le visiteur.</p> : null}
 
-      <h3>Modules</h3>
-      {data.flags.map((flag) => <FlagRow key={`${flag.key}-${flag.mode}-${flag.tenants.length}`} flag={flag} label={data.labels[flag.key]} tenants={data.tenants} disabled={!canEdit || busy} save={(mode, tenants) => act('flag', { key: flag.key, mode, tenants })} />)}
+      <section className="card pad">
+        <div className="card-head"><h3>Modules</h3></div>
+        <div className="a-modules">{data.flags.map((flag) => <FlagRow key={`${flag.key}-${flag.mode}-${flag.tenants.length}`} flag={flag} label={data.labels[flag.key]} tenants={data.tenants} disabled={!canEdit || busy} save={(mode, tenants) => act('flag', { key: flag.key, mode, tenants })} />)}</div>
+      </section>
 
-      <h3>Configurations</h3>
+      <section className="card pad">
+      <div className="card-head"><h3>Configurations</h3>{canEdit && !editing ? <button className="btn primary" onClick={() => setEditing(NEW)}>Ajouter un MLS</button> : null}</div>
+      {!data.configs.length && !editing ? <p className="muted">Aucune configuration.</p> : null}
       {data.configs.map((config) => {
         const calls = data.usage.filter((u) => u.config_id === config.id);
         const secret = data.secrets.find((s) => s.config_id === config.id && s.name === (config.auth_method === 'token' ? 'access_token' : 'client_secret'));
         return (
-          <article className="card pad" key={config.id} style={{ marginBottom: 14 }} data-config={config.name}>
-            <h4>{config.name} · {config.suspended ? 'Suspendu' : MODES[config.mode]}</h4>
+          <article className="a-config" key={config.id} data-config={config.name}>
+            <div className="a-version"><h4>{config.name}</h4><span className={`badge ${config.suspended ? 'red' : config.mode === 'live' ? 'green' : config.mode === 'demo' ? 'amber' : 'gray'}`}>{config.suspended ? 'Suspendu' : MODES[config.mode]}</span></div>
             <p className="small muted">
               Flexmls · {config.adapter === 'reso' ? 'RESO Web API' : 'Spark API'} · clé {config.api_role.toUpperCase()} · {config.tenants.length ? `${config.tenants.length} agent(s)` : 'tous les agents'} · {data.connections.filter((c) => c.config_id === config.id).length} connexion(s) · pointe de {Math.max(0, ...calls.map((c) => c.calls))} requête(s) en 5 min sur {config.quota}
               <br />Dernier test réussi : {when(config.tested_at)}{config.test_message ? ` · ${config.test_message}` : ''}
@@ -79,10 +85,10 @@ export function MlsPanel() {
               <button className="btn" disabled={busy} onClick={() => setEditing(config)}>Modifier</button>
               <button className="btn" disabled={busy} onClick={() => void act('test', { id: config.id })}>Tester la connexion</button>
               <button className="btn" disabled={busy} onClick={() => void act('config', { ...config, suspended: !config.suspended })}>{config.suspended ? 'Réactiver' : 'Suspendre'}</button>
-              <button className="btn danger" disabled={busy} onClick={() => { if (confirm(`Supprimer la configuration « ${config.name} » ?`)) void act('delete', { id: config.id }); }}>Supprimer</button>
+              <button className="btn danger" disabled={busy} onClick={async () => { if (await ask(`Supprimer la configuration « ${config.name} » ?`, 'Cette action est irréversible.', 'Supprimer')) void act('delete', { id: config.id }); }}>Supprimer</button>
             </div> : null}
             {canEdit && config.mode !== 'demo' ? <SecretForm label={config.auth_method === 'token' ? 'Jeton d’accès' : 'Secret client'} known={Boolean(secret)} busy={busy} save={(value) => act('secret', { id: config.id, value })} /> : null}
-            {canEdit && config.mode === 'demo' ? <div className="haven-actions" style={{ marginTop: 10 }}>
+            {canEdit && config.mode === 'demo' ? <div className="haven-actions a-demo">
               <label>Simuler une panne <select value={config.demo.failure ?? ''} disabled={busy} onChange={(e) => void act('demo', { id: config.id, failure: e.target.value })}>
                 {[['', 'Aucune'], ['down', 'MLS indisponible'], ['quota', 'Quota dépassé'], ['expired', 'Session expirée'], ['permission', 'Permission manquante'], ['invalid', 'Réponse illisible']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select></label>
@@ -91,18 +97,23 @@ export function MlsPanel() {
           </article>
         );
       })}
-      {canEdit && !editing ? <button className="btn primary" onClick={() => setEditing(NEW)}>Ajouter un MLS</button> : null}
       {editing ? <ConfigForm key={editing.id ?? 'new'} config={editing} tenants={data.tenants} busy={busy} cancel={() => setEditing(null)} save={async (payload) => { if (await act('config', payload)) setEditing(null); }} /> : null}
+      </section>
 
-      <h3>Agents</h3>
+      <section className="card a-grid">
+      <div className="a-grid-head"><h3>Agents</h3></div>
       {data.connections.length ? <div className="admin-table"><table><thead><tr>{['Agent', 'Configuration', 'État', 'Dernière synchronisation', 'Erreur'].map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>
-        {data.connections.map((c) => <tr key={c.id}><td>{name(c.tenant_id)}</td><td>{data.configs.find((x) => x.id === c.config_id)?.name}</td><td>{c.status === 'active' ? 'Connecté' : 'À reconnecter'}</td><td>{when(c.last_sync_at)}</td><td>{c.last_error || '—'}</td></tr>)}
-      </tbody></table></div> : <p className="muted small">Aucun agent connecté.</p>}
+        {data.connections.map((c) => <tr key={c.id}><td className="cell-main"><strong>{name(c.tenant_id)}</strong></td><td data-label="Configuration">{data.configs.find((x) => x.id === c.config_id)?.name}</td><td data-label="État"><span className={`badge ${c.status === 'active' ? 'green' : 'red'}`}>{c.status === 'active' ? 'Connecté' : 'À reconnecter'}</span></td><td data-label="Dernière synchronisation">{when(c.last_sync_at)}</td><td data-label="Erreur" className="wrap">{c.last_error || '—'}</td></tr>)}
+      </tbody></table></div> : <p className="muted a-none">Aucun agent connecté.</p>}
+      </section>
 
-      <h3>Journal</h3>
+      <section className="card a-grid">
+      <div className="a-grid-head"><h3>Journal</h3></div>
       {data.logs.length ? <div className="admin-table"><table><thead><tr>{['Date', 'Niveau', 'Événement', 'Détail'].map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>
-        {data.logs.map((l) => <tr key={l.id}><td>{when(l.created_at)}</td><td>{{ info: 'Info', warning: 'Avertissement', error: 'Erreur' }[l.level]}</td><td>{l.event}</td><td>{l.message || '—'}</td></tr>)}
-      </tbody></table></div> : <p className="muted small">Aucun événement.</p>}
+        {data.logs.map((l) => <tr key={l.id}><td data-label="Date">{when(l.created_at)}</td><td data-label="Niveau"><span className={`badge ${{ warning: 'amber', error: 'red' }[l.level] ?? 'gray'}`}>{{ info: 'Info', warning: 'Avertissement', error: 'Erreur' }[l.level]}</span></td><td data-label="Événement">{l.event}</td><td data-label="Détail" className="wrap">{l.message || '—'}</td></tr>)}
+      </tbody></table></div> : <p className="muted a-none">Aucun événement.</p>}
+      </section>
+      {confirmation}
     </section>
   );
 }
@@ -121,13 +132,13 @@ function FlagRow({ flag, label, tenants, disabled, save }: { flag: Data['flags']
   const [mode, setMode] = useState(flag.mode);
   const [chosen, setChosen] = useState(flag.tenants);
   return (
-    <div className="haven-fields" style={{ alignItems: 'end', marginBottom: 10 }}>
-      <label>{label}
+    <div className={`a-module is-${mode}`}>
+      <label><span>{label}</span>
         <select aria-label={label} value={mode} disabled={disabled} onChange={(e) => { setMode(e.target.value); if (e.target.value !== 'selected') void save(e.target.value, []); }}>
           <option value="off">Désactivé</option><option value="selected">Agents choisis</option><option value="on">Tous les agents</option>
         </select>
       </label>
-      {mode === 'selected' ? <><Agents tenants={tenants} chosen={chosen} set={setChosen} disabled={disabled} /><button className="btn" disabled={disabled || !chosen.length} onClick={() => void save('selected', chosen)}>Enregistrer {label}</button></> : null}
+      {mode === 'selected' ? <div className="a-module-agents"><Agents tenants={tenants} chosen={chosen} set={setChosen} disabled={disabled} /><button className="btn" disabled={disabled || !chosen.length} onClick={() => void save('selected', chosen)}>Enregistrer {label}</button></div> : null}
     </div>
   );
 }
@@ -135,7 +146,7 @@ function FlagRow({ flag, label, tenants, disabled, save }: { flag: Data['flags']
 function SecretForm({ label, known, busy, save }: { label: string; known: boolean; busy: boolean; save: (value: string) => Promise<boolean> }) {
   const [value, setValue] = useState('');
   return (
-    <form className="haven-fields" style={{ marginTop: 10 }} onSubmit={(e) => { e.preventDefault(); void save(value).then((ok) => { if (ok) setValue(''); }); }}>
+    <form className="haven-fields a-secret" onSubmit={(e) => { e.preventDefault(); void save(value).then((ok) => { if (ok) setValue(''); }); }}>
       <label>{known ? `Remplacer : ${label}` : label}<input type="password" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} placeholder="Chiffré à l’enregistrement, jamais réaffiché" /></label>
       <button className="btn" disabled={busy || !value}>Enregistrer le secret</button>
     </form>
@@ -147,11 +158,11 @@ function ConfigForm({ config, tenants, busy, cancel, save }: { config: MlsConfig
   const set = (patch: Partial<typeof c>) => setC((before) => ({ ...before, ...patch }));
   const field = (key: 'name' | 'client_id' | 'site_origin' | 'currency' | 'license_reference' | 'rental' | 'land', label: string, hint = '') => <label>{label}<input value={c[key]} placeholder={hint} onChange={(e) => set({ [key]: e.target.value })} /></label>;
   const amount = (key: 'own_minutes' | 'saved_minutes' | 'reconcile_hours' | 'quota', label: string, min: number, max: number) => <label>{label}<input type="number" min={min} max={max} value={c[key]} onChange={(e) => set({ [key]: Number(e.target.value) })} /></label>;
-  const check = (key: 'replication' | 'shared_catalog' | 'allow_publication' | 'allow_idx_search' | 'allow_ai', label: string, disabled = false) => <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" style={{ width: 'auto' }} checked={c[key] && !disabled} disabled={disabled} onChange={(e) => set({ [key]: e.target.checked })} />{label}</label>;
+  const check = (key: 'replication' | 'shared_catalog' | 'allow_publication' | 'allow_idx_search' | 'allow_ai', label: string, disabled = false) => <label className="a-check"><input type="checkbox" checked={c[key] && !disabled} disabled={disabled} onChange={(e) => set({ [key]: e.target.checked })} />{label}</label>;
   const demo = c.mode === 'demo', idx = c.api_role === 'idx';
   const submit = (event: FormEvent) => { event.preventDefault(); const { rental, land, ...rest } = c; void save({ ...rest, allow_publication: idx && c.allow_publication, allow_idx_search: idx && c.allow_idx_search, mapping: { ...c.mapping, rental, land } }); };
   return (
-    <form className="card pad" onSubmit={submit} style={{ marginTop: 14 }}>
+    <form className="a-config a-config-form" onSubmit={submit}>
       <h4>{config.id ? `Modifier ${config.name}` : 'Nouveau MLS'}</h4>
       <div className="haven-fields">
         {field('name', 'Nom', 'Flexmls Columbus')}
@@ -171,7 +182,7 @@ function ConfigForm({ config, tenants, busy, cancel, save }: { config: MlsConfig
         <Agents tenants={tenants} chosen={c.tenants} set={(ids) => set({ tenants: ids })} />
       </div>
       <p className="small muted">Aucun agent choisi : configuration ouverte à tous (impossible en démonstration).{!demo && c.auth_method === 'oidc' && c.site_origin ? ` Adresse de retour à déclarer chez FBS : ${c.site_origin.replace(/\/+$/, '')}/api/mls/callback` : ''}</p>
-      <fieldset style={{ border: 0, padding: 0, margin: '12px 0', display: 'grid', gap: 8 }}><legend>Droits accordés par écrit par le MLS</legend>
+      <fieldset><legend>Droits accordés par écrit par le MLS</legend>
         {check('allow_publication', 'Publier les annonces de l’agent sur son site (clé IDX)', !idx)}
         {check('allow_idx_search', 'Rechercher dans tout le MLS sur le site public (clé IDX)', !idx)}
         {check('allow_ai', 'Utiliser les données MLS avec l’assistant IA')}

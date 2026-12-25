@@ -17,6 +17,7 @@ function componentBundle() {
   })) modules[id] = fs.readFileSync(path.join('node_modules', file), 'utf8');
   for (const [id, file] of Object.entries({
     catalog: 'src/components/catalog-panel.tsx',
+    './admin-confirm': 'src/components/admin-confirm.tsx',
     '../core/catalog': 'src/core/catalog.ts',
     '../lib/templates/import-identity': 'src/lib/templates/import-identity.ts',
   })) modules[id] = ts.transpileModule(fs.readFileSync(file, 'utf8'), {

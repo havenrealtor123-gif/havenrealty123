@@ -1,3 +1,3 @@
-import { Surface } from '../../components/surface';
+import { AdminSurface } from '../../components/admin-surface';
 export const metadata = { title: 'Haven Admin — Plateforme SaaS' };
-export default function Admin() { return <Surface page="admin" />; }
+export default function Admin() { return <AdminSurface />; }
