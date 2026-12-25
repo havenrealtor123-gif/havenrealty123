@@ -12,3 +12,6 @@ supabase/.branches/
 
 # Vercel
 .vercel
+
+# Local documentation, not published
+/docs/

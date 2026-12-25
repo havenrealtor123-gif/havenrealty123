@@ -41,7 +41,7 @@ Le site, la console et les comptes s’exécutent en **démo locale**, avec les 
 
 ## Documentation
 
-- [Guide Antigravity et Supabase](GUIDE-ANTIGRAVITY-SUPABASE.md)
+- [Guide Antigravity et Supabase](docs/guides/GUIDE-ANTIGRAVITY-SUPABASE.md)
 - [Résultats et couverture des tests](RESULTATS-TESTS.md)
 - [Guide Admin historique](tests/reference/GUIDE-ADMIN.md)
 - [Guide Website historique](tests/reference/GUIDE-WEBSITE.md)
