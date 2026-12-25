@@ -210,6 +210,7 @@ export async function startFakeSupabase(port) {
       result = { status: error.code === '42501' ? 403 : 400, json: { code: error.code ?? 'FAKE', message: error.message } };
     }
     response.writeHead(result.status, {
+      'x-supabase-api-version': '2024-01-01',
       'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*',
       'content-type': result.mime ?? 'application/json',
       ...(result.total != null ? { 'content-range': `${result.count ? `0-${result.count - 1}` : '*'}/${result.total}` } : {}),

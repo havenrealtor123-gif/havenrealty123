@@ -61,7 +61,7 @@ const login = async (email, options = {}) => {
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
   page.on('pageerror', (e) => problems.push(`${page.url()}: ${e.message}`));
-  page.on('console', (m) => { if (m.type() === 'error' && !m.location().url.endsWith('/favicon.ico')) problems.push(`${page.url()}: ${m.text().slice(0, 500)}`); });
+  page.on('console', (m) => { if (m.type() === 'error' && !m.location().url.endsWith('/favicon.ico')) problems.push(`${page.url()}: ${m.text().slice(0, 4000)}`); });
   await page.goto(`${BASE}/auth/login`);
   await page.locator('input[name=email]').fill(email);
   await page.locator('input[name=password]').fill('Motdepasse1!');
@@ -368,16 +368,17 @@ try {
     await context.addInitScript(() => { const s = document.createElement('style'); s.textContent = 'nextjs-portal{display:none}'; document.addEventListener('DOMContentLoaded', () => document.head.append(s)); });
     const fresh = await context.newPage(); fresh.setDefaultTimeout(30000);
     fresh.on('pageerror', (e) => problems.push(`${fresh.url()}: ${e.message}`));
-    fresh.on('console', (m) => { if (m.type() === 'error' && !m.location().url.endsWith('/favicon.ico')) problems.push(`${fresh.url()}: ${m.text().slice(0, 500)}`); });
-    await fresh.goto(`${BASE}/auth/login`); await shot(fresh, 'connexion');
+    fresh.on('console', (m) => { if (m.type() === 'error' && !m.location().url.endsWith('/favicon.ico')) problems.push(`${fresh.url()}: ${m.text().slice(0, 4000)}`); });
+    await fresh.goto(BASE); await fresh.waitForURL(/auth\/login/); await shot(fresh, 'connexion');
     assert.deepEqual(after, await look(fresh));
     await fresh.locator('input[name=email]').fill('claire@example.com'); await fresh.locator('input[name=password]').fill('mauvais'); await fresh.keyboard.press('Enter');
-    await fresh.locator('.auth-card .form-msg.error').waitFor(); await shot(fresh, 'connexion-erreur');
+    await fresh.locator('.auth-card .form-msg.error', { hasText: 'Email ou mot de passe incorrect.' }).waitFor(); await shot(fresh, 'connexion-erreur');
     const theme = fresh.getByRole('switch', { name: 'Mode sombre' }); await theme.click(); assert.equal(await theme.getAttribute('aria-checked'), 'true');
     await fresh.reload(); assert.ok(await fresh.evaluate(() => document.body.classList.contains('dark'))); await shot(fresh, 'connexion-sombre');
     await fresh.getByRole('link', { name: 'Créer un compte' }).click(); await fresh.waitForURL(/sign-up/); await fresh.getByRole('heading', { name: 'Créer votre compte' }).waitFor(); await shot(fresh, 'inscription-sombre');
     await fresh.goto(`${BASE}/auth/login?error=confirmation`); await fresh.getByText('Le lien de confirmation est invalide').waitFor();
     for (const [width, height] of [[390, 844], [320, 640], [834, 1112]]) { await fresh.setViewportSize({ width, height }); await fresh.waitForTimeout(300); assert.ok(await fresh.evaluate((w) => document.documentElement.scrollWidth <= w, width), `overflow at ${width}`); await shot(fresh, `connexion-${width}`); }
+    for (const demo of ['/index.html', '/login.html']) { await fresh.goto(BASE + demo); assert.ok(!fresh.url().includes('/auth/login'), `${demo} is still the demo`); }
     await context.close();
   });
 

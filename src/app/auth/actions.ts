@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../lib/supabase/server';
+import { authMessage } from './auth-errors';
 
 export type AuthState = { error?: string; message?: string };
 
@@ -27,7 +28,7 @@ export async function login(_prev: AuthState, formData: FormData): Promise<AuthS
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
-    return { error: error.message };
+    return { error: authMessage(error) };
   }
   const { data: memberships } = await supabase.from('tenant_members').select('tenant_id').limit(1);
   if (!memberships?.length) {
@@ -57,7 +58,7 @@ export async function signup(_prev: AuthState, formData: FormData): Promise<Auth
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({ email, password });
   if (error) {
-    return { error: error.message };
+    return { error: authMessage(error) };
   }
 
   // When email confirmation is disabled, signUp returns an active session and
