@@ -1,6 +1,7 @@
 // Demonstration server. It answers the HTTP requests of the real Spark adapter with
 // invented listings, so that connection, filters, paging, errors and sync go
 // through the very same code as in production. Never used outside the 'demo' mode.
+import { inZone, type Point } from '../../core/listing-search';
 import { digest } from './crypto';
 import { MlsError, type DemoFailure, type MlsConfig } from './types';
 
@@ -88,7 +89,14 @@ export function compile(filter: string): Test {
   const term = (): Test => {
     const name = next();
     if (name === '(') { const inner = chain(); if (next() !== ')') throw bad(); return inner; }
-    const op = next(), first = value(next());
+    const op = next();
+    if (name === 'Location') {
+      if (op !== 'Eq' || next() !== 'polygon' || next() !== '(') throw bad();
+      const shape = next().slice(1, -1).split(',').map((pair) => pair.trim().split(' ').map(Number) as Point);
+      if (next() !== ')' || shape.length < 3 || shape.flat().some((n) => !Number.isFinite(n))) throw bad();
+      return (f) => typeof f.Latitude === 'number' && typeof f.Longitude === 'number' && inZone([f.Latitude, f.Longitude], shape);
+    }
+    const first = value(next());
     if (op === 'Bt') { if (next() !== ',') throw bad(); const last = value(next()); return (f) => { const v = read(f, name, first) as number; return v >= (first as number) && v <= (last as number); }; }
     const equal: Test = (f) => { const v = read(f, name, first); return first instanceof RegExp ? first.test(v as string) : v === first; };
     if (op === 'Eq') return equal;

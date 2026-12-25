@@ -2,6 +2,7 @@
 
 import { createHmac } from 'node:crypto';
 import { headers } from 'next/headers';
+import { marketKey, openListing, siteSearch } from '../../../lib/mls/market';
 import { createAdminClient } from '../../../lib/supabase/admin';
 import { translate } from '../../../core/i18n';
 import { browserLang } from './lang';
@@ -68,9 +69,19 @@ async function handle(formData: FormData): Promise<RequestResult> {
     const { data } = await admin.rpc('haven_public_site_meta', { target: tenant });
     if ((data as { visits?: boolean } | null)?.visits === false) return fail('Les demandes de visite sont désactivées.');
   }
+  // A listing of another agency is not one of the agent's properties: only its number is noted.
+  const wanted = field('property', 110), key = marketKey(wanted);
+  let about = '';
+  if (key) {
+    const listing = await openListing(admin, (await siteSearch(admin, tenant)).idx, key);
+    if (!listing) return fail('Ce bien n’est plus disponible');
+    about = `\n\nAnnonce MLS n° ${listing.number}`;
+    extra.mlsNumber = listing.number;
+    extra.mlsKey = key;
+  }
   const { data, error } = await admin.rpc('haven_public_request', {
-    target: tenant, visitor, contact_name: name, contact_email: email, message, contact_phone: phone,
-    property: field('property', 100) || null, kind, extra,
+    target: tenant, visitor, contact_name: name, contact_email: email, message: message + about, contact_phone: phone,
+    property: key ? null : wanted.slice(0, 100) || null, kind, extra,
   });
   if (error) return fail('Envoi impossible pour le moment. Réessayez ou appelez directement votre agent.');
   if (data === 'limited') return fail('Vous avez déjà envoyé plusieurs demandes. Réessayez dans une heure.');

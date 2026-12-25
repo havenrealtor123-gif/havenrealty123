@@ -71,6 +71,8 @@ export const EN: Record<string, string> = {
   Secteurs: 'Areas', 'Tous ({n})': 'All ({n})', 'Actions rapides': 'Quick actions',
   'Aucun bien disponible pour le moment': 'No property available at the moment',
   'Contactez votre agent : de nouveaux biens arrivent régulièrement.': 'Contact your agent: new properties are added regularly.',
+  'La carte montre les biens de votre agent et ceux du MLS affichés sur cette page.': 'The map shows your agent’s listings and the MLS listings on this page.',
+  'Ceci est un aperçu : l’alerte se crée sur le site en ligne.': 'This is a preview: alerts are created on the live site.',
   'Ce bien n’est plus disponible': 'This property is no longer available',
   'Il est peut-être vendu, loué ou retiré de la vente.': 'It may have been sold, rented or withdrawn.',
   '{title}, photo {i} sur {n}': '{title}, photo {i} of {n}', 'Afficher la photo {i}': 'Show photo {i}', 'Agrandir la photo': 'Enlarge the photo', Zoomer: 'Zoom in', 'Dézoomer': 'Zoom out', 'Carte : {name}': 'Map: {name}',

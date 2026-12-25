@@ -23,8 +23,8 @@ export async function SearchTab({ tenant, saved }: { tenant: string; saved: bool
       {saved ? <p className="form-msg ok" role="status" style={{ marginBottom: 16 }}>Réglages enregistrés.</p> : null}
       <div className="grid two">
         <div className="stack">
-          <Card title="Recherche sur le site" sub="Pour les cinq modèles de site complet. La micro-page garde sa propre recherche.">
-            {check('search_form', 'Formulaire HAVEN Property Search', features.property_search ? 'Achat ou location, lieu, type, prix, chambres, équipements.' : 'Pas encore ouvert à votre espace par l’administrateur HAVEN.', settings.search_form, features.property_search)}
+          <Card title="Recherche sur le site" sub="Pour le site complet et pour la micropage, avec un seul formulaire.">
+            {check('search_form', 'Formulaire HAVEN Property Search', features.property_search ? 'Achat ou location, lieu, type, prix, chambres, équipements. La micropage garde toujours son formulaire ; décoché, elle ne propose ni le MLS ni les alertes.' : 'Pas encore ouvert à votre espace par l’administrateur HAVEN.', settings.search_form, features.property_search)}
             {check('alerts', 'Alertes des visiteurs', features.smart_matching ? 'Un visiteur enregistre sa recherche ; vous êtes prévenu quand un nouveau bien y correspond.' : 'Pas encore ouvertes à votre espace.', settings.alerts, features.smart_matching)}
           </Card>
           <Card title="Étendue de la recherche">

@@ -180,6 +180,53 @@ try {
     assert.equal((await sql("select title from tasks where title like 'Proposer%'"))[0].title, 'Proposer 5 Uptown Lane, Westerville à Inès Lambert'); await cron(); assert.equal((await sql("select 1 from tasks where title like 'Proposer%'")).length, 1);
     const [{ token }] = await sql('select token from property_alerts'); await visitor.goto(`${BASE}/alertes/${token}`); await visitor.getByRole('button', { name: 'Arrêter cette alerte' }).click(); await visitor.getByText('Cette alerte est arrêtée').waitFor(); assert.equal((await sql('select active from property_alerts'))[0].active, false);
   });
+  // One form on the five micropage models: the agent's listings, the other agencies, alerts, visits.
+  const models = (await sql("select template_id id, renderer from template_versions where template_id like 'micropage-%' order by 2")).map((row) => [row.id, row.renderer]);
+  const wear = (id) => sql('update micropages set template_id=$1, template_version=(select max(version) from template_versions where template_id=$1) where tenant_id=$2', [id, A]);
+  await step('11b. micropage: whole MLS and alerts on the five models, one form', async () => {
+    current = visitor; assert.equal(models.length, 5); await sql("update sites set site_type='micropage' where tenant_id=$1", [A]);
+    const phone = await open({ viewport: { width: 390, height: 844 } });
+    for (const [id, model] of models) {
+      await wear(id); await visitor.goto(site(A)); await visitor.locator(`.mp[data-model=${model}]`).waitFor(); assert.equal(await visitor.locator('form[role=search]').count(), 1);
+      await visitor.goto(site(A, 'view=properties')); await visitor.getByRole('heading', { name: /Les biens de votre agent/ }).waitFor(); await visitor.getByRole('heading', { name: /Autres biens du MLS/ }).waitFor();
+      assert.equal(await visitor.locator('form[role=search]').count(), 1); assert.equal(await visitor.locator('.mp-card').count(), 12); await visitor.getByText(/texte officiel du MLS/).waitFor(); await shot(visitor, `micropage-mls-${model}`); await wide(visitor);
+      const others = visitor.locator('.mp-card[href*="mls="]'); for (const text of await others.allInnerTexts()) assert.match(text, /Proposé par .+ · MLS DEMO-/);
+      await others.first().click(); await visitor.getByText(/Proposé par/).first().waitFor(); assert.ok(!(await visitor.content()).includes('CONFIDENTIEL')); await shot(visitor, `micropage-fiche-${model}`); await wide(visitor);
+      current = phone; await phone.goto(site(A, 'view=properties')); await phone.locator('#alerte summary').click(); await shot(phone, `micropage-mobile-${model}`); await wide(phone); await phone.locator('.mp-card[href*="mls="]').first().click(); await phone.locator('.mp-detail').waitFor(); await shot(phone, `micropage-mobile-fiche-${model}`); await wide(phone); current = visitor;
+    }
+    await phone.context().close();
+    const read = (html) => [...html.matchAll(/class="mp-card" href="[^"]*?(?:mls|;id|\?id)=([^"&]+)/g)].map(([, key]) => key);
+    const first = await (await fetch(site(A, 'view=properties'))).text(), total = Number(first.match(/(\d+) biens trouvés/)[1]), seen = new Set(); assert.ok(total > 200);
+    for (let p = 1; p <= Math.ceil(total / 12); p++) for (const key of read(await (await fetch(site(A, `view=properties&page=${p}`))).text())) { assert.ok(!seen.has(key), `twice: ${key}`); seen.add(key); }
+    assert.equal(seen.size, total, 'counter = listings really shown');
+    assert.equal(read(await (await fetch(site(A, 'view=properties&page=999'))).text()).length, total % 12 || 12, 'beyond the last page');
+  });
+  await step('11c. micropage: the form, an area and a drawn zone search the MLS too', async () => {
+    await visitor.goto(site(A)); await visitor.locator('[name=lieu]').fill('Miami'); await visitor.getByRole('button', { name: 'Rechercher les biens' }).click(); await visitor.waitForURL(/lieu=Miami/); await visitor.getByRole('heading', { name: /Autres biens du MLS/ }).waitFor();
+    for (const text of await visitor.locator('.mp-card[href*="mls="] .mp-place').allInnerTexts()) assert.match(text, /Miami/);
+    await visitor.locator('.mp-card[href*="mls="]').first().click(); await visitor.getByRole('link', { name: 'Résultats de recherche' }).click(); await visitor.waitForURL(/view=properties.*lieu=Miami/);
+    await visitor.goto(site(A, 'view=properties')); await visitor.locator('.mp-chips a', { hasText: 'Columbus' }).first().click(); await visitor.getByRole('heading', { name: /Autres biens du MLS/ }).waitFor(); for (const text of await visitor.locator('.mp-card .mp-place').allInnerTexts()) assert.match(text, /Columbus/);
+    await visitor.goto(site(A, 'view=properties&zone=40.2_-83.2_40.2_-82.8_39.9_-82.8_39.9_-83.2')); await visitor.getByRole('heading', { name: /Autres biens du MLS/ }).waitFor(); for (const text of await visitor.locator('.mp-card[href*="mls="] .mp-place').allInnerTexts()) assert.match(text, /Columbus|Dublin|Westerville/);
+    await visitor.goto(site(A, 'view=properties&equip=jardin')); await visitor.getByText('Le MLS ne connaît pas').waitFor();
+    await visitor.goto(site(A, 'view=properties&prix_min=900&prix_max=100')); await visitor.getByRole('heading', { name: 'Le prix minimum dépasse' }).waitFor();
+    await visitor.goto(site(A, 'view=detail&mls=inconnue')); await visitor.getByText('Ce bien n’est plus disponible').waitFor();
+    const english = await open({ locale: 'en-US' }); await english.goto(site(A, 'view=properties')); await english.getByText('Create my alert').waitFor({ state: 'attached' }); await english.getByText('The map shows your agent’s listings').waitFor(); assert.ok(!/Autres biens|Proposé par/.test(await english.locator('body').innerText())); await english.context().close();
+  });
+  await step('11d. micropage: visit request and alert reach the agent', async () => {
+    await sql('delete from public_form_hits');
+    await visitor.goto(site(A, 'view=properties&lieu=Miami')); await visitor.locator('.mp-card[href*="mls="]').first().click(); await visitor.locator('.mp-detail').waitFor(); await visitor.locator('[data-mp-open=visite]:visible').first().click();
+    const box = visitor.getByRole('dialog'); assert.match(await box.locator('[name=property]').inputValue(), /^mls:/); await shot(visitor, 'micropage-visite');
+    await box.locator('[name=date]').fill(new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10)); await box.locator('[name=time]').fill('10:30'); await box.locator('[name=name]').fill('Marc Olin'); await box.locator('[name=email]').fill('marc@example.com'); await box.locator('[name=phone]').fill('6145550100'); await box.locator('[name=message]').fill('Je souhaite visiter.'); await box.locator('[name=consent]').check(); await visitor.waitForTimeout(1600); await box.getByRole('button', { name: 'Envoyer ma demande' }).click(); await box.getByText('Votre demande a bien été envoyée').waitFor();
+    const [row] = await sql("select i.kind, i.message, i.property_id, i.details from inquiries i join leads l on l.id=i.lead_id where l.email='marc@example.com'"); assert.equal(row.kind, 'Visite'); assert.equal(row.property_id, null); assert.match(row.message, /Annonce MLS n° DEMO-/); assert.match(row.details.mlsNumber, /^DEMO-/);
+    await visitor.goto(site(A, 'view=properties&lieu=Miami&prix_max=900000')); await visitor.locator('#alerte summary').click(); await visitor.locator('#alerte [name=first]').fill('Lina'); await visitor.locator('#alerte [name=last]').fill('Moreau'); await visitor.locator('#alerte [name=email]').fill('lina@example.com'); await visitor.locator('#alerte [name=consent]').check(); await visitor.getByRole('button', { name: 'Créer mon alerte' }).click(); await visitor.getByText('Votre alerte est enregistrée').waitFor(); await shot(visitor, 'micropage-alerte');
+    const [saved] = await sql("select a.query from property_alerts a join leads l on l.id=a.lead_id where l.email='lina@example.com'"); assert.match(saved.query, /lieu=Miami/); assert.match(saved.query, /prix_max=900000/);
+  });
+  await step('11e. micropage: MLS down, then modules off: its own search only', async () => {
+    await sql("update mls_configs set demo='{\"failure\":\"down\"}' where id=$1", [CFG]); await visitor.goto(site(A, 'view=properties&prix_min=1234')); await visitor.getByText('momentanément indisponible').waitFor(); assert.ok(await visitor.locator('.mp-card').count() > 0); await sql("update mls_configs set demo='{}' where id=$1", [CFG]);
+    await module('HAVEN IDX Connect', 'off'); await module('HAVEN Smart Matching', 'off');
+    await visitor.goto(site(A, 'view=properties')); await visitor.locator('.mp-card').first().waitFor(); assert.equal(await visitor.locator('#alerte, .mp-found > h2, .mp-card[href*="mls="]').count(), 0); await visitor.goto(site(A, 'view=detail&mls=x')); await visitor.getByText('Ce bien n’est plus disponible').waitFor();
+    await module('HAVEN IDX Connect', 'on'); await module('HAVEN Smart Matching', 'on'); await sql("update sites set site_type='website' where tenant_id=$1", [A]);
+  });
   await step('12. MLS out of order: CRM and site keep working', async () => {
     await sql("update mls_configs set demo='{\"failure\":\"down\"}' where id=$1", [CFG]);
     current = visitor; await visitor.goto(site(A, 'view=properties&lieu=Columbus&prix_min=1000')); await visitor.getByText('momentanément indisponible').waitFor(); await visitor.getByText('12 Oak Street').first().waitFor();

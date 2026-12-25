@@ -70,6 +70,14 @@ await step('filters the MLS does not announce are refused, not ignored', async (
   await assert.rejects(sparkAdapter({ ...always, fetch }, { ...base, mapping: {} }).search('t', query({ features: ['piscine'] }), { skip: 0, limit: 5 }), { kind: 'unsupported' });
   await assert.rejects(resoAdapter({ ...always, fetch }, base).search('t', query({ features: ['jardin'] }), { skip: 0, limit: 5 }), { kind: 'unsupported' });
 });
+await step('drawn zone: documented polygon, same answer as on the map, too wide refused', async () => {
+  const zone = [[40.2, -83.2], [40.2, -82.8], [39.9, -82.8], [39.9, -83.2]], filter = buildFilter(query({ zone }), base);
+  assert.match(filter, / And Location Eq polygon\('40\.20000 -83\.20000,40\.20000 -82\.80000,39\.90000 -82\.80000,39\.90000 -83\.20000'\)/);
+  const found = demoListings(base, 'demo-abcd').filter((row) => compile(filter)(row.StandardFields));
+  assert.ok(found.length > 5); assert.ok(found.every(({ StandardFields: f }) => f.Latitude > 39.9 && f.Latitude < 40.2 && f.Longitude > -83.2 && f.Longitude < -82.8));
+  await assert.rejects(sparkAdapter({ ...always, fetch }, base).search('t', query({ zone: [[10, -100], [40, 0], [0, 0]] }), { skip: 0, limit: 5 }), { kind: 'unsupported' });
+  await assert.rejects(resoAdapter({ ...always, fetch }, base).search('t', query({ zone }), { skip: 0, limit: 5 }), { kind: 'unsupported' });
+});
 await step('RESO rows become the same kind of listing', async () => {
   const value = [{ ListingKey: 'K', ListingId: '9', MlsStatus: 'Active', PropertyType: 'A', PropertySubType: 'Condominium', ListPrice: 5, City: 'Dublin', UnparsedAddress: '1 Main St, Dublin', LivingArea: 1000, BedroomsTotal: 2, ModificationTimestamp: '2026-12-01T00:00:00Z', PrivateRemarks: 'secret', Media: [{ MediaURL: 'https://x.test/a.jpg' }] }];
   const page = await resoAdapter({ ...always, fetch: async () => answer({ value, '@odata.count': 1 }) }, base).search('t', query(), { skip: 0, limit: 5 });
