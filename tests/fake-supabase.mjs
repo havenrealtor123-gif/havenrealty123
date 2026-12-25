@@ -22,7 +22,7 @@ export async function startFakeSupabase(port) {
     grant usage on schema auth, public to anon, authenticated, service_role;
     -- Supabase grants everything by default: a forgotten revoke must fail here too.
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-    alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+    -- As in production, functions get no right by default: only those the migrations grant.
     alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
     create schema storage;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);

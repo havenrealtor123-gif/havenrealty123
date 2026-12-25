@@ -14,13 +14,18 @@ const CLOSED: Pick<Metadata, 'robots' | 'alternates'> = { robots: { index: false
  * unless the licence allows it, and so do searches, previews and form answers:
  * an endless number of addresses, each one a request to the MLS.
  */
-export async function robotsFor(db: Db, tenant: string, sp: Search): Promise<Pick<Metadata, 'robots' | 'alternates'>> {
+export async function robotsFor(db: Db, visitor: Db, tenant: string, sp: Search): Promise<Pick<Metadata, 'robots' | 'alternates'>> {
+  // In doubt, not indexed; the page keeps its title.
+  try { return await decide(db, visitor, tenant, sp); } catch (error) { console.error('robots', error); return CLOSED; }
+}
+/** `visitor`: haven_public_listings is granted to visitors, not to the server key. */
+async function decide(db: Db, visitor: Db, tenant: string, sp: Search): Promise<Pick<Metadata, 'robots' | 'alternates'>> {
   const view = one(sp.view), id = one(sp.id), mls = one(sp.mls);
   const known = ['view', 'id', 'mls', ...(view === 'article' ? ['post'] : [])];
   if (Object.keys(sp).some((key) => !known.includes(key)) || (view && !PAGES.includes(view))) return CLOSED;
   if (view === 'detail' && !id && !mls) return CLOSED;
 
-  const [site, online] = await Promise.all([siteSearch(db, tenant), db.rpc('haven_public_listings', { target: tenant })]);
+  const [site, online] = await Promise.all([siteSearch(db, tenant), visitor.rpc('haven_public_listings', { target: tenant })]);
   const listings = rows<{ id: string }[]>(online) ?? [];
   if (view === 'detail' && !mls && !listings.some((item) => item.id === id)) return CLOSED; // sold or withdrawn
   const shown = view === 'detail' ? Boolean(mls) || isMlsId(id) : (view === 'properties' && Boolean(site.idx)) || listings.some((item) => isMlsId(item.id));

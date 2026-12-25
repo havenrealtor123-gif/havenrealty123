@@ -203,7 +203,7 @@ export async function generateMetadata({ params, searchParams }: PageProps<'/vit
   const { data } = await supabase.rpc('haven_public_site_meta', { target: tenant });
   const meta = (data ?? null) as SiteMeta | null;
   if (!meta) return { title: tr('Nos biens — Haven') };
-  const { robots, alternates } = await robotsFor(admin, tenant, sp);
+  const { robots, alternates } = await robotsFor(admin, supabase, tenant, sp);
   const { data: micropage } = await supabase.rpc('haven_public_micropage', { target: tenant });
   const published = (micropage as { content?: unknown } | null)?.content;
   const agent = published ? sanitizeMicropage(published, tenant) : null;

@@ -169,6 +169,7 @@ try {
   const robots = async (query, tenant = A) => (await (await fetch(site(tenant, query))).text()).match(/<meta name="robots" content="([^"]*)"/)?.[1];
   await step('9b. search engines: own pages open; searches, previews and MLS pages closed', async () => {
     assert.equal(await robots('', B), 'index, follow'); assert.equal(await robots('view=properties', B), 'index, follow'); assert.equal(await robots('view=detail&id=hugo-1', B), 'index, follow');
+    assert.match(await (await fetch(site(B))).text(), /<title>[^<]+<\/title>/, 'the page keeps its title');
     for (const query of ['view=properties&lieu=x', 'view=detail&id=absent', 'view=properties&page=2', 'apercu=micropage', 'view=inconnue']) assert.equal(await robots(query, B), 'noindex, nofollow', query);
     const html = await (await fetch(site(A, 'view=properties'))).text(), [, key] = html.match(/mls=([^"&]+)/); assert.equal(await robots('view=properties'), 'noindex, nofollow'); assert.equal(await robots(`view=detail&mls=${key}`), 'noindex, nofollow');
     assert.equal(await robots('view=contact', B), 'index, follow');
