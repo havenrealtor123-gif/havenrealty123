@@ -32,7 +32,7 @@ export default async function SavedListingsPage() {
               const forget = agent.canEdit ? <form action={forgetListing}><input type="hidden" name="id" value={id} /><SubmitButton className="btn ghost" icon="x">Ne plus suivre</SubmitButton></form> : null;
               const fresh = row?.data && row.expires_at && Date.parse(row.expires_at) > Date.now();
               return fresh ? (
-                <MlsCard key={id} l={row.data!} locale={agent.locale} demo={agent.links.find((x) => x.config.id === row.config_id)?.config.mode === 'demo'}>
+                <MlsCard key={id} l={row.data!} locale={agent.locale} currency={agent.links.find((x) => x.config.id === row.config_id)?.config.currency ?? agent.locale.currency} demo={agent.links.find((x) => x.config.id === row.config_id)?.config.mode === 'demo'}>
                   {note ? <p className="small" style={{ whiteSpace: 'pre-wrap' }}>{note}</p> : null}
                   <p className="tiny muted">Vérifiée {relativeTime(row.fetched_at).toLowerCase()}</p>{forget}
                 </MlsCard>

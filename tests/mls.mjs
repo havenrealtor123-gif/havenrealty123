@@ -127,6 +127,39 @@ const demo = (state) => sql('update mls_configs set demo=$1 where id=$2', [JSON.
 const sync = async (connection, kind) => { await enqueue(db, connection, kind); return runQueue(db, { connection }); };
 const connection = async (id) => (await sql('select * from mls_connections where id=$1', [id]))[0];
 let ca, cb;
+const { idxLink, searchPublic, siteSearch, marketNotice, noticesFor } = await import('../src/lib/mls/market.ts');
+const { runMlsTool, mlsForAi } = await import('../src/lib/mls/ai.ts');
+const { currencyCode, localeFrom } = await import('../src/lib/ui/format.ts');
+const { cleanCurrency } = await import('../src/lib/ui/currency.ts');
+process.env.NEXT_PUBLIC_SUPABASE_URL = `http://127.0.0.1:${PORT}`; process.env.SUPABASE_SECRET_KEY = SECRET_KEY;
+
+await step('currency: symbols and words understood, unknown refused, surfaces not relabelled', () => {
+  assert.deepEqual(['$', 'usd', '€', 'euros', 'FCFA', 'FG', '£', '', 'abc', 'dirhams ?'].map((v) => currencyCode(v)), ['USD', 'USD', 'EUR', 'EUR', 'XOF', 'GNF', 'GBP', null, null, null]);
+  assert.equal(currencyCode('$', 'Canada'), 'CAD');
+  assert.deepEqual([localeFrom('$', ''), localeFrom('USD', ''), localeFrom('', ''), localeFrom('USD', 'Guinée')].map((l) => `${l.currency} ${l.unit}`), ['USD m²', 'USD ft²', 'EUR m²', 'USD m²']);
+  assert.ok(cleanCurrency('abc', '').error); assert.ok(cleanCurrency('$', '').error); assert.deepEqual(cleanCurrency('$', 'États-Unis'), { code: 'USD' }); assert.deepEqual(cleanCurrency('', ''), { code: '' });
+});
+await step('exclusions, place and status codes: one list, only searchable fields', () => {
+  const many = Array.from({ length: 40 }, (_, i) => `N${i}`), filter = buildFilter(query({ place: 'Dublin' }), { ...base, mapping: { ...base.mapping, statuses: { Actif: ['A', 'CS'] } } }, { exclude: many });
+  assert.equal(filter.match(/ListingId Ne/g).length, 1); assert.ok(filter.includes("'N39'")); assert.ok(!filter.includes('SubdivisionName')); assert.match(filter, /'CS'/);
+  assert.match(buildFilter(query({ place: 'Dublin' }), { ...base, capabilities: { fields: { SubdivisionName: 'Character' } } }), /SubdivisionName/);
+  const test = compile("ListingId Ne 'a','b'"); assert.deepEqual([test({ ListingId: 'a' }), test({ ListingId: 'b' }), test({ ListingId: 'c' })], [false, false, true]);
+});
+await step('a field the MLS cannot search is refused; the assistant is told why', async () => {
+  await assert.rejects(sparkAdapter({ ...always, fetch }, { ...base, capabilities: { closed: ['YearBuilt'] } }).search('t', query({ yearMin: 2000 }), { skip: 0, limit: 5 }), { kind: 'unsupported' });
+});
+await step('display rules: required fields, listing logo before the MLS logo, nothing private', async () => {
+  const system = { Mls: 'M', MlsId: 'm', DisplayCompliance: { m: { DisclaimerTextOnly: 'Regle', View: { Summary: { DisplayCompliance: ['ListOfficeName'] }, Detail: { DisplayCompliance: ['ListOfficeName', 'CoListOfficeName', 'PrivateRemarks'] } } } }, Configuration: [{ IdxDisclaimerTextOnly: 'Avis', IdxLogoSmall: { LogoUri: 'http://cdn.test/l.png', Type: 'Uri' } }] };
+  const fake = async (url) => answer({ D: { Success: true, Results: [String(url).includes('/system') ? system : { YearBuilt: { Searchable: false } }] } });
+  const capabilities = await sparkAdapter({ ...always, fetch: fake }, base).capabilities('t');
+  assert.deepEqual([capabilities.disclaimer, capabilities.logo, capabilities.summary, capabilities.closed], ['Avis Regle', 'https://cdn.test/l.png', ['ListOfficeName'], ['YearBuilt']]);
+  const config = { ...base, capabilities }, [raw] = demoListings(base, 'demo-abcd');
+  raw.StandardFields.CoListOfficeName = 'Autre agence'; raw.DisplayCompliance = { IDXLogoSmall: { LogoUri: 'Texte logo', Type: 'Text' }, View: 'Detail' };
+  const notice = marketNotice(readListing(raw, config), config);
+  assert.equal(notice.required.CoListOfficeName, 'Autre agence'); assert.equal(notice.required.PrivateRemarks, undefined); assert.deepEqual([notice.logo, notice.full], [{ url: '', text: 'Texte logo' }, true]);
+  assert.ok(Date.parse(notice.read) > Date.now() - 60_000);
+  delete raw.DisplayCompliance; assert.equal(marketNotice(readListing(raw, config), config).logo.url, 'https://cdn.test/l.png');
+});
 
 await step('first sync imports the 14 listings of the agent only, once', async () => {
   ca = await connect(A, UA, 'aaaa'); cb = await connect(B, UB, 'bbbb');
@@ -202,6 +235,47 @@ await step('an agent cannot rewrite, delete, fake or (without rights) publish an
   await assert.rejects(as(UA, "update properties set source='manual', mls_connection_id=null where id=$1", [id]), /MLS_READ_ONLY/);
   await assert.rejects(as(UA, 'update properties set published=true where id=$1', [id]), /MLS_NOT_PUBLISHABLE/);
   await as(UA, "update properties set price=101 where id='manuel'"); await as(UA, "update properties set price=100 where id='manuel'");
+});
+const money = (currency, country) => sql('insert into agent_profiles(user_id,currency,country) values ($1,$2,$3) on conflict (user_id) do update set currency=$2, country=$3', [UA, currency, country]);
+await step('visitors: 60 requests each, agents always keep a share, no fault put on the agent', async () => {
+  await sql('delete from mls_api_usage'); await sql("update mls_connections set last_error=''"); const config = await loadConfig(db, CFG), link = await connection(ca);
+  const ask = async (visitor) => { try { await callMls(db, config, link, (a, t) => a.account(t), visitor); return 'ok'; } catch (e) { return e.kind; } };
+  const answers = []; for (let i = 0; i < 62; i++) answers.push(await ask('v1'));
+  assert.deepEqual([answers.indexOf('busy'), await ask('v2'), await ask('')], [60, 'ok', 'ok']); assert.equal((await connection(ca)).last_error, '');
+  await sql('update mls_configs set quota=100 where id=$1', [CFG]); let shared = 'ok'; for (let i = 0; i < 20 && shared === 'ok'; i++) shared = await ask('v3');
+  assert.deepEqual([shared, await ask('')], ['busy', 'ok']); assert.ok((await sql('select calls from mls_api_usage'))[0].calls < 80);
+  await assert.rejects(as(UA, `select mls_take_public_quota('${CFG}','x')`), /permission denied/); await assert.rejects(as(UA, 'select * from mls_visitor_usage'), /permission denied/);
+  await sql('update mls_configs set quota=1500 where id=$1', [CFG]); await sql('delete from mls_api_usage'); await sql('delete from mls_visitor_usage');
+});
+await step('currency of a connected MLS cannot change; the rest of the profile can', async () => {
+  await money('USD', 'États-Unis');
+  await assert.rejects(money('EUR', 'France'), /MLS_CURRENCY/); await assert.rejects(money('', ''), /MLS_CURRENCY/);
+  await sql("insert into agent_profiles(user_id,city) values ($1,'Dublin') on conflict (user_id) do update set city='Dublin'", [UA]);
+  assert.deepEqual(await sql('select city, currency from agent_profiles where user_id=$1', [UA]), [{ city: 'Dublin', currency: 'USD' }]);
+});
+await step('modes: local, hybrid, MLS alone; wrong currency or licence over closes the MLS', async () => {
+  await assert.rejects(sql('update mls_configs set allow_indexing=true where id=$1', [CFG]), /mls_indexing_needs_rights/);
+  await sql("update mls_configs set api_role='idx', allow_idx_search=true, license_reference='TEST' where id=$1", [CFG]);
+  await sql("update feature_flags set mode='on' where key in ('property_search','idx_connect')");
+  const mode = (value) => sql('insert into mls_site_settings(tenant_id,site_mode) values ($1,$2) on conflict (tenant_id) do update set site_mode=$2', [A, value]);
+  const own = [{ id: 'manuel', address: '1 rue', city: 'Columbus', state: '', zip: '', neighborhood: '', type: 'Maison', transaction: 'Vente', status: 'Actif', price: '100', features: [], surface: null, bedrooms: null, baths: null }];
+  const look = async () => { const site = await siteSearch(db, A, 'v9'); return { site, ...(await searchPublic(db, site.idx, own, query(), { locale: localeFrom('USD', 'États-Unis'), lang: 'fr', page: 1, size: 12, only: site.only })) }; };
+  await mode('standard'); const local = await look(); assert.deepEqual([local.site.idx, local.total, local.ownTotal], [null, 1, 1]);
+  await mode('idx'); const hybrid = await look(); assert.equal(hybrid.site.only, false); assert.equal(hybrid.ownTotal, 1); assert.ok(hybrid.total > 200);
+  await mode('idx_only'); const alone = await look(); assert.equal(alone.site.only, true); assert.equal(alone.ownTotal, 0); assert.ok(alone.total >= hybrid.total - 1); assert.equal(alone.market.length, 12);
+  await demo({ failure: 'down' }); await sql('delete from mls_visitor_usage');
+  const down = await searchPublic(db, (await siteSearch(db, A, 'v9')).idx, own, query({ min: 7 }), { locale: localeFrom('USD', 'États-Unis'), lang: 'fr', page: 1, size: 12, only: true }); assert.deepEqual([down.problem, down.total], ['unavailable', 0]); await demo({});
+  await sql('update mls_configs set license_until=current_date-1 where id=$1', [CFG]); const over = await look(); assert.deepEqual([over.site.only, over.total], [false, 1]); await sql('update mls_configs set license_until=null where id=$1', [CFG]);
+  await sql("update mls_configs set currency='CAD' where id=$1", [CFG]); assert.equal(await idxLink(db, A), null); await sql("update mls_configs set currency='USD' where id=$1", [CFG]); assert.ok(await idxLink(db, A));
+});
+await step('assistant: nothing of the MLS without written permission, real results with it', async () => {
+  assert.deepEqual(await mlsForAi(A, UA), { hidden: true, link: null }); assert.ok((await runMlsTool({}, { hidden: true, link: null })).erreur);
+  await sql("update feature_flags set mode='on' where key='mls_ai'"); assert.equal((await mlsForAi(A, UA)).hidden, true);
+  await sql("update mls_configs set allow_ai=true, license_reference='TEST' where id=$1", [CFG]);
+  const open = await mlsForAi(A, UA), found = await runMlsTool({ lieu: 'Miami', prix_max: 900000, chambres: 3 }, open);
+  assert.equal(open.hidden, false); assert.ok(found.total > 0); for (const l of found.annonces) { assert.equal(l.ville, 'Miami'); assert.ok(l.prix <= 900000 && l.chambres >= 3); assert.equal(l.devise, 'USD'); assert.ok(l.numero_mls && l.agence); }
+  assert.ok(!/CONFIDENTIEL|demo-access/.test(JSON.stringify(found))); assert.equal((await mlsForAi(A, UB)).link, null, 'another user gets no access');
+  await sql('update mls_configs set allow_ai=false where id=$1', [CFG]); assert.equal((await mlsForAi(A, UA)).hidden, true);
 });
 const online = async (fn = 'haven_public_listings') => (await sql(`select id from ${fn}($1)`, [A])).map((r) => r.id);
 await step('published with the rights; hidden at once when they end', async () => {

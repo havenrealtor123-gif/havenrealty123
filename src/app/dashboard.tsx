@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { createClient } from '../lib/supabase/server';
 import { Ico } from '../lib/ui/icons';
 import { PageHead, Card, StatusBadge, Empty, ErrorState } from '../lib/ui/primitives';
-import { compact, dateFmt, relativeTime, todayKey, localeFrom } from '../lib/ui/format';
+import { compact, dateFmt, relativeTime, todayKey } from '../lib/ui/format';
+import { getAgentLocale } from '../lib/ui/locale';
 import { Roofline } from '../lib/ui/roofline';
 import { CountUp } from '../components/count-up';
 import { RefreshButton } from '../components/refresh-button';
@@ -108,7 +109,7 @@ export async function Dashboard({ displayName }: { displayName: string }) {
     supabase.from('tasks').select('id, title, due, done, lead_id, priority'),
     supabase.from('appointments').select('id, title, starts_at, done, lead_id, type'),
     supabase.from('inquiries').select('id, kind, message, created_at, lead_id, property_id').order('created_at', { ascending: false }),
-    user ? supabase.from('agent_profiles').select('city, currency, country').eq('user_id', user.id).maybeSingle() : Promise.resolve({ data: null }),
+    user ? supabase.from('agent_profiles').select('city').eq('user_id', user.id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
 
   if ([propsRes, leadsRes, tasksRes, apptRes, inqRes].some((r) => r.error)) {
@@ -127,9 +128,9 @@ export async function Dashboard({ displayName }: { displayName: string }) {
   const inquiries = (inqRes.data ?? []) as Inquiry[];
   const leadName = new Map(leads.map((l) => [l.id, l.name]));
   const propAddress = new Map(properties.map((p) => [p.id, p.address]));
-  const prof = profRes.data as { city?: string; currency?: string; country?: string } | null;
+  const prof = profRes.data as { city?: string } | null;
   const city = (prof?.city ?? '').trim();
-  const { currency } = localeFrom(prof?.currency, prof?.country);
+  const { currency } = await getAgentLocale();
 
   const active = properties.filter((p) => p.status === 'Actif').length;
   const sold = properties.filter((p) => p.status === 'Vendu').length;

@@ -52,14 +52,17 @@ try {
   for (let i = 0; i < 60; i++) { try { await fetch(`${BASE}/login.html`); break; } catch { await new Promise((r) => setTimeout(r, 500)); } }
   browser = await chromium.launch({ channel: 'msedge', headless: true });
   const problems = [];
-  const session = async (options = {}) => {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'fr-FR', reducedMotion: 'reduce', ...options });
-    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+  const open = async (context) => {
     const page = await context.newPage();
     page.setDefaultTimeout(10000);
     page.on('pageerror', (e) => problems.push(`${page.url()}: ${e.message}`));
     page.on('console', (m) => { if (m.type() === 'error' && !/ERR_FAILED|status of 404/.test(m.text())) problems.push(`${page.url()}: ${m.text()}`); });
     return page;
+  };
+  const session = async (options = {}) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'fr-FR', reducedMotion: 'reduce', ...options });
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    return open(context);
   };
   const login = async (page, email) => {
     await page.goto(`${BASE}/auth/login`);
@@ -639,8 +642,9 @@ try {
     await visitor.goto(home); assert.equal(await main(visitor), origin); assert.equal(await visitor.locator('.mp').getAttribute('style'), null);
   });
   await step('10 ambiances et 12 polices × 5 modèles: textes lisibles, aucun débordement', async () => {
+    let tab; // a new one for each model: a single tab does not survive 400 pages
     const [{ draft }] = await rows('select draft from micropages where tenant_id=$1', [A]);
-    const weak = () => agentA.evaluate(() => {
+    const weak = () => tab.evaluate(() => {
       const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
       const rgba = (c) => { canvas.clearRect(0, 0, 1, 1); canvas.fillStyle = c; canvas.fillRect(0, 0, 1, 1); return [...canvas.getImageData(0, 0, 1, 1).data]; };
       const lum = (c) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
@@ -653,17 +657,19 @@ try {
       }
       return [...new Set(bad)];
     });
-    const fits = (label) => agentA.evaluate(() => [document.documentElement.scrollWidth <= innerWidth, [...document.querySelectorAll('.mp h1,.mp h2,.mp h3,.mp-big,.mp-btn,.mp-bar>*,.mp-price')].filter((e) => e.checkVisibility() && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1) && !e.closest('.mp-reel')).map((e) => e.innerText)]).then((r) => { if (!r[0] || r[1].length) wrong.push(`${label}: ${r[0] ? '' : 'page trop large '}${r[1].join(' | ')}`); });
+    const fits = (label) => tab.evaluate(() => [document.documentElement.scrollWidth <= innerWidth, [...document.querySelectorAll('.mp h1,.mp h2,.mp h3,.mp-big,.mp-btn,.mp-bar>*,.mp-price')].filter((e) => e.checkVisibility() && (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > innerWidth + 1) && !e.closest('.mp-reel')).map((e) => e.innerText)]).then((r) => { if (!r[0] || r[1].length) wrong.push(`${label}: ${r[0] ? '' : 'page trop large '}${r[1].join(' | ')}`); });
     const wrong = [], views = ['', '&view=properties', '&view=detail&id=villa'];
     for (const model of MODELS) {
+      tab = await open(agentA.context());
       for (const palette of theming.PALETTES) {
         await rows('update micropages set draft=$2 where tenant_id=$1', [A, { ...draft, theme: { palette: palette.id } }]);
-        for (const width of [390, 1440]) for (const view of views) { await agentA.setViewportSize({ width, height: 900 }); await agentA.goto(`${home}?apercu=micropage&modele=${model}${view}`); wrong.push(...(await weak()).map((x) => `${model} ${palette.name} ${width} ${view}: ${x}`)); if (!view) await agentA.screenshot({ path: `${out}/ambiance-${model}-${palette.id}-${width}.png` }); }
+        for (const width of [390, 1440]) for (const view of views) { await tab.setViewportSize({ width, height: 900 }); await tab.goto(`${home}?apercu=micropage&modele=${model}${view}`); wrong.push(...(await weak()).map((x) => `${model} ${palette.name} ${width} ${view}: ${x}`)); if (!view) await tab.screenshot({ path: `${out}/ambiance-${model}-${palette.id}-${width}.png` }); }
       }
       for (const font of theming.FONTS) {
         await rows('update micropages set draft=$2 where tenant_id=$1', [A, { ...draft, theme: { font: font.id } }]);
-        for (const width of [360, 820, 1440]) for (const view of views) { await agentA.setViewportSize({ width, height: 900 }); await agentA.goto(`${home}?apercu=micropage&modele=${model}${view}`); await agentA.evaluate(() => document.fonts.ready); await fits(`${model} ${font.name} ${width} ${view}`); if (!view && width === 1440) await agentA.screenshot({ path: `${out}/police-${model}-${font.id}.png` }); }
+        for (const width of [360, 820, 1440]) for (const view of views) { await tab.setViewportSize({ width, height: 900 }); await tab.goto(`${home}?apercu=micropage&modele=${model}${view}`); await tab.evaluate(() => document.fonts.ready); await fits(`${model} ${font.name} ${width} ${view}`); if (!view && width === 1440) await tab.screenshot({ path: `${out}/police-${model}-${font.id}.png` }); }
       }
+      await tab.close();
     }
     await rows('update micropages set draft=$2 where tenant_id=$1', [A, draft]);
     if (wrong.length) fs.writeFileSync('test-results/palette.txt', wrong.join('\n')); assert.deepEqual(wrong, []);

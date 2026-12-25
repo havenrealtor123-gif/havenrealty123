@@ -13,7 +13,7 @@ type Data = {
   figures: { connections: number; broken: number; listings: number; published: number; waiting: number; failed: number };
   ready: { encryption: boolean; cron: boolean; mail: boolean };
 };
-const NEW = { name: '', mode: 'disabled', adapter: 'spark', auth_method: 'oidc', api_role: 'private', client_id: '', site_origin: '', replication: false, shared_catalog: false, currency: 'USD', mapping: {}, tenants: [], own_minutes: 15, saved_minutes: 30, reconcile_hours: 12, quota: 1500, allow_publication: false, allow_idx_search: false, allow_ai: false, license_reference: '', license_until: null, suspended: false } as unknown as MlsConfig;
+const NEW = { name: '', mode: 'disabled', adapter: 'spark', auth_method: 'oidc', api_role: 'private', client_id: '', site_origin: '', replication: false, shared_catalog: false, currency: 'USD', mapping: {}, tenants: [], own_minutes: 15, saved_minutes: 30, reconcile_hours: 12, quota: 1500, allow_publication: false, allow_idx_search: false, allow_ai: false, allow_indexing: false, license_reference: '', license_until: null, suspended: false } as unknown as MlsConfig;
 const MODES: Record<string, string> = { disabled: 'Désactivé', demo: 'Démonstration', live: 'Production' };
 const when = (date: string | null) => (date ? new Date(date).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'jamais');
 
@@ -154,13 +154,14 @@ function SecretForm({ label, known, busy, save }: { label: string; known: boolea
 }
 
 function ConfigForm({ config, tenants, busy, cancel, save }: { config: MlsConfig; tenants: Tenant[]; busy: boolean; cancel: () => void; save: (payload: Record<string, unknown>) => Promise<void> }) {
-  const [c, setC] = useState({ ...config, rental: (config.mapping.rental ?? []).join(', '), land: (config.mapping.land ?? []).join(', ') });
+  const [c, setC] = useState({ ...config, rental: (config.mapping.rental ?? []).join(', '), land: (config.mapping.land ?? []).join(', '),
+    active: (config.mapping.statuses?.Actif ?? []).join(', '), pending: (config.mapping.statuses?.['Sous contrat'] ?? []).join(', '), sold: (config.mapping.statuses?.Vendu ?? []).join(', ') });
   const set = (patch: Partial<typeof c>) => setC((before) => ({ ...before, ...patch }));
-  const field = (key: 'name' | 'client_id' | 'site_origin' | 'currency' | 'license_reference' | 'rental' | 'land', label: string, hint = '') => <label>{label}<input value={c[key]} placeholder={hint} onChange={(e) => set({ [key]: e.target.value })} /></label>;
+  const field = (key: 'name' | 'client_id' | 'site_origin' | 'currency' | 'license_reference' | 'rental' | 'land' | 'active' | 'pending' | 'sold', label: string, hint = '') => <label>{label}<input value={c[key]} placeholder={hint} onChange={(e) => set({ [key]: e.target.value })} /></label>;
   const amount = (key: 'own_minutes' | 'saved_minutes' | 'reconcile_hours' | 'quota', label: string, min: number, max: number) => <label>{label}<input type="number" min={min} max={max} value={c[key]} onChange={(e) => set({ [key]: Number(e.target.value) })} /></label>;
-  const check = (key: 'replication' | 'shared_catalog' | 'allow_publication' | 'allow_idx_search' | 'allow_ai', label: string, disabled = false) => <label className="a-check"><input type="checkbox" checked={c[key] && !disabled} disabled={disabled} onChange={(e) => set({ [key]: e.target.checked })} />{label}</label>;
+  const check = (key: 'replication' | 'shared_catalog' | 'allow_publication' | 'allow_idx_search' | 'allow_ai' | 'allow_indexing', label: string, disabled = false) => <label className="a-check"><input type="checkbox" checked={c[key] && !disabled} disabled={disabled} onChange={(e) => set({ [key]: e.target.checked })} />{label}</label>;
   const demo = c.mode === 'demo', idx = c.api_role === 'idx';
-  const submit = (event: FormEvent) => { event.preventDefault(); const { rental, land, ...rest } = c; void save({ ...rest, allow_publication: idx && c.allow_publication, allow_idx_search: idx && c.allow_idx_search, mapping: { ...c.mapping, rental, land } }); };
+  const submit = (event: FormEvent) => { event.preventDefault(); const { rental, land, active, pending, sold, ...rest } = c; void save({ ...rest, allow_publication: idx && c.allow_publication, allow_idx_search: idx && c.allow_idx_search, allow_indexing: idx && c.allow_indexing, mapping: { ...c.mapping, rental, land, statuses: { Actif: active, 'Sous contrat': pending, Vendu: sold } } }); };
   return (
     <form className="a-config a-config-form" onSubmit={submit}>
       <h4>{config.id ? `Modifier ${config.name}` : 'Nouveau MLS'}</h4>
@@ -176,7 +177,8 @@ function ConfigForm({ config, tenants, busy, cancel, save }: { config: MlsConfig
         <label>Rôle de la clé (accordé par FBS)<select value={c.api_role} onChange={(e) => set({ api_role: e.target.value as MlsConfig['api_role'] })}><option value="private">Private : usage interne, jamais public</option><option value="idx">IDX : affichage public</option><option value="vow">VOW</option></select></label>
         {field('currency', 'Devise', 'USD')}
         {amount('own_minutes', 'Annonces de l’agent (minutes)', 5, 1440)}{amount('saved_minutes', 'Annonces suivies (minutes)', 5, 1440)}{amount('reconcile_hours', 'Contrôle complet (heures)', 1, 20)}{amount('quota', 'Requêtes par 5 minutes', 10, 100000)}
-        {!demo ? <>{field('rental', 'Codes PropertyType de location', 'F, G')}{field('land', 'Codes PropertyType de terrain', 'C')}</> : null}
+        {!demo ? <>{field('rental', 'Codes PropertyType de location', 'F, G')}{field('land', 'Codes PropertyType de terrain', 'C')}
+          {field('active', 'Statuts MLS « Actif »', 'Active')}{field('pending', 'Statuts MLS « Sous contrat »', 'Pending')}{field('sold', 'Statuts MLS « Vendu »', 'Closed')}</> : null}
         {field('license_reference', 'Référence de l’accord MLS', 'Contrat n°…')}
         <label>Fin de l’accord<input type="date" value={c.license_until ?? ''} onChange={(e) => set({ license_until: e.target.value || null })} /></label>
         <Agents tenants={tenants} chosen={c.tenants} set={(ids) => set({ tenants: ids })} />
@@ -185,6 +187,7 @@ function ConfigForm({ config, tenants, busy, cancel, save }: { config: MlsConfig
       <fieldset><legend>Droits accordés par écrit par le MLS</legend>
         {check('allow_publication', 'Publier les annonces de l’agent sur son site (clé IDX)', !idx)}
         {check('allow_idx_search', 'Rechercher dans tout le MLS sur le site public (clé IDX)', !idx)}
+        {check('allow_indexing', 'Laisser Google indexer les pages qui montrent des annonces MLS (clé IDX)', !idx)}
         {check('allow_ai', 'Utiliser les données MLS avec l’assistant IA')}
         {check('replication', 'Réplication (sinon copie limitée à 24 heures)')}
         {check('shared_catalog', 'Partager une même copie entre agents')}

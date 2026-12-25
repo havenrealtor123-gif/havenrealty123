@@ -18,6 +18,8 @@ import { readCriteria } from '../../../core/listing-search';
 import type { MicropageListing } from '../../../core/micropage';
 import { getMarketListing, marketNotice, noticesFor, searchPublic, siteSearch, type Notice } from '../../../lib/mls/market';
 import { MlsError } from '../../../lib/mls/types';
+import { visitorKey } from './visitor';
+import { robotsFor } from './robots';
 import { legacyQuery, ListedBy, MarketDetail, MlsNotices, SearchForm, SearchView, setNotices } from './property-search';
 import { FavoriteButton, FavCount, FavoritesGrid, Gallery, MenuToggle, StorefrontOverlays } from './storefront-client';
 
@@ -188,8 +190,8 @@ const initials = (s: string) =>
     .join('')
     .toUpperCase();
 
-export async function generateMetadata({ params }: PageProps<'/vitrine/[tenant]'>): Promise<Metadata> {
-  const { tenant } = await params;
+export async function generateMetadata({ params, searchParams }: PageProps<'/vitrine/[tenant]'>): Promise<Metadata> {
+  const [{ tenant }, sp] = await Promise.all([params, searchParams]);
   const lang = await browserLang();
   const tr = (text: string) => translate(lang, text);
   const supabase = await createClient();
@@ -201,11 +203,13 @@ export async function generateMetadata({ params }: PageProps<'/vitrine/[tenant]'
   const { data } = await supabase.rpc('haven_public_site_meta', { target: tenant });
   const meta = (data ?? null) as SiteMeta | null;
   if (!meta) return { title: tr('Nos biens — Haven') };
+  const { robots, alternates } = await robotsFor(admin, tenant, sp);
   const { data: micropage } = await supabase.rpc('haven_public_micropage', { target: tenant });
   const published = (micropage as { content?: unknown } | null)?.content;
   const agent = published ? sanitizeMicropage(published, tenant) : null;
-  if (agent) return { title: agent.name || meta.title, description: agent.intro || undefined };
+  if (agent) return { robots, alternates, title: agent.name || meta.title, description: agent.intro || undefined };
   return {
+    robots, alternates,
     title: meta.seoTitle.trim() || `${meta.title}${tr(' — Nos biens')}`,
     description: meta.seoDescription.trim() || undefined,
   };
@@ -873,7 +877,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
   const agentLocale = localeFrom((place as { currency?: string } | null)?.currency, (place as { country?: string } | null)?.country);
   const allProps = ((listData ?? []) as Omit<Property, 'locale'>[]).map((p): Property => ({ ...p, locale: agentLocale }));
   // HAVEN Property Search and MLS notices: nothing changes while these modules are off.
-  const site = await siteSearch(admin, tenant);
+  const site = await siteSearch(admin, tenant, await visitorKey());
   setNotices(await noticesFor(admin, tenant, allProps.map((p) => p.id)));
   const marketNotices: Notice[] = [];
   const cities = [...new Set(allProps.map((p) => p.city).filter(Boolean))];
@@ -1007,7 +1011,7 @@ export default async function VitrinePage({ params, searchParams }: PageProps<'/
     const { data: searchable } = await supabase.rpc('haven_public_search_listings', { target: tenant });
     const criteria = readCriteria(legacyQuery(sp));
     const number = Math.max(1, Math.min(1000, Number.parseInt(one(sp.page), 10) || 1));
-    const results = await searchPublic(admin, site.idx, (searchable ?? []) as MicropageListing[], criteria, { locale: agentLocale, lang: siteLang(), page: number, size: 12 });
+    const results = await searchPublic(admin, site.idx, (searchable ?? []) as MicropageListing[], criteria, { locale: agentLocale, lang: siteLang(), page: number, size: 12, only: site.only });
     const thumbs = await listThumbs(admin, tenant, results.own.map((p) => p.id));
     if (site.idx) for (const listing of results.market) marketNotices.push(marketNotice(listing, site.idx.config));
     body = (

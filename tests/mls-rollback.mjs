@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 
-const NAME = '20261228000100_mls_connect.sql', read = (f) => fs.readFileSync(new URL(`../supabase/${f}`, import.meta.url), 'utf8');
+const NAMES = ['20261228000100_mls_connect.sql', '20261229000100_idx_hardening.sql'], NAME = NAMES[0], read = (f) => fs.readFileSync(new URL(`../supabase/${f}`, import.meta.url), 'utf8');
 const db = new PGlite(), rows = async (sql) => (await db.query(sql)).rows;
 await db.exec(`create role anon; create role authenticated; create role service_role bypassrls; create schema auth;
   create table auth.users(id uuid primary key, email text, created_at timestamptz default now(), raw_app_meta_data jsonb default '{}', raw_user_meta_data jsonb default '{}');
@@ -32,6 +32,12 @@ for (let i = 0; i < 2; i++) {
   await db.exec(`insert into mls_configs(id,name,mode,tenants) values ('55555555-5555-4555-8555-555555555555','Démo','demo',array['${A}'::uuid]);
     insert into mls_connections(id,config_id,tenant_id,user_id,status) values ('66666666-6666-4666-8666-666666666666','55555555-5555-4555-8555-555555555555','${A}','${U}','active');
     insert into properties(tenant_id,id,address,city,status,transaction,price,source,mls_connection_id) values ('${A}','mls-1','2 rue','Conakry','Actif','Vente',5,'demo','66666666-6666-4666-8666-666666666666');`);
+  const first = await schema(), listings = await data();
+  await db.exec(read(`migrations/${NAMES[1]}`));
+  await db.exec(`insert into mls_site_settings(tenant_id,site_mode) values ('${A}','idx_only'); select mls_take_public_quota('55555555-5555-4555-8555-555555555555','v');`);
+  await db.exec(read(`rollback/${NAMES[1]}`));
+  assert.deepEqual(await schema(), first); assert.deepEqual(await data(), listings);
+  assert.equal((await rows('select site_mode from mls_site_settings'))[0].site_mode, 'idx');
   await db.exec(read(`rollback/${NAME}`));
   assert.deepEqual(await schema(), before); assert.deepEqual(await data(), kept);
 }

@@ -145,7 +145,7 @@ function sites() {
 function integrations() {
   return head('Intégrations', 'Configurez les connecteurs envisagés pour la production.')
     + `<div class="grid four">${db.integrations.map((i, n) => `<section class="card pad a-connector"><div class="card-head"><span class="a-monogram" aria-hidden="true">${esc(i.name[0])}</span>${badge(i.status)}</div><h2>${esc(i.name)}</h2><p class="small muted">Simulation</p><p class="muted">${esc(i.notes)}</p>${tech() ? btn('Configurer', 'integration:' + n, 'settings', 'block') : ''}</section>`).join('')}</div>`
-    + note('Aucun token ou secret réel n’est demandé. Les états des intégrations sont des préférences de démonstration et n’activent aucune API.') + (tech() ? '<div id="haven-mls"></div>' : '');
+    + note('Les fiches ci-dessus sont des préférences de démonstration et n’activent aucune API. Les vrais accès MLS se règlent dans MLS Providers.') + (tech() ? '<div id="haven-mls"></div>' : '');
 }
 function supportPage() {
   return head('Support', 'Centralisez les demandes et les interventions clients.', btn('Nouveau ticket', 'ticket-new', 'plus', 'primary'))

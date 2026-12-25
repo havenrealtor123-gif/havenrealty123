@@ -14,11 +14,11 @@ export const propertyId = (config: MlsConfig, listing: Pick<NormalizedListing, '
 export const isMlsId = (id: string) => /^mls-[0-9a-f]{24}$/.test(id);
 
 /** What stays with a synchronised listing: photos, attribution. Nothing confidential. */
-export type MlsData = { photos: NormalizedListing['photos']; office: string; officePhone: string; officeEmail: string; agent: string; yearBuilt: number | null };
+export type MlsData = { photos: NormalizedListing['photos']; office: string; officePhone: string; officeEmail: string; agent: string; yearBuilt: number | null } & Pick<NormalizedListing, 'required' | 'logo'>;
 
 /** One element of mls_apply_listings. */
 export function toItem(l: NormalizedListing, config: MlsConfig, unit: AgentLocale['unit']) {
-  const data: MlsData = { photos: l.photos, office: l.office, officePhone: l.officePhone, officeEmail: l.officeEmail, agent: l.agent, yearBuilt: l.yearBuilt };
+  const data: MlsData = { photos: l.photos, office: l.office, officePhone: l.officePhone, officeEmail: l.officeEmail, agent: l.agent, yearBuilt: l.yearBuilt, required: l.required, logo: l.logo };
   return {
     id: propertyId(config, l), key: l.key, mls_id: l.mlsId, number: l.number, status: l.status, address: l.address ?? HIDDEN_ADDRESS,
     city: l.city, state: l.state, zip: l.zip, neighborhood: l.neighborhood, type: l.type, transaction: l.transaction, price: l.price,

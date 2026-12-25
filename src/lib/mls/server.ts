@@ -16,6 +16,8 @@ export function rows<T>(result: { data: unknown; error: { message: string } | nu
 
 export const usable = (config: MlsConfig, tenant: string) =>
   config.mode !== 'disabled' && !config.suspended && (config.tenants.length === 0 || config.tenants.includes(tenant));
+/** Prices are stored as numbers in the agent's currency: another currency would make them false. */
+export const currencyMatches = (config: Pick<MlsConfig, 'currency'>, locale: { currency: string }) => config.currency === locale.currency;
 /** The licence recorded by the administrator is still running. */
 export const licensed = (config: MlsConfig) => !config.license_until || config.license_until >= new Date().toISOString().slice(0, 10);
 
@@ -25,11 +27,18 @@ export async function loadConfig(db: Db, id: string): Promise<MlsConfig> {
   return config;
 }
 
-export function clientFor(db: Db, config: MlsConfig): Client {
+/** `visitor`: requests made for the public, counted apart so that agents always keep a share. */
+export function clientFor(db: Db, config: MlsConfig, visitor = ''): Client {
   return {
     // No silent fallback: invented listings exist in 'demo' mode only.
     fetch: config.mode === 'demo' ? demoFetch(config) : fetch,
-    allow: async () => rows<boolean>(await db.rpc('mls_take_quota', { config: config.id })) === true,
+    allow: async () => {
+      if (!visitor) return rows<boolean>(await db.rpc('mls_take_quota', { config: config.id })) === true;
+      const { data, error } = await db.rpc('mls_take_public_quota', { config: config.id, visitor });
+      if (error) throw new MlsError('unavailable', error.message);
+      if (data !== 'ok') throw new MlsError('busy', String(data));
+      return true;
+    },
   };
 }
 export const adapterFor = (client: Client, config: MlsConfig): MlsAdapter => (config.adapter === 'reso' ? resoAdapter : sparkAdapter)(client, config);
@@ -100,9 +109,9 @@ async function accessToken(db: Db, config: MlsConfig, connection: MlsConnection,
 }
 
 /** Runs a provider call for one agent: valid token, one renewal if refused, errors recorded. */
-export async function callMls<T>(db: Db, config: MlsConfig, connection: MlsConnection, work: (adapter: MlsAdapter, token: string) => Promise<T>): Promise<T> {
+export async function callMls<T>(db: Db, config: MlsConfig, connection: MlsConnection, work: (adapter: MlsAdapter, token: string) => Promise<T>, visitor = ''): Promise<T> {
   if (!usable(config, connection.tenant_id)) throw new MlsError('permission', 'Configuration désactivée, suspendue ou non attribuée');
-  const client = clientFor(db, config), adapter = adapterFor(client, config);
+  const client = clientFor(db, config, visitor), adapter = adapterFor(client, config);
   try {
     try {
       return await work(adapter, await accessToken(db, config, connection, client, false));
@@ -111,7 +120,8 @@ export async function callMls<T>(db: Db, config: MlsConfig, connection: MlsConne
       return await work(adapter, await accessToken(db, config, connection, client, true));
     }
   } catch (error) {
-    if (error instanceof MlsError) {
+    // A visitor in a hurry is not a fault of the agent's connection.
+    if (error instanceof MlsError && error.kind !== 'busy') {
       const lost = error.kind === 'expired' || error.kind === 'auth';
       await db.from('mls_connections').update({ last_error: error.message, ...(lost ? { status: 'expired' } : {}) }).eq('id', connection.id);
       if (error.kind !== 'unsupported') await log(db, { config_id: config.id, connection_id: connection.id, level: lost || error.kind === 'config' ? 'error' : 'warning', event: `api.${error.kind}`, message: error.detail });

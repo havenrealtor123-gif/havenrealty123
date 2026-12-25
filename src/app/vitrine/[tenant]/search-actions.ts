@@ -1,7 +1,5 @@
 'use server';
 
-import { createHmac } from 'node:crypto';
-import { headers } from 'next/headers';
 import { after } from 'next/server';
 import { redirect } from 'next/navigation';
 import { translate } from '../../../core/i18n';
@@ -11,6 +9,7 @@ import { getMarketListing, siteSearch } from '../../../lib/mls/market';
 import { MlsError } from '../../../lib/mls/types';
 import { createAdminClient } from '../../../lib/supabase/admin';
 import { browserLang } from './lang';
+import { visitorKey } from './visitor';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -18,14 +17,11 @@ async function person(data: FormData) {
   const field = (name: string, max: number) => String(data.get(name) ?? '').trim().slice(0, max);
   const tenant = field('tenant', 36);
   if (!UUID.test(tenant)) redirect('/');
-  const incoming = await headers();
-  const address = incoming.get('x-real-ip') || incoming.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown';
   const name = `${field('first', 60)} ${field('last', 60)}`.trim(), email = field('email', 160);
   return {
     field, tenant, name, email, phone: field('phone', 40), bot: field('website', 10) !== '',
     valid: Boolean(field('first', 60) && field('last', 60)) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && data.get('consent') === 'on',
-    // As for the micropage forms: a keyed fingerprint, never the IP address.
-    visitor: createHmac('sha256', process.env.SUPABASE_SECRET_KEY ?? '').update(address).digest('hex').slice(0, 32),
+    visitor: await visitorKey(),
   };
 }
 
@@ -54,7 +50,7 @@ export async function requestMlsVisit(data: FormData): Promise<void> {
   if (p.bot) back('ok');
   const message = p.field('message', 1000);
   if (!p.valid || !message) back('champs');
-  const { idx } = await siteSearch(db, p.tenant);
+  const { idx } = await siteSearch(db, p.tenant, p.visitor);
   if (!idx) back('erreur');
   let listing;
   try { listing = await getMarketListing(db, idx!, key); } catch (error) { if (!(error instanceof MlsError)) throw error; }

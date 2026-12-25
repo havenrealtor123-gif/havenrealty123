@@ -24,6 +24,8 @@ export type MlsConfig = {
   allow_publication: boolean;
   allow_idx_search: boolean;
   allow_ai: boolean;
+  /** Search engines may index the pages that show MLS listings. */
+  allow_indexing: boolean;
   license_reference: string;
   license_until: string | null;
   capabilities: Capabilities;
@@ -40,10 +42,18 @@ export type MlsStatus = 'Actif' | 'Sous contrat' | 'Vendu';
 /** What the MLS itself announces; optional filters rely on it. */
 export type Capabilities = {
   fields?: Record<string, string>; // searchable field -> type
+  /** Usual search fields this MLS explicitly closes. */
+  closed?: string[];
   mlsId?: string;
   mlsName?: string;
   disclaimer?: string;
   logo?: string;
+  /** Some MLS give a text instead of a picture. */
+  logoText?: string;
+  /** Fields the MLS wants on a card and on a listing page. */
+  summary?: string[];
+  detail?: string[];
+  readAt?: string;
 };
 
 export type DemoFailure = '' | 'down' | 'quota' | 'expired' | 'permission' | 'invalid';
@@ -68,6 +78,7 @@ export type MlsConnection = {
 };
 
 export type Photo = { url: string; thumb: string };
+export type Logo = { url: string; text: string };
 
 /** A listing in HAVEN's words. Confidential fields are never copied into it. */
 export type NormalizedListing = {
@@ -98,6 +109,11 @@ export type NormalizedListing = {
   officeEmail: string;
   agent: string;
   modifiedAt: string | null;
+  /** What the MLS wants displayed with this listing, by field name. */
+  required?: Record<string, string>;
+  logo?: Logo | null;
+  /** The MLS counts this copy as a full listing, whatever HAVEN draws with it. */
+  full?: boolean;
 };
 
 export type MarketQuery = Criteria & { status?: MlsStatus | ''; number?: string; state?: string; yearMin?: number | null };
@@ -118,7 +134,7 @@ export interface MlsAdapter {
   pageSize: number;
 }
 
-export type ErrorKind = 'expired' | 'auth' | 'permission' | 'quota' | 'unavailable' | 'invalid' | 'unsupported' | 'config';
+export type ErrorKind = 'expired' | 'auth' | 'permission' | 'quota' | 'unavailable' | 'invalid' | 'unsupported' | 'config' | 'busy';
 const TEXTS: Record<ErrorKind, string> = {
   expired: 'La connexion Flexmls a expiré. Reconnectez votre compte.',
   auth: 'Flexmls a refusé l’accès. Reconnectez votre compte.',
@@ -127,6 +143,7 @@ const TEXTS: Record<ErrorKind, string> = {
   unavailable: 'Le MLS est momentanément indisponible. Vos biens HAVEN restent accessibles.',
   invalid: 'Le MLS a renvoyé une réponse inattendue. L’administrateur en est informé.',
   unsupported: 'Ce MLS ne permet pas cette recherche.',
+  busy: 'Trop de recherches en peu de temps. Réessayez dans quelques minutes.',
   config: 'L’intégration MLS n’est pas entièrement configurée. Contactez l’administrateur HAVEN.',
 };
 /** `message` is safe to show; `detail` goes to the administrators' journal only. */

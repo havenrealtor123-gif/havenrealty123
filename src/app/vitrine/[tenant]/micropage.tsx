@@ -15,10 +15,11 @@ import { themeVars } from '../../../core/micropage-theme';
 import { allFonts, micropageFonts } from './micropage-fonts';
 import { MicropageMap, MicropageRequests } from './micropage-client';
 import { MicropageGallery } from './micropage-gallery';
-import { asListing, criteriaText, marketId, marketKey, marketNotice, noticesFor, openListing, searchPublic, siteSearch, type PublicResults, type SiteSearch } from '../../../lib/mls/market';
+import { asListing, criteriaText, marketId, marketKey, marketNotice, noticesFor, openListing, PROBLEMS, searchPublic, siteSearch, type PublicResults, type SiteSearch } from '../../../lib/mls/market';
 import type { NormalizedListing } from '../../../lib/mls/types';
 import { Consent, ListedBy, MlsNotices, Person, setNotices, STATUS } from './property-search';
 import { createAlert } from './search-actions';
+import { visitorKey } from './visitor';
 import { MicropageHandovers, type Album } from './micropage-handovers';
 import { MicropageQuotes } from './micropage-quotes';
 import { MicropageResultsMap, type MapItem } from './micropage-results-map';
@@ -344,7 +345,7 @@ function Listings({ t, areas, selected, found, items, shown, market, total: all,
   const unplaced = placed.length - located.length;
   const zone = criteria.zone;
   const mapped = pins.length > 0 || zone.length > 0; // an empty zone stays on the map, to be cleared or redrawn
-  const total = tr(all > 1 ? '{n} biens trouvés' : '{n} bien trouvé', { n: all });
+  const total = problem && t.site.only ? '' : tr(all > 1 ? '{n} biens trouvés' : '{n} bien trouvé', { n: all });
   const list = (cards: MicropageListing[]) => <div className="mp-list">{cards.map((p) => <Listing key={p.id} t={t} p={p} />)}</div>;
   return (
     <div className={mapped ? 'mp-page has-map' : 'mp-page'}>
@@ -360,7 +361,7 @@ function Listings({ t, areas, selected, found, items, shown, market, total: all,
             {chips.map((area) => <a key={area.key} href={t.link(to(area.key))} aria-current={area.key === selected?.key ? 'true' : undefined}>{open ? area.name : <>{area.name} ({inside(area)})</>}</a>)}
           </nav>
         ) : null}
-        {problem ? <p className="mp-soft" role="status">{problem === 'unsupported' ? tr('Le MLS ne connaît pas l’un de ces critères : seuls les biens de votre agent sont affichés.') : tr('La recherche étendue est momentanément indisponible : seuls les biens de votre agent sont affichés.')}</p> : null}
+        {problem ? <p className="mp-soft" role="status">{tr(PROBLEMS[problem][t.site.only ? 'without' : 'with'])}</p> : null}
         {all || zone.length ? (
           <div className="mp-results">
             <div className="mp-tools">
@@ -371,7 +372,7 @@ function Listings({ t, areas, selected, found, items, shown, market, total: all,
               {all ? <>
                 {open && shown.length ? <h2>{tr('Les biens de votre agent ({n})', { n: items.length })}</h2> : null}
                 {shown.length ? list(shown) : null}
-                {market.length ? <><h2>{tr('Autres biens du MLS ({n})', { n: all - items.length })}</h2>{list(market)}</> : null}
+                {market.length ? <>{t.site.only ? null : <h2>{tr('Autres biens du MLS ({n})', { n: all - items.length })}</h2>}{list(market)}</> : null}
               </> : (
                 <div className="mp-empty">
                   <h2>{pricesReversed(criteria) ? tr('Le prix minimum dépasse le prix maximum.') : tr('Aucun bien dans cette zone')}</h2>
@@ -390,7 +391,7 @@ function Listings({ t, areas, selected, found, items, shown, market, total: all,
             </div>
             {mapped ? <MicropageResultsMap lang={siteLang()} items={pins} zone={zone} total={all} /> : null}
           </div>
-        ) : searching ? (
+        ) : problem && t.site.only ? null : searching ? (
           <div className="mp-empty">
             <h2>{pricesReversed(criteria) ? tr('Le prix minimum dépasse le prix maximum.') : tr('Aucun bien ne correspond à votre recherche')}</h2>
             <p className="mp-soft">{tr('Modifiez ou effacez les filtres, ou contactez votre agent.')}</p>
@@ -441,7 +442,7 @@ function Detail({ t, p, photos }: { t: Tools; p: MicropageListing; photos: strin
 export async function MicropageView({ page, sp }: { page: Micropage; sp: Search }) {
   const { tenant, content, listings, layout } = page;
   const admin = createAdminClient();
-  const [notices, site] = await Promise.all([noticesFor(admin, tenant, listings.map((p) => p.id)), siteSearch(admin, tenant)]);
+  const [notices, site] = await Promise.all([noticesFor(admin, tenant, listings.map((p) => p.id)), siteSearch(admin, tenant, await visitorKey())]);
   const { idx } = site;
   /** Every listing of another agency comes with its notice: cards and page foot read it from there. */
   const fromMarket = (l: NormalizedListing) => { notices.set(marketId(l.key), marketNotice(l, idx!.config)); return asListing(l, page.locale.unit); };
@@ -472,11 +473,13 @@ export async function MicropageView({ page, sp }: { page: Micropage; sp: Search 
     // Areas only know the agent's own listings: once the MLS is open, a typed place replaces them.
     const key = idx && base.criteria.place ? '' : one(sp.secteur);
     const selected = key ? allAreas.find((area) => area.key === key) ?? { key, name: tr('ce secteur'), city: '', image: '', hidden: true, listings: [] } : undefined;
-    const found = searchListings(listings, base.criteria, page.locale.unit, siteLang());
+    const reachable = !(pricesReversed(base.criteria) || (selected && !allAreas.includes(selected)));
+    // The MLS alone: the agent's listings come with the others, not before them.
+    const found = searchListings(site.only && reachable ? [] : listings, base.criteria, page.locale.unit, siteLang());
     const items = selected ? found.filter((p) => selected.listings.includes(p)) : found;
     const wanted = Math.max(1, Math.floor(Number(one(sp.page))) || 1);
-    const reach = pricesReversed(base.criteria) || (selected && !allAreas.includes(selected)) ? null : idx;
-    const search = (sheet: number) => searchPublic(admin, reach, listings, base.criteria, { locale: page.locale, lang: siteLang(), page: sheet, size: PAGE_SIZE, area: selected });
+    const reach = reachable ? idx : null;
+    const search = (sheet: number) => searchPublic(admin, reach, listings, base.criteria, { locale: page.locale, lang: siteLang(), page: sheet, size: PAGE_SIZE, area: selected, only: site.only });
     let results = reach ? await search(wanted) : null;
     const total = results?.total ?? items.length;
     const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));

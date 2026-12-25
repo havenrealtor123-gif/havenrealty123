@@ -45,6 +45,8 @@ for (const file of ['page.tsx', 'micropage-actions.ts']) {
     ts.forEachChild(node, visit);
   })(source);
 }
+const problems = fs.readFileSync('src/lib/mls/market.ts', 'utf8').match(/PROBLEMS[^]*?\n\};/)[0];
+for (const [, text] of problems.matchAll(/(?:with|without): '([^']+)'/g)) { count++; if (!Object.hasOwn(EN, text)) missing.push(`market.ts: ${text}`); }
 assert.deepEqual(missing, []);
 for (const [fr, en] of Object.entries(EN)) assert.deepEqual([...en.matchAll(/\{\w+\}/g)].map(String).sort(), [...fr.matchAll(/\{\w+\}/g)].map(String).sort(), fr);
 assert.equal(translate('en', 'Texte écrit par un agent'), 'Texte écrit par un agent');

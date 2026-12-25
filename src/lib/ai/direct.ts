@@ -1,5 +1,6 @@
 import type { AgentContext } from './context';
 import { runReadTool } from './tools';
+import { money } from '../ui/format';
 
 /**
  * Deterministic, token-free answers.
@@ -91,8 +92,6 @@ const DEFER = [
   'passe ce lead',
 ];
 
-const money = (n: number) =>
-  new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n);
 const dateFr = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString('fr-FR') : '—');
 const dateTimeFr = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
@@ -313,7 +312,7 @@ async function renderDashboard(ctx: AgentContext): Promise<DirectResult> {
     taches: { a_faire: number; en_retard: number };
     rendez_vous_a_venir: number;
     demandes: { total: number; nouvelles: number };
-    portefeuille_eur: { total: number; actif_et_sous_contrat: number };
+    portefeuille: { total: number; actif_et_sous_contrat: number };
     taux_de_conversion_pourcent: number | null;
   };
   const rows: string[][] = [
@@ -322,7 +321,7 @@ async function renderDashboard(ctx: AgentContext): Promise<DirectResult> {
     ['Tâches à faire', `${d.taches.a_faire}`, `${d.taches.en_retard} en retard`],
     ['RDV à venir', `${d.rendez_vous_a_venir}`, ''],
     ['Demandes', `${d.demandes.total}`, `${d.demandes.nouvelles} nouvelle(s)`],
-    ['Portefeuille', money(d.portefeuille_eur.total), `${money(d.portefeuille_eur.actif_et_sous_contrat)} actif/sous contrat`],
+    ['Portefeuille', money(d.portefeuille.total, ctx.locale.currency), `${money(d.portefeuille.actif_et_sous_contrat, ctx.locale.currency)} actif/sous contrat`],
     ['Taux de conversion', d.taux_de_conversion_pourcent != null ? `${d.taux_de_conversion_pourcent} %` : '—', ''],
   ];
   const stages = Object.entries(d.leads.par_etape).filter(([, v]) => v > 0);
@@ -356,14 +355,14 @@ async function renderConversion(ctx: AgentContext): Promise<DirectResult> {
 
 async function renderPortfolio(ctx: AgentContext): Promise<DirectResult> {
   const r = (await runReadTool('get_reports', {}, ctx)) as {
-    valeur_portefeuille_par_statut_eur: Record<string, number>;
+    valeur_portefeuille_par_statut: Record<string, number>;
   };
-  const entries = Object.entries(r.valeur_portefeuille_par_statut_eur).filter(([, v]) => v > 0);
+  const entries = Object.entries(r.valeur_portefeuille_par_statut).filter(([, v]) => v > 0);
   const total = entries.reduce((a, [, v]) => a + v, 0);
   return {
-    markdown: `**Valeur du portefeuille : ${money(total)}**\n\n${table(
+    markdown: `**Valeur du portefeuille : ${money(total, ctx.locale.currency)}**\n\n${table(
       ['Statut', 'Valeur'],
-      entries.map(([k, v]) => [k, money(v)]),
+      entries.map(([k, v]) => [k, money(v, ctx.locale.currency)]),
       'Aucun bien.',
     )}`,
     sources: [SRC.get_reports],
@@ -448,8 +447,8 @@ type PropRow = {
   ville: string;
   statut: string;
   transaction: string;
-  prix_eur: number;
-  surface_m2: number | null;
+  prix: number;
+  surface: number | null;
   chambres: number | null;
   publie: boolean;
 };
@@ -459,16 +458,16 @@ async function renderProperties(ctx: AgentContext, input: Record<string, unknown
   const rows = r.biens.map((p) => [
     p.adresse,
     p.ville,
-    money(p.prix_eur),
-    p.surface_m2 != null ? `${p.surface_m2} m²` : '—',
+    money(p.prix, ctx.locale.currency),
+    p.surface != null ? `${p.surface} ${ctx.locale.unit}` : '—',
     p.chambres != null ? String(p.chambres) : '—',
     p.statut,
     p.publie ? 'oui' : 'non',
   ]);
   const criteria: string[] = [];
   if (input.city) criteria.push(`à ${String(input.city)}`);
-  if (input.max_price) criteria.push(`≤ ${money(Number(input.max_price))}`);
-  if (input.min_price) criteria.push(`≥ ${money(Number(input.min_price))}`);
+  if (input.max_price) criteria.push(`≤ ${money(Number(input.max_price), ctx.locale.currency)}`);
+  if (input.min_price) criteria.push(`≥ ${money(Number(input.min_price), ctx.locale.currency)}`);
   if (input.transaction) criteria.push(String(input.transaction).toLowerCase());
   if (input.status === 'Actif') criteria.push('disponibles');
   if (input.published) criteria.push('publiés');

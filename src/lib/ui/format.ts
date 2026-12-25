@@ -6,11 +6,20 @@
 export type SurfaceUnit = 'm²' | 'ft²';
 export type AgentLocale = { currency: string; unit: SurfaceUnit };
 
-/** Normalize a free-text currency to an ISO 4217 code, defaulting to EUR. */
-export const normalizeCurrency = (raw?: string | null): string => {
-  const code = (raw ?? '').trim().toUpperCase();
-  return /^[A-Z]{3}$/.test(code) ? code : 'EUR';
+// What agents type instead of the ISO code.
+const CURRENCY_WORDS: Record<string, string> = {
+  $: 'USD', US$: 'USD', $US: 'USD', 'DOLLAR': 'USD', 'DOLLARS': 'USD', '€': 'EUR', 'EURO': 'EUR', 'EUROS': 'EUR', '£': 'GBP',
+  CA$: 'CAD', C$: 'CAD', $CA: 'CAD', $CAN: 'CAD', FCFA: 'XOF', CFA: 'XOF', 'F CFA': 'XOF', FG: 'GNF', DH: 'MAD', DHS: 'MAD',
 };
+const DOLLARS: Record<string, string> = { canada: 'CAD', australie: 'AUD', australia: 'AUD' };
+
+/** ISO 4217 code of a typed currency ("$", "euros", "gnf"), or null when it is not one. */
+export const currencyCode = (raw?: string | null, countryRaw?: string | null): string | null => {
+  const typed = (raw ?? '').trim().toUpperCase();
+  const code = (/^(\$|DOLLARS?)$/.test(typed) && DOLLARS[normCountry(countryRaw)]) || CURRENCY_WORDS[typed] || typed;
+  return /^[A-Z]{3}$/.test(code) && KNOWN_CURRENCIES.has(code) ? code : null;
+};
+const KNOWN_CURRENCIES = new Set(Intl.supportedValuesOf('currency'));
 
 // Country names (normalized: lowercased, dots and accents stripped) that use
 // imperial surface units. The agent types this freely in their profile.
@@ -34,9 +43,10 @@ const normCountry = (raw?: string | null): string =>
 
 /** Derive the agent's currency + surface unit from their free-text profile. */
 export const localeFrom = (currencyRaw?: string | null, countryRaw?: string | null): AgentLocale => {
-  const currency = normalizeCurrency(currencyRaw);
+  const currency = currencyCode(currencyRaw, countryRaw) ?? 'EUR';
   const country = normCountry(countryRaw);
-  const imperial = IMPERIAL_COUNTRIES.has(country) || (!country && currency === 'USD');
+  // Without a country, only the code "USD" ever meant square feet: a "$" does not relabel surfaces already entered.
+  const imperial = IMPERIAL_COUNTRIES.has(country) || (!country && (currencyRaw ?? '').trim().toUpperCase() === 'USD');
   return { currency, unit: imperial ? 'ft²' : 'm²' };
 };
 

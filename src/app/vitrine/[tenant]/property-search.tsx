@@ -2,7 +2,7 @@ import { cache, type ReactNode } from 'react';
 import { formatPrice, formatSurface, shortPrice } from '../../../core/i18n';
 import { FEATURES, featureLabels, filterCount, pricesReversed, SEARCH_TYPES, SORTS, writeCriteria, type Criteria } from '../../../core/listing-search';
 import type { MicropageListing } from '../../../core/micropage';
-import { criteriaText, marketNotice, type Notice, type PublicResults, type SiteSearch } from '../../../lib/mls/market';
+import { criteriaText, marketNotice, PROBLEMS, type Notice, type PublicResults, type SiteSearch } from '../../../lib/mls/market';
 import type { MlsConfig, NormalizedListing } from '../../../lib/mls/types';
 import type { AgentLocale } from '../../../lib/ui/format';
 import { siteLang, tr } from './lang';
@@ -17,15 +17,24 @@ const page = cache((): { notices: Map<string, Notice> } => ({ notices: new Map()
 export const setNotices = (notices: Map<string, Notice>) => { page().notices = notices; };
 
 const updated = (date: string) => new Date(date).toLocaleDateString(siteLang() === 'en' ? 'en-US' : 'fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
-/** Listing office, on every card and page that shows an MLS listing. */
-export function ListedBy({ id, notice = page().notices.get(id ?? ''), full = false }: { id?: string; notice?: Notice; full?: boolean }) {
+/** Fields HAVEN already writes in its own words; the others are shown under their MLS name. */
+const WRITTEN = new Set(['ListOfficeName', 'ListOfficePhone', 'ListOfficeEmail', 'ListAgentFirstName', 'ListAgentLastName', 'ListAgentName', 'ListingId', 'ListingUpdateTimestamp', 'ModificationTimestamp']);
+const readable = (name: string) => name.replace(/([a-z])([A-Z])/g, '$1 $2');
+/** Listing office, logo and every field the MLS requires, on each card and page that shows an MLS listing. */
+export function ListedBy({ id, notice = page().notices.get(id ?? ''), full: whole = false }: { id?: string; notice?: Notice; full?: boolean }) {
   if (!notice) return null;
-  const contact = [notice.officePhone, notice.officeEmail].filter(Boolean).join(' · ');
+  const full = whole || notice.full, asked = full ? notice.detail : notice.summary, wants = (...names: string[]) => names.some((name) => asked.includes(name));
+  const contact = [full || wants('ListOfficePhone') ? notice.officePhone : '', full || wants('ListOfficeEmail') ? notice.officeEmail : ''].filter(Boolean).join(' · ');
+  const others = asked.filter((name) => !WRITTEN.has(name) && notice.required[name]).map((name) => `${readable(name)}${siteLang() === 'en' ? ':' : ' :'} ${notice.required[name]}`);
+  const date = notice.required.ListingUpdateTimestamp && !Number.isNaN(Date.parse(notice.required.ListingUpdateTimestamp)) ? notice.required.ListingUpdateTimestamp : notice.modified;
   return (
     <span className="hps-by" style={{ display: 'block', fontSize: 12, lineHeight: 1.5, margin: '6px 0' }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {notice.logo?.url ? <img className="hps-logo" src={notice.logo.url} alt={notice.mls || 'MLS'} style={{ display: 'inline-block', height: 18, width: 'auto', maxWidth: 90, objectFit: 'contain', verticalAlign: 'middle', margin: '0 8px 0 0' }} /> : notice.logo?.text ? <strong>{notice.logo.text} · </strong> : null}
       {notice.demo ? <strong>{tr('DÉMONSTRATION, annonce fictive')} · </strong> : null}
-      {tr('Proposé par {office}', { office: notice.office || tr('agence non communiquée') })}{full && notice.agent ? `, ${notice.agent}` : ''}{full && contact ? ` · ${contact}` : ''} · MLS {notice.number}
-      {full && notice.updated ? ` · ${tr('Mis à jour le {date}', { date: updated(notice.updated) })}` : ''}
+      {tr('Proposé par {office}', { office: notice.office || tr('agence non communiquée') })}{(full || wants('ListAgentName', 'ListAgentLastName')) && notice.agent ? `, ${notice.agent}` : ''}{contact ? ` · ${contact}` : ''} · MLS {notice.number}
+      {(full || wants('ListingUpdateTimestamp', 'ModificationTimestamp')) && date ? ` · ${tr('Mis à jour le {date}', { date: updated(date) })}` : ''}
+      {others.length ? ` · ${others.join(' · ')}` : ''}
     </span>
   );
 }
@@ -34,13 +43,14 @@ export function MlsNotices({ extra = [] }: { extra?: Notice[] }) {
   const all = [...page().notices.values(), ...extra];
   const sources = [...new Map(all.map((n) => [`${n.mls}${n.disclaimer}`, n])).values()];
   if (!sources.length) return null;
-  const latest = all.map((n) => n.updated ?? '').sort().at(-1);
+  // The oldest reading: nothing on the page is older than what is announced.
+  const latest = all.map((n) => n.read ?? '').filter(Boolean).sort().at(0);
   return (
     <aside className="hps-notices" aria-label={tr('Mentions du MLS')} style={{ maxWidth: 1180, margin: '0 auto', padding: '24px 20px', fontSize: 12, lineHeight: 1.6, opacity: 0.85 }}>
       {sources.map((n) => (
         <p key={`${n.mls}${n.disclaimer}`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {n.logo ? <img src={n.logo} alt={n.mls} style={{ maxHeight: 32, width: 'auto', verticalAlign: 'middle', marginRight: 10 }} /> : null}
+          {n.logo?.url ? <img src={n.logo.url} alt={n.mls} style={{ maxHeight: 32, width: 'auto', verticalAlign: 'middle', marginRight: 10 }} /> : null}
           {n.disclaimer || tr('Annonces fournies par {mls}. Informations réputées fiables, non garanties.', { mls: n.mls || 'MLS' })}
           {latest ? ` ${tr('Données mises à jour le {date}.', { date: updated(latest) })}` : ''}
         </p>
@@ -109,7 +119,7 @@ export function SearchView({ home, tenant, criteria, results, number, size, list
     <section className="hw-wrap hw-section hw-listing">
       <SearchForm key={criteriaText(criteria)} home={home} criteria={criteria} currency={locale.currency} list={list} />
       <div className="hw-list-toolbar">
-        <span role="status">{tr(total > 1 ? '{n} biens trouvés' : '{n} bien trouvé', { n: total })}</span>
+        <span role="status">{problem && site.only ? '' : tr(total > 1 ? '{n} biens trouvés' : '{n} bien trouvé', { n: total })}</span>
         <div>
           <a className="hw-view-btn" aria-current={!list} href={link({ layout: '', page: String(number) })}>{tr('Grille')}</a>
           <a className="hw-view-btn" aria-current={list} href={link({ layout: 'list', page: String(number) })}>{tr('Liste')}</a>
@@ -117,14 +127,14 @@ export function SearchView({ home, tenant, criteria, results, number, size, list
         </div>
       </div>
       {pricesReversed(criteria) ? <p role="alert">{tr('Le prix minimum dépasse le prix maximum.')}</p> : null}
-      {problem ? <p role="status">{problem === 'unsupported' ? tr('Le MLS ne connaît pas l’un de ces critères : seuls les biens de votre agent sont affichés.') : tr('La recherche étendue est momentanément indisponible : seuls les biens de votre agent sont affichés.')}</p> : null}
+      {problem ? <p role="status">{tr(PROBLEMS[problem][site.only ? 'without' : 'with'])}</p> : null}
       {pins.length ? <SearchMap pins={pins} open={tr('Afficher la carte')} failed={tr('La carte n’a pas pu se charger.')} /> : null}
-      {total === 0 ? (
+      {total === 0 && problem && site.only ? null : total === 0 ? (
         <div className="hw-empty"><h3>{tr('Aucun bien ne correspond à votre recherche')}</h3><p>{tr('Modifiez ou effacez les filtres, ou contactez votre agent.')}</p></div>
       ) : (
         <>
           {own.length ? <>{site.idx ? <h2 className="hps-title">{tr('Les biens de votre agent ({n})', { n: ownTotal })}</h2> : null}<div className={`hw-results ${list ? 'list' : 'grid'}`}>{own.map((p) => card(p))}</div></> : null}
-          {market.length && site.idx ? <><h2 className="hps-title">{tr('Autres biens du MLS ({n})', { n: total - ownTotal })}</h2><div className={`hw-results ${list ? 'list' : 'grid'}`}>{market.map((l) => <MarketCard key={l.key} l={l} home={home} currency={locale.currency} config={site.idx!.config} />)}</div></> : null}
+          {market.length && site.idx ? <>{site.only ? null : <h2 className="hps-title">{tr('Autres biens du MLS ({n})', { n: total - ownTotal })}</h2>}<div className={`hw-results ${list ? 'list' : 'grid'}`}>{market.map((l) => <MarketCard key={l.key} l={l} home={home} currency={locale.currency} config={site.idx!.config} />)}</div></> : null}
         </>
       )}
       {pages > 1 ? (
