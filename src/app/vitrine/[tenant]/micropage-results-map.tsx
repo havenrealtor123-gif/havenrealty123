@@ -14,7 +14,7 @@ const Pen = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4
 
 const NEAR = 46; // pixels under which two pins would overlap
 
-export function MicropageResultsMap({ lang, items, zone }: { lang: Lang; items: MapItem[]; zone: Point[] }) {
+export function MicropageResultsMap({ lang, items, zone, total }: { lang: Lang; items: MapItem[]; zone: Point[]; total: number }) {
   const tr = translator(lang);
   const box = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false); // phones and tablets: list or map
@@ -176,7 +176,7 @@ export function MicropageResultsMap({ lang, items, zone }: { lang: Lang; items: 
             {ready && !failed ? <button type="button" disabled={waiting} onClick={() => { setDrawing(true); box.current?.parentElement?.scrollIntoView({ block: 'nearest' }); }}><Pen />{zone.length ? tr('Redessiner') : tr('Dessiner une zone')}</button> : null}
             {zone.length ? <button type="button" disabled={waiting} onClick={() => apply([])}>{tr('Effacer la zone')}</button> : null}
           </>}
-          <span role="status">{drawing ? (small ? tr('Zone trop petite, recommencez.') : tr('Entourez la zone voulue d’un seul trait.')) : zone.length ? (items.length ? tr(items.length > 1 ? '{n} biens dans cette zone' : '{n} bien dans cette zone', { n: items.length }) : tr('Aucun bien dans cette zone')) : null}</span>
+          <span role="status">{drawing ? (small ? tr('Zone trop petite, recommencez.') : tr('Entourez la zone voulue d’un seul trait.')) : zone.length ? (total ? tr(total > 1 ? '{n} biens dans cette zone' : '{n} bien dans cette zone', { n: total }) : tr('Aucun bien dans cette zone')) : null}</span>
         </p>
       </div>
     </>

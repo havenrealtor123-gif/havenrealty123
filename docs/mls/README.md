@@ -131,7 +131,8 @@ flowchart LR
 - *HAVEN Property Search* remplace le formulaire de l'accueil et de la page Propriétés des cinq modèles. Sans lui, les pages sont inchangées. Il fonctionne sans Flexmls.
 - **Standard** : biens publiés de l'agent. **Avancé (IDX)** : ses biens d'abord, puis « Autres biens du MLS », sans doublon de numéro MLS ni d'adresse.
 - Si le MLS tombe, les biens de l'agent restent affichés avec un message.
-- Les micropages gardent leur propre recherche. Elles affichent les annonces MLS publiées avec leurs mentions, pas tout le MLS.
+- **Micropages** (5 modèles) : leur formulaire habituel, un seul. En IDX, il cherche aussi dans tout le MLS ; une annonce d'une autre agence a sa fiche, ses mentions et la demande de visite habituelle. Les alertes se créent sous les résultats. Sans ces modules, rien ne change.
+- Une zone dessinée sur la carte d'une micropage est envoyée au MLS par la fonction `polygon()` que Spark documente. Au-delà de 90° de longitude, ou avec RESO, seuls les biens de l'agent sont affichés, avec un message. La carte montre les biens de l'agent et ceux du MLS de la page en cours.
 - Réglages : **Mon site web → Recherche**.
 
 ## Règles de publication

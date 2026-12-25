@@ -15,8 +15,10 @@ import { themeVars } from '../../../core/micropage-theme';
 import { allFonts, micropageFonts } from './micropage-fonts';
 import { MicropageMap, MicropageRequests } from './micropage-client';
 import { MicropageGallery } from './micropage-gallery';
-import { noticesFor } from '../../../lib/mls/market';
-import { ListedBy, MlsNotices, setNotices } from './property-search';
+import { asListing, criteriaText, marketId, marketKey, marketNotice, noticesFor, openListing, searchPublic, siteSearch, type PublicResults, type SiteSearch } from '../../../lib/mls/market';
+import type { NormalizedListing } from '../../../lib/mls/types';
+import { Consent, ListedBy, MlsNotices, Person, setNotices, STATUS } from './property-search';
+import { createAlert } from './search-actions';
 import { MicropageHandovers, type Album } from './micropage-handovers';
 import { MicropageQuotes } from './micropage-quotes';
 import { MicropageResultsMap, type MapItem } from './micropage-results-map';
@@ -45,6 +47,7 @@ const ICONS: Record<string, string> = {
   calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   card: '<rect x="5" y="3" width="15" height="18" rx="2"/><circle cx="12.500" cy="10" r="2.500"/><path d="M8.500 17a4 4 0 0 1 8 0M3 8h2M3 12h2M3 16h2"/>',
+  bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.500 2h-15zM10 20.500a2 2 0 0 0 4 0"/>',
   save: '<path d="M12 4v11M8 11l4 4 4-4M5 20h14"/>',
   type: '<path d="M3 11l9-7 9 7M5.500 9.500V20h13V9.500M10 20v-6h4v6"/>',
   size: '<path d="M3 16.500L16.500 3 21 7.500 7.500 21zM7 12.500l2 2M10 9.500l2.500 2.500M13 6.500l2 2"/>',
@@ -71,6 +74,8 @@ type Tools = {
   cover: string;
   /** The current search, kept from the results to a listing and back. */
   criteria: Criteria;
+  /** What the agent's licence and settings open: all closed for an agent without MLS. */
+  site: SiteSearch;
 };
 
 const FALLBACK = '/assets/website/architecture.svg';
@@ -190,7 +195,7 @@ function Identity({ t }: { t: Tools }) {
   );
 }
 
-const detail = (t: Tools, p: MicropageListing): Query => [['view', 'detail'], ['id', p.id], ...writeCriteria(t.criteria)];
+const detail = (t: Tools, p: MicropageListing): Query => [['view', 'detail'], marketKey(p.id) ? ['mls', marketKey(p.id)] : ['id', p.id], ...writeCriteria(t.criteria)];
 
 function Listing({ t, p, lead = false, style }: { t: Tools; p: MicropageListing; lead?: boolean; style?: CSSProperties }) {
   return (
@@ -231,7 +236,7 @@ function Search({ t, compact, area }: { t: Tools; compact?: boolean; area?: stri
   const { listings, locale, tenant, previewQuery } = t.page;
   const places = [...new Set(listings.flatMap((p) => [p.city.trim(), p.neighborhood.trim()]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
   // The home form starts on what the agent offers: "Louer" when every listing is a rental.
-  const transaction = compact ? t.criteria.transaction : listings.every((p) => p.transaction === 'Location') ? 'Location' : 'Vente';
+  const transaction = compact ? t.criteria.transaction : listings.length && listings.every((p) => p.transaction === 'Location') ? 'Location' : 'Vente';
   return (
     <MicropageSearch lang={siteLang()} action={`/vitrine/${tenant}`} compact={compact} places={places} currency={locale.currency}
       criteria={{ ...t.criteria, transaction }} keep={[['view', 'properties'], ...(area ? [['secteur', area] as [string, string]] : []), ...Object.entries(previewQuery)]} />
@@ -255,7 +260,7 @@ function Home({ t, areas, featured, albums }: { t: Tools; albums: Album[]; areas
     <div className="mp-in">
       <Identity t={t} />
       <main className="mp-main">
-        {t.page.listings.length ? <section className="mp-find"><h2>{tr('Trouvez votre bien')}</h2><Search t={t} /></section> : null}
+        {t.page.listings.length || t.site.idx ? <section className="mp-find"><h2>{tr('Trouvez votre bien')}</h2><Search t={t} /></section> : null}
         {featured.length ? <section><h2>{tr('Biens à la une')}</h2><Featured t={t} items={featured} /></section> : null}
         {areas.length ? (
           <section>
@@ -299,47 +304,75 @@ const Top = ({ t, to, label }: { t: Tools; to?: Query; label: string }) => (
   </nav>
 );
 
-function Listings({ t, areas, selected, found, items, number, pages }: {
-  t: Tools; areas: Area[]; selected?: Area; found: MicropageListing[]; items: MicropageListing[]; number: number; pages: number;
+/** "Me prévenir des nouveaux biens": the search on screen, kept for the visitor. */
+function Alert({ t, area, status }: { t: Tools; area?: Area; status: string }) {
+  const criteria = { ...t.criteria, place: t.criteria.place || area?.name || '', sort: 'recents' };
+  return (
+    <details className="mp-alert" id="alerte" open={Boolean(status)}>
+      <summary><Ico name="bell" />{tr('Me prévenir des nouveaux biens')}</summary>
+      {Object.hasOwn(STATUS, status) ? <p className={status === 'ok' || status === 'connue' ? 'mp-told' : 'mp-status'} role="status">{tr(STATUS[status])}</p> : null}
+      <p className="mp-soft">{tr('Votre agent sera prévenu dès qu’un nouveau bien correspondra à la recherche ci-dessus.')}</p>
+      <form action={createAlert}>
+        <input type="hidden" name="tenant" value={t.page.tenant} /><input type="hidden" name="query" value={criteriaText(criteria)} />
+        <Person />
+        <Consent text={tr('J’accepte que mes coordonnées et ma recherche soient conservées pour recevoir ces alertes. Je peux les arrêter à tout moment auprès de mon agent.')} />
+        {t.page.preview ? <p className="mp-soft">{tr('Ceci est un aperçu : l’alerte se crée sur le site en ligne.')}</p> : null}
+        <button className="mp-btn is-main mp-go" disabled={t.page.preview}><span>{tr('Créer mon alerte')}</span></button>
+      </form>
+    </details>
+  );
+}
+
+function Listings({ t, areas, selected, found, items, shown, market, total: all, problem, number, pages, alert }: {
+  t: Tools; areas: Area[]; selected?: Area; found: MicropageListing[]; items: MicropageListing[]; number: number; pages: number; alert: string;
+  /** On this page: the agent's listings, then those of the other agencies. */
+  shown: MicropageListing[]; market: MicropageListing[]; total: number; problem: PublicResults['problem'];
 }) {
+  const open = Boolean(t.site.idx);
   const { criteria, page } = t;
   const searching = filterCount(criteria) > 0;
   const kept = writeCriteria(criteria);
   const to = (secteur?: string, sheet = 1): Query => [['view', 'properties'], ...(secteur ? [['secteur', secteur] as [string, string]] : []), ...kept, ...(sheet > 1 ? [['page', String(sheet)] as [string, string]] : [])];
-  const start = (number - 1) * PAGE_SIZE;
   const inside = (area: Area) => area.listings.filter((p) => found.includes(p)).length;
   const chips = areas.filter((area) => area.key === selected?.key || inside(area) > 0);
-  const located = items.filter((p) => p.latitude !== null && p.longitude !== null);
+  const placed = [...items, ...market];
+  const located = placed.filter((p) => p.latitude !== null && p.longitude !== null);
   const pins: MapItem[] = located.map((p) => ({
     id: p.id, href: t.link(detail(t, p)), title: listingTitle(p, siteLang()), place: placeLabel(p), price: listingPrice(p, page.locale.currency, siteLang()),
     pin: shortPrice(p.price, page.locale.currency, siteLang()), thumb: t.thumbs.get(p.id) ?? '', latitude: p.latitude!, longitude: p.longitude!, area: p.location_mode === 'area',
   }));
-  const unplaced = items.length - located.length;
+  const unplaced = placed.length - located.length;
   const zone = criteria.zone;
   const mapped = pins.length > 0 || zone.length > 0; // an empty zone stays on the map, to be cleared or redrawn
-  const total = tr(items.length > 1 ? '{n} biens trouvés' : '{n} bien trouvé', { n: items.length });
+  const total = tr(all > 1 ? '{n} biens trouvés' : '{n} bien trouvé', { n: all });
+  const list = (cards: MicropageListing[]) => <div className="mp-list">{cards.map((p) => <Listing key={p.id} t={t} p={p} />)}</div>;
   return (
     <div className={mapped ? 'mp-page has-map' : 'mp-page'}>
       <main className="mp-main">
         <div className="mp-phead">
-          <h1>{searching && items.length ? total : searching ? tr('Résultats de recherche') : selected ? tr('Biens à {name}', { name: selected.name }) : tr('Tous les biens disponibles')}</h1>
+          <h1>{searching && all ? total : searching ? tr('Résultats de recherche') : selected ? tr('Biens à {name}', { name: selected.name }) : tr('Tous les biens disponibles')}</h1>
           <HomeLink t={t} />
         </div>
-        {page.listings.length ? <Search key={kept.join()} t={t} compact area={selected?.key} /> : null}
-        {areas.length > 1 && (chips.length > 1 || selected) ? (
+        {page.listings.length || open ? <Search key={kept.join()} t={t} compact area={selected?.key} /> : null}
+        {areas.length > 1 && !(open && criteria.place) && (chips.length > 1 || selected) ? (
           <nav className="mp-chips" aria-label={tr('Secteurs')}>
-            <a href={t.link(to())} aria-current={selected ? undefined : 'true'}>{tr('Tous ({n})', { n: found.length })}</a>
-            {chips.map((area) => <a key={area.key} href={t.link(to(area.key))} aria-current={area.key === selected?.key ? 'true' : undefined}>{area.name} ({inside(area)})</a>)}
+            <a href={t.link(to())} aria-current={selected ? undefined : 'true'}>{open ? tr('Tous') : tr('Tous ({n})', { n: found.length })}</a>
+            {chips.map((area) => <a key={area.key} href={t.link(to(area.key))} aria-current={area.key === selected?.key ? 'true' : undefined}>{open ? area.name : <>{area.name} ({inside(area)})</>}</a>)}
           </nav>
         ) : null}
-        {items.length || zone.length ? (
+        {problem ? <p className="mp-soft" role="status">{problem === 'unsupported' ? tr('Le MLS ne connaît pas l’un de ces critères : seuls les biens de votre agent sont affichés.') : tr('La recherche étendue est momentanément indisponible : seuls les biens de votre agent sont affichés.')}</p> : null}
+        {all || zone.length ? (
           <div className="mp-results">
             <div className="mp-tools">
               <p className="mp-soft">{searching ? selected?.name : total}{searching ? <a href={t.link({ view: 'properties' })}>{tr('Effacer les filtres')}</a> : null}</p>
               <MicropageSort lang={siteLang()} value={criteria.sort} />
             </div>
             <div className="mp-found">
-              {items.length ? <div className="mp-list">{items.slice(start, start + PAGE_SIZE).map((p) => <Listing key={p.id} t={t} p={p} />)}</div> : (
+              {all ? <>
+                {open && shown.length ? <h2>{tr('Les biens de votre agent ({n})', { n: items.length })}</h2> : null}
+                {shown.length ? list(shown) : null}
+                {market.length ? <><h2>{tr('Autres biens du MLS ({n})', { n: all - items.length })}</h2>{list(market)}</> : null}
+              </> : (
                 <div className="mp-empty">
                   <h2>{pricesReversed(criteria) ? tr('Le prix minimum dépasse le prix maximum.') : tr('Aucun bien dans cette zone')}</h2>
                   <p className="mp-soft">{tr('Dessinez une zone plus grande, effacez-la, ou changez les filtres.')}</p>
@@ -353,8 +386,9 @@ function Listings({ t, areas, selected, found, items, number, pages }: {
                 </nav>
               ) : null}
               {pins.length && unplaced ? <p className="mp-soft mp-unplaced">{tr(unplaced > 1 ? '{n} biens sans position précisée ne figurent que dans la liste.' : '{n} bien sans position précisée ne figure que dans la liste.', { n: unplaced })}</p> : null}
+              {pins.length && all > placed.length ? <p className="mp-soft mp-unplaced">{tr('La carte montre les biens de votre agent et ceux du MLS affichés sur cette page.')}</p> : null}
             </div>
-            {mapped ? <MicropageResultsMap lang={siteLang()} items={pins} zone={zone} /> : null}
+            {mapped ? <MicropageResultsMap lang={siteLang()} items={pins} zone={zone} total={all} /> : null}
           </div>
         ) : searching ? (
           <div className="mp-empty">
@@ -366,6 +400,7 @@ function Listings({ t, areas, selected, found, items, number, pages }: {
         ) : (
           <div className="mp-empty"><h2>{tr('Aucun bien disponible pour le moment')}</h2><p className="mp-soft">{tr('Contactez votre agent : de nouveaux biens arrivent régulièrement.')}</p></div>
         )}
+        {t.site.alerts ? <Alert t={t} area={selected} status={alert} /> : null}
       </main>
     </div>
   );
@@ -405,8 +440,12 @@ function Detail({ t, p, photos }: { t: Tools; p: MicropageListing; photos: strin
 
 export async function MicropageView({ page, sp }: { page: Micropage; sp: Search }) {
   const { tenant, content, listings, layout } = page;
-  setNotices(await noticesFor(createAdminClient(), tenant, listings.map((p) => p.id)));
   const admin = createAdminClient();
+  const [notices, site] = await Promise.all([noticesFor(admin, tenant, listings.map((p) => p.id)), siteSearch(admin, tenant)]);
+  const { idx } = site;
+  /** Every listing of another agency comes with its notice: cards and page foot read it from there. */
+  const fromMarket = (l: NormalizedListing) => { notices.set(marketId(l.key), marketNotice(l, idx!.config)); return asListing(l, page.locale.unit); };
+  setNotices(notices);
   const view = one(sp.view);
   const link = (query: Query = {}) => {
     const search = new URLSearchParams([...(Array.isArray(query) ? query : Object.entries(query)), ...Object.entries(page.previewQuery)]).toString();
@@ -415,31 +454,42 @@ export async function MicropageView({ page, sp }: { page: Micropage; sp: Search 
   const allAreas = groupAreas(listings, content.areas);
   const areas = allAreas.filter((area) => !area.hidden);
   const media = await signMedia([content.photo, content.cover, ...areas.map((area) => area.image)]);
-  const base = { page, link, photo: media.get(content.photo) ?? '', cover: media.get(content.cover) ?? '', criteria: readCriteria(view === 'properties' || view === 'featured' || view === 'detail' ? sp : {}) };
+  const base = { page, link, site, photo: media.get(content.photo) ?? '', cover: media.get(content.cover) ?? '', criteria: readCriteria(view === 'properties' || view === 'featured' || view === 'detail' ? sp : {}) };
 
-  const wantedId = one(sp.id) || one(sp.bien);
-  const current = listings.find((p) => p.id === wantedId);
+  const wantedId = view === 'detail' && one(sp.mls) ? marketId(one(sp.mls)) : one(sp.id) || one(sp.bien);
+  const other = await openListing(admin, idx, marketKey(wantedId));
+  const current = other ? fromMarket(other) : listings.find((p) => p.id === wantedId);
   let body: ReactNode;
   if (view === 'detail') {
     const t: Tools = { ...base, thumbs: new Map() };
-    body = current ? <Detail t={t} p={current} photos={await listPhotos(admin, tenant, current.id)} /> : (
+    body = current ? <Detail t={t} p={current} photos={other ? [...new Set(other.photos.map((photo) => photo.url))] : await listPhotos(admin, tenant, current.id)} /> : (
       <div className="mp-page">
         <Top t={t} label={content.name} />
         <main className="mp-empty"><h1>{tr('Ce bien n’est plus disponible')}</h1><p className="mp-soft">{tr('Il est peut-être vendu, loué ou retiré de la vente.')}</p><Action icon="home" label={tr('Voir tous les biens disponibles')} end="go" main href={link({ view: 'properties' })} /></main>
       </div>
     );
   } else if (view === 'properties' || view === 'featured') {
-    const key = one(sp.secteur);
+    // Areas only know the agent's own listings: once the MLS is open, a typed place replaces them.
+    const key = idx && base.criteria.place ? '' : one(sp.secteur);
     const selected = key ? allAreas.find((area) => area.key === key) ?? { key, name: tr('ce secteur'), city: '', image: '', hidden: true, listings: [] } : undefined;
     const found = searchListings(listings, base.criteria, page.locale.unit, siteLang());
     const items = selected ? found.filter((p) => selected.listings.includes(p)) : found;
-    const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
-    const number = Math.min(pages, Math.max(1, Math.floor(Number(one(sp.page))) || 1));
+    const wanted = Math.max(1, Math.floor(Number(one(sp.page))) || 1);
+    const reach = pricesReversed(base.criteria) || (selected && !allAreas.includes(selected)) ? null : idx;
+    const search = (sheet: number) => searchPublic(admin, reach, listings, base.criteria, { locale: page.locale, lang: siteLang(), page: sheet, size: PAGE_SIZE, area: selected });
+    let results = reach ? await search(wanted) : null;
+    const total = results?.total ?? items.length;
+    const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const number = Math.min(pages, wanted);
+    if (results && number !== wanted) results = await search(number);
+    const market = results?.market ?? [];
+    const cards = market.map(fromMarket);
     const start = (number - 1) * PAGE_SIZE;
     // Photos of this page, then of the first pins of the map.
     const pictured = [...new Set([...items.slice(start, start + PAGE_SIZE), ...items.slice(0, 60)].map((p) => p.id))];
     const thumbs = await listThumbs(admin, tenant, pictured);
-    body = <Listings t={{ ...base, thumbs }} areas={areas} selected={selected} found={found} items={items} number={number} pages={pages} />;
+    for (const l of market) thumbs.set(marketId(l.key), l.photos[0]?.thumb || l.photos[0]?.url || '');
+    body = <Listings t={{ ...base, thumbs }} areas={areas} selected={selected} found={found} items={items} shown={items.slice(start, start + PAGE_SIZE)} market={cards} total={total} problem={results?.problem ?? ''} number={number} pages={pages} alert={one(sp.alerte)} />;
   } else {
     // Any other address of the full website (services, blog…) lands on the micropage home.
     const featured = featuredListings(listings, content.featured);
@@ -478,7 +528,7 @@ export async function MicropageView({ page, sp }: { page: Micropage; sp: Search 
             preview={page.preview}
             visits={page.visits}
             sellers={page.sellers}
-            listings={listings.map((p) => ({ id: p.id, label: p.title.trim() ? `${listingTitle(p, siteLang())}, ${areaName(p)}` : listingTitle(p, siteLang()) }))}
+            listings={[...(other && current ? [{ id: current.id, label: `${listingTitle(current, siteLang())} · MLS ${other.number}` }] : []), ...listings.map((p) => ({ id: p.id, label: p.title.trim() ? `${listingTitle(p, siteLang())}, ${areaName(p)}` : listingTitle(p, siteLang()) }))]}
             initial={view === 'contact' ? { form: one(sp.form) === 'visite' && page.visits ? 'visite' : 'contact', property: current?.id ?? '' } : null}
           />
         ) : null}

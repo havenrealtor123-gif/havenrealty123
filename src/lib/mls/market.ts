@@ -4,7 +4,7 @@ import { fold, type MicropageListing } from '../../core/micropage';
 import { searchListings, writeCriteria, type Criteria } from '../../core/listing-search';
 import type { Lang } from '../../core/i18n';
 import type { AgentLocale } from '../ui/format';
-import { isMlsId, toSquareFeet, type MlsData } from './convert';
+import { fromSquareFeet, isMlsId, toSquareFeet, type MlsData } from './convert';
 import { features, type Db, type Features } from './flags';
 import { callMls, licensed, rows, usable } from './server';
 import { MlsError, type MarketQuery, type MlsConfig, type MlsConnection, type NormalizedListing, type Page } from './types';
@@ -81,18 +81,36 @@ export const marketNotice = (l: NormalizedListing, config: MlsConfig): Notice =>
   number: l.number, office: l.office, officePhone: l.officePhone, officeEmail: l.officeEmail, agent: l.agent, updated: l.modifiedAt, ...source(config), demo: config.mode === 'demo',
 });
 
+/** The micropage draws every listing with the same card: one of the MLS takes the same shape. */
+const MARKET = 'mls:';
+export const marketKey = (id: string) => (id.startsWith(MARKET) ? id.slice(MARKET.length, MARKET.length + 100) : '');
+export const marketId = (key: string) => MARKET + key;
+export const asListing = (l: NormalizedListing, unit: AgentLocale['unit']): MicropageListing => ({
+  id: marketId(l.key), title: '', address: l.address, city: l.city, neighborhood: l.neighborhood, transaction: l.transaction, type: l.type, price: l.price,
+  surface: fromSquareFeet(l.squareFeet, unit), rooms: null, bedrooms: l.bedrooms, baths: l.baths, description: l.description,
+  location_mode: 'exact', latitude: l.latitude, longitude: l.longitude, state: l.state, zip: l.address ? l.zip : null, features: l.features,
+});
+/** A listing of another agency that visitors may see now, or null. */
+export async function openListing(db: Db, idx: Link | null, key: string): Promise<NormalizedListing | null> {
+  if (!idx || !key) return null;
+  try {
+    const listing = await getMarketListing(db, idx, key);
+    return listing && (listing.status === 'Actif' || listing.status === 'Sous contrat') ? listing : null;
+  } catch (error) { if (!(error instanceof MlsError)) throw error; return null; }
+}
+
 export type PublicResults = { own: MicropageListing[]; ownTotal: number; market: NormalizedListing[]; total: number; problem: '' | 'unavailable' | 'unsupported' };
 const place = (address: string | null, city: string) => (address ? fold(`${address} ${city}`) : '');
 
 /** The agent's listings first, then the rest of the MLS, in one numbered list without duplicates. */
-export async function searchPublic(db: Db, idx: Link | null, listings: MicropageListing[], criteria: Criteria, { locale, lang, page, size }: { locale: AgentLocale; lang: Lang; page: number; size: number }): Promise<PublicResults> {
-  const found = searchListings(listings, criteria, locale.unit, lang);
+export async function searchPublic(db: Db, idx: Link | null, listings: MicropageListing[], criteria: Criteria, { locale, lang, page, size, area }: { locale: AgentLocale; lang: Lang; page: number; size: number; /** One of the agent's areas: its listings, and its name for the MLS. */ area?: { name: string; listings: MicropageListing[] } }): Promise<PublicResults> {
+  const found = searchListings(area?.listings ?? listings, criteria, locale.unit, lang);
   const skip = (page - 1) * size, own = found.slice(skip, skip + size);
   const alone: PublicResults = { own, ownTotal: found.length, market: [], total: found.length, problem: '' };
   if (!idx) return alone;
   try {
     const numbers = await ownNumbers(db, idx.connection.tenant_id, listings.map((l) => l.id));
-    const { items, total } = await searchMarket(db, idx, toMarket(criteria, lang === 'fr'), { skip: Math.max(0, skip - found.length), limit: Math.max(1, size - own.length), exclude: numbers });
+    const { items, total } = await searchMarket(db, idx, toMarket({ ...criteria, place: criteria.place || area?.name || '' }, lang === 'fr'), { skip: Math.max(0, skip - found.length), limit: Math.max(1, size - own.length), exclude: numbers });
     const mine = new Set(listings.map((l) => place(l.address, l.city)).filter(Boolean));
     const market = own.length === size ? [] : items.filter((l) => !numbers.includes(l.number) && !mine.has(place(l.address, l.city)));
     return { ...alone, market, total: found.length + total };

@@ -88,7 +88,7 @@ export function SearchForm({ home, criteria, currency, list = false, hero = fals
   );
 }
 
-const STATUS: Record<string, string> = { ok: 'Votre alerte est enregistrée.', connue: 'Cette alerte existe déjà.', limite: 'Vous avez déjà envoyé plusieurs demandes. Réessayez dans une heure.', champs: 'Vérifiez vos coordonnées et votre accord.', erreur: 'Envoi impossible pour le moment. Réessayez ou appelez directement votre agent.' };
+export const STATUS: Record<string, string> = { ok: 'Votre alerte est enregistrée.', connue: 'Cette alerte existe déjà.', limite: 'Vous avez déjà envoyé plusieurs demandes. Réessayez dans une heure.', champs: 'Vérifiez vos coordonnées et votre accord.', erreur: 'Envoi impossible pour le moment. Réessayez ou appelez directement votre agent.' };
 
 export function SearchView({ home, tenant, criteria, results, number, size, list, locale, site, card, alert, thumbs }: {
   home: string; tenant: string; criteria: Criteria; results: PublicResults; number: number; size: number; list: boolean; locale: AgentLocale; site: SiteSearch;
@@ -197,14 +197,14 @@ export function MarketDetail({ l, tenant, currency, config, visits, contact, sta
   );
 }
 
-const Person = () => <>
+export const Person = () => <>
   <label>{tr('Prénom')}<input name="first" required maxLength={60} autoComplete="given-name" /></label>
   <label>{tr('Nom')}<input name="last" required maxLength={60} autoComplete="family-name" /></label>
   <label>{tr('Adresse e-mail')}<input name="email" type="email" required maxLength={160} autoComplete="email" /></label>
   <label>{tr('Téléphone (facultatif)')}<input name="phone" type="tel" maxLength={40} autoComplete="tel" /></label>
   <input name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: 'absolute', left: '-9999px', width: 1, height: 1 }} />
 </>;
-const Consent = ({ text }: { text: string }) => <label className="hps-check"><input type="checkbox" name="consent" value="on" required /> <span>{text}</span></label>;
+export const Consent = ({ text }: { text: string }) => <label className="hps-check"><input type="checkbox" name="consent" value="on" required /> <span>{text}</span></label>;
 
 function AlertForm({ tenant, criteria, status }: { tenant: string; criteria: Criteria; status: string }) {
   return (

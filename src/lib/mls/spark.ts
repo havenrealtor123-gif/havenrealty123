@@ -1,6 +1,7 @@
 // Spark API adapter (Flexmls). Sources, all under https://sparkplatform.com/docs/ :
 //   api_services/listings, api_services/listings/photos, api_services/my_account,
 //   api_services/system_info, api_services/standard_fields,
+//   api_services/listings/listing_search_parameters (map outline),
 //   supporting_documentation/search_and_paging_syntax, supporting_documentation/replication
 import { request, type Client } from './http';
 import type { Account, Capabilities, MarketQuery, MlsAdapter, MlsConfig, NormalizedListing, Page } from './types';
@@ -31,7 +32,9 @@ export function unsupportedCriteria(query: MarketQuery, config: MlsConfig): stri
   const out: string[] = query.features.filter((code) => !optionalField(config, code)).map((code) => `equip:${code}`);
   if (query.transaction === 'Location' && !config.mapping.rental?.length) out.push('location');
   if (query.type === 'Terrain' && !config.mapping.land?.length) out.push('terrain');
-  if (query.zone.length) out.push('zone');
+  // "Polygons whose longitude span over 90 degrees will be ignored": the whole MLS would come back.
+  const across = query.zone.map(([, lng]) => lng);
+  if (across.length && Math.max(...across) - Math.min(...across) > 90) out.push('zone');
   return out;
 }
 
@@ -61,6 +64,8 @@ export function buildFilter(query: MarketQuery, config: MlsConfig, extra: { excl
   if (/^\d{5}$/.test(place)) and.push(`PostalCode Eq ${quote(place)}`);
   else if (/^\d+\s+\S/.test(place)) and.push(`StreetAddress Eq ${quote(place)}`); // smart search, takes no wildcard
   else if (place) and.push(either([`City Eq ${like(place)}`, `SubdivisionName Eq ${like(place, '*')}`]));
+  // Location shapes: api_services/listings/listing_search_parameters (latitude first).
+  if (query.zone.length) and.push(`Location Eq polygon('${query.zone.map((point) => point.map((n) => n.toFixed(5)).join(' ')).join(',')}')`);
   for (const id of (extra.exclude ?? []).slice(0, 25)) and.push(`ListingId Ne ${quote(id)}`);
   // Always two bounds: a one-sided filter "can cause errors" (replication guide).
   if (extra.since) and.push(`ModificationTimestamp Bt ${instant(extra.since)},${instant(new Date().toISOString())}`);

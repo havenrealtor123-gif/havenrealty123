@@ -22,7 +22,7 @@
 | Playwright `assistant.spec.ts` | Non mesuré | 1 réussi, 7 non exécutés (4) |
 | `mls.mjs` (nouveau) | | Réussi |
 | `mls-rollback.mjs` (nouveau) | | Réussi |
-| `mls-ui.mjs` (nouveau, Edge) | | 20 étapes sur 20 |
+| `mls-ui.mjs` (nouveau, Edge) | | 24 étapes sur 24 |
 | Lint | Aucun outil de lint dans le projet | Idem, non exécuté |
 
 1. Lancé d'abord sans sa compilation préalable obligatoire, donc sans résultat exploitable.
@@ -46,6 +46,7 @@ La comparaison des 168 captures a précédé les dernières retouches. Côté si
 | Recherche publique sur les 5 modèles, mobile, anglais | 7 |
 | Publication refusée sans droit, autorisée en IDX, mentions | 5, 8 |
 | Micropage avec annonce MLS et mentions | 8b |
+| Micropages, 5 modèles : tout le MLS, secteur, zone dessinée, visite, alerte, panne, modules éteints | 11b à 11e |
 | Un autre agent n'accède à rien, ni par l'interface ni par l'API | 8c, `mls` |
 | Recherche dans tout le MLS, sans doublon, compteur exact | 9 |
 | Demande de visite, alerte, tâche, désinscription | 10, 11 |
@@ -80,7 +81,7 @@ La comparaison des 168 captures a précédé les dernières retouches. Côté si
 
 ## Limites
 
-Voir [Limites connues](README.md#limites-connues). Principales : RESO jamais essayé sur un serveur ; micropages sans recherche dans tout le MLS ; 10 000 agents actifs dépasseraient le quota d'une seule clé ; pas d'e-mail aux visiteurs sans Resend ; Matrix et Paragon prévus mais non codés.
+Voir [Limites connues](README.md#limites-connues). Principales : RESO jamais essayé sur un serveur ; 10 000 agents actifs dépasseraient le quota d'une seule clé ; pas d'e-mail aux visiteurs sans Resend ; Matrix et Paragon prévus mais non codés.
 
 ## Après réception des identifiants
 
