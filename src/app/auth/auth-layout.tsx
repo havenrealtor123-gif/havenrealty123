@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { crmFonts } from '../../lib/ui/fonts';
 import { Ico } from '../../lib/ui/icons';
-import { AuthChrome } from './auth-chrome';
+import { HavenMark } from '../../lib/ui/roofline';
+import { AuthTheme } from './auth-theme';
 
 const BENEFITS: [string, string][] = [
   ['building', 'Gérez votre portefeuille'],
@@ -9,8 +11,9 @@ const BENEFITS: [string, string][] = [
   ['globe', 'Publiez sur votre site immobilier'],
 ];
 
-/** Two-column auth layout, reproducing the prototype's login screen (brand panel
- * on the left, card on the right). Reused by login and sign-up. */
+/** Two-column sign-in layout: villa panel on the left, form on the right. Same
+ * composition as the Platform Admin's, with the CRM's own styles. Reused by login
+ * and sign-up. */
 export function AuthLayout({
   title,
   subtitle,
@@ -24,48 +27,47 @@ export function AuthLayout({
 }) {
   return (
     <>
-      {/* eslint-disable-next-line @next/next/no-head-element */}
+      {/* Same stylesheets in the same order as AppShell: they stay loaded after the sign-in. */}
       <link rel="stylesheet" href="/assets/css/style.css" precedence="haven-base" />
-      <AuthChrome />
-      <main className="v2-login">
-        <section className="v2-login-brand">
-          <Link href="/" className="brand">
-            <div className="brand-mark">
-              <Ico name="home" />
-            </div>
+      <link rel="stylesheet" href="/assets/css/agent-profile.css" precedence="haven-profile" />
+      <link rel="stylesheet" href="/assets/css/crm.css" precedence="haven-crm" />
+      <link rel="stylesheet" href="/assets/css/auth.css" precedence="haven-auth" />
+      <main className={`hv hv-auth ${crmFonts}`}>
+        <section className="auth-villa">
+          <Link href="/" className="brand" aria-label="Haven, retour à l’accueil">
+            <HavenMark />
             <span className="brand-name">
-              haven<span style={{ color: 'var(--primary)' }}>.</span>
+              HAVEN
+              <small>CRM Immobilier</small>
             </span>
           </Link>
-          <div className="v2-login-intro">
-            <span className="badge purple">REAL ESTATE CRM</span>
-            <h1>
+          <div className="auth-intro">
+            <h2>
               Votre activité.
               <br />
               Un seul espace.
-            </h1>
+            </h2>
             <p>Propriétés, prospects et site immobilier, réunis dans votre espace de travail.</p>
-            <div className="v2-login-benefits">
+            <ul>
               {BENEFITS.map(([icon, label]) => (
-                <div key={label}>
+                <li key={label}>
                   <Ico name={icon} /> {label}
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
           </div>
-          <p className="small muted">Haven CRM</p>
+          <p className="auth-sign">Haven CRM</p>
         </section>
 
-        <section className="v2-login-main">
-          <div className="v2-login-card card pad">
-            <span className="kpi-icon">
-              <Ico name="lock" />
-            </span>
-            <h1>{title}</h1>
-            <p className="muted">{subtitle}</p>
+        <section className="auth-main">
+          <AuthTheme />
+          <div className="auth-card">
+            <div>
+              <h1>{title}</h1>
+              <p className="muted">{subtitle}</p>
+            </div>
             {children}
-            <hr className="divider" />
-            {footer}
+            <p className="auth-foot">{footer}</p>
           </div>
         </section>
       </main>
