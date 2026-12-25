@@ -8,6 +8,8 @@ import { one, type Search } from './micropage-data';
 
 const PAGES = ['services', 'about', 'neighborhoods', 'projects', 'testimonials', 'blog', 'article', 'faq', 'contact', 'featured', 'properties', 'detail'];
 const CLOSED: Pick<Metadata, 'robots' | 'alternates'> = { robots: { index: false, follow: false } };
+/** Fictional agents created by scripts/seed-admin.mjs: never in a search engine. */
+const DEMO = /^0a000000-0000-4000-8000-/i;
 
 /**
  * Search engines index the agent's own pages. Pages that show MLS listings stay out
@@ -23,7 +25,7 @@ async function decide(db: Db, visitor: Db, tenant: string, sp: Search): Promise<
   const view = one(sp.view), id = one(sp.id), mls = one(sp.mls);
   const known = ['view', 'id', 'mls', ...(view === 'article' ? ['post'] : [])];
   if (Object.keys(sp).some((key) => !known.includes(key)) || (view && !PAGES.includes(view))) return CLOSED;
-  if (view === 'detail' && !id && !mls) return CLOSED;
+  if (DEMO.test(tenant) || (view === 'detail' && !id && !mls)) return CLOSED;
 
   const [site, online] = await Promise.all([siteSearch(db, tenant), visitor.rpc('haven_public_listings', { target: tenant })]);
   const listings = rows<{ id: string }[]>(online) ?? [];
